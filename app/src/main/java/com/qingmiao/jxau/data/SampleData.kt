@@ -2,6 +2,7 @@ package com.qingmiao.jxau.data
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /**
@@ -83,6 +84,26 @@ object SampleData {
             ExamRecord(name = "程序设计基础", time = examTime(13, 9, 0), room = "信息楼C-402", invigilator = "刘知行、程一川", type = "上机考试", audience = "软件工程2601班", category = "必修"),
         )
 
+        val now = ZonedDateTime.now()
+        fun ts(daysAgo: Int, hour: Int, minute: Int): Long = now.minusDays(daysAgo.toLong())
+            .withHour(hour).withMinute(minute).withSecond(0).withNano(0).toInstant().toEpochMilli()
+        val ledger = listOf(
+            LedgerEntry(type = LedgerType.INCOME, category = "生活费", amount = 1800.0, note = "本月生活费到账", timestamp = now.withDayOfMonth(1).withHour(8).withMinute(30).withSecond(0).withNano(0).toInstant().toEpochMilli()),
+            LedgerEntry(type = LedgerType.EXPENSE, category = "餐饮", amount = 15.5, note = "早餐 · 豆浆油条", timestamp = ts(0, 7, 40)),
+            LedgerEntry(type = LedgerType.EXPENSE, category = "餐饮", amount = 28.0, note = "午餐 · 食堂自选", timestamp = ts(0, 12, 10)),
+            LedgerEntry(type = LedgerType.EXPENSE, category = "交通", amount = 4.0, note = "校园公交", timestamp = ts(1, 18, 20)),
+            LedgerEntry(type = LedgerType.EXPENSE, category = "学习", amount = 32.8, note = "笔记本与中性笔", timestamp = ts(2, 15, 30)),
+            LedgerEntry(type = LedgerType.EXPENSE, category = "购物", amount = 68.0, note = "宿舍生活用品", timestamp = ts(3, 19, 45)),
+            LedgerEntry(type = LedgerType.EXPENSE, category = "娱乐", amount = 25.0, note = "周末电影", timestamp = ts(5, 20, 0)),
+        )
+        val todos = listOf(
+            TodoItem(title = "高数作业：定积分习题", category = "学习", dueDate = today.toString(), done = false, createdAt = ts(1, 20, 0)),
+            TodoItem(title = "周末社团招新表", category = "社团", dueDate = today.minusDays(1).toString(), done = false, createdAt = ts(3, 19, 0)),
+            TodoItem(title = "归还图书馆借阅的书", category = "学习", dueDate = today.plusDays(1).toString(), done = false, createdAt = ts(2, 12, 0)),
+            TodoItem(title = "宿舍大扫除与换床单", category = "生活", dueDate = today.plusDays(3).toString(), done = false, createdAt = ts(1, 9, 0)),
+            TodoItem(title = "整理桌面与下周计划", category = "生活", dueDate = "", done = true, createdAt = ts(4, 21, 0)),
+        )
+
         return PersistedState(
             profile = StudentProfile(
                 studentId = "20260000",
@@ -102,6 +123,13 @@ object SampleData {
             courses = courses,
             grades = grades,
             exams = exams,
+            ledgerEntries = ledger,
+            todos = todos,
+            countdowns = listOf(
+                CountdownEvent(title = "大学英语四级（演示目标）", targetDate = java.time.LocalDate.now().plusDays(178).toString(), template = "cet4", note = "离线演示日期，非官方考试安排，可编辑或删除"),
+                CountdownEvent(title = "大学英语六级（演示目标）", targetDate = java.time.LocalDate.now().plusDays(178).toString(), template = "cet6", note = "离线演示日期，非官方考试安排，可编辑或删除"),
+            ),
+            lifeSettings = LifeSettings(monthlyBudget = 1500.0),
             settings = AppSettings(
                 darkMode = "system",
                 semesterStartDate = DateUtils.startDateForCurrentWeek(10),

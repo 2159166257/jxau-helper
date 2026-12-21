@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,7 +77,7 @@ fun WelcomeScreen(onLogin: () -> Unit, onDemo: () -> Unit) {
             BrandMark(size = 78.dp)
             Spacer(Modifier.height(20.dp))
             Text(
-                "青苗校园",
+                "汉堡学校",
                 color = Color.White,
                 fontSize = 40.sp,
                 fontWeight = FontWeight.Bold,
@@ -84,7 +85,7 @@ fun WelcomeScreen(onLogin: () -> Unit, onDemo: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "江西农业大学 · 掌上课表与教务助手",
+                "江西农业大学 · 掌上课表与生活助手",
                 color = QmBrand.Gold,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -92,7 +93,7 @@ fun WelcomeScreen(onLogin: () -> Unit, onDemo: () -> Unit) {
             )
             Spacer(Modifier.height(18.dp))
             Text(
-                "把每一节课，都安排得明明白白。",
+                "把每一节课、每一餐，都安排得明明白白。",
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 17.sp,
                 lineHeight = 25.sp,
@@ -100,9 +101,9 @@ fun WelcomeScreen(onLogin: () -> Unit, onDemo: () -> Unit) {
             Spacer(Modifier.height(26.dp))
             FeatureLine(Icons.Rounded.Sync, "教务直连", "同步当前学期课表、成绩与考试安排")
             Spacer(Modifier.height(10.dp))
-            FeatureLine(Icons.Rounded.CloudOff, "本地优先", "课表离线可看，数据备份随时导出")
+            FeatureLine(Icons.Rounded.CloudOff, "本地优先", "课表离线可看，账本与待办只存本机")
             Spacer(Modifier.height(10.dp))
-            FeatureLine(Icons.Rounded.AutoAwesome, "江农定制", "青禾绿视觉、单双周、灵活周次与自定义作息")
+            FeatureLine(Icons.Rounded.Restaurant, "校园生活", "生活费账本、月预算与待办清单，记录校园日常")
             Spacer(Modifier.height(32.dp))
             Button(
                 onClick = onLogin,

@@ -41,7 +41,7 @@ class JxauApi(
         .build(),
 ) {
     private val base = "https://jwgl.jxau.edu.cn/"
-    private val userAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 QingmiaoCampus/1.0"
+    private val userAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 HamburgerSchool/1.1"
     private val emptyBody = ByteArray(0).toRequestBody("application/x-www-form-urlencoded".toMediaType())
 
     private fun url(path: String, pathArgs: List<String> = emptyList(), query: Map<String, String> = emptyMap()): HttpUrl {

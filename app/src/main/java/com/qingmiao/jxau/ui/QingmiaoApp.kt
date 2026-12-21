@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,27 +44,36 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.ui.screens.CourseEditorScreen
+import com.qingmiao.jxau.ui.screens.BackupManagerScreen
 import com.qingmiao.jxau.ui.screens.ExamsScreen
 import com.qingmiao.jxau.ui.screens.GradesScreen
+import com.qingmiao.jxau.ui.screens.FriendsScreen
+import com.qingmiao.jxau.ui.screens.UJingScreen
+import com.qingmiao.jxau.ui.screens.ParcelsScreen
+import com.qingmiao.jxau.ui.screens.ElectricityScreen
+import com.qingmiao.jxau.ui.screens.CountdownScreen
 import com.qingmiao.jxau.ui.screens.HomeScreen
+import com.qingmiao.jxau.ui.screens.LifeScreen
 import com.qingmiao.jxau.ui.screens.LoginScreen
 import com.qingmiao.jxau.ui.screens.MineScreen
 import com.qingmiao.jxau.ui.screens.TimetableScreen
 import com.qingmiao.jxau.ui.screens.WelcomeScreen
 import com.qingmiao.jxau.ui.theme.QingmiaoTheme
 
-enum class MainTab(val label: String) {
-    HOME("首页"),
-    TIMETABLE("课表"),
-    GRADES("成绩"),
-    EXAMS("考试"),
-    MINE("我的"),
+enum class MainTab(val id: String, val label: String) {
+    HOME("home", "首页"),
+    TIMETABLE("timetable", "课表"),
+    GRADES("grades", "成绩"),
+    LIFE("life", "生活"),
+    EXAMS("exams", "考试"),
+    MINE("mine", "我的"),
 }
 
 private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.HOME -> Icons.Rounded.Home
     MainTab.TIMETABLE -> Icons.Rounded.CalendarMonth
     MainTab.GRADES -> Icons.Rounded.BarChart
+    MainTab.LIFE -> Icons.Rounded.Restaurant
     MainTab.EXAMS -> Icons.Rounded.Assignment
     MainTab.MINE -> Icons.Rounded.Person
 }
@@ -78,7 +88,7 @@ fun QingmiaoApp(vm: AppViewModel) {
         else -> systemDark
     }
 
-    QingmiaoTheme(darkTheme = darkTheme) {
+    QingmiaoTheme(darkTheme = darkTheme, accentName = ui.persisted.settings.accentName) {
         val view = LocalView.current
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -100,6 +110,12 @@ fun QingmiaoApp(vm: AppViewModel) {
             val tab = runCatching { MainTab.valueOf(tabName) }.getOrDefault(MainTab.HOME)
             var editorVisible by rememberSaveable { mutableStateOf(false) }
             var editingCourse by remember { mutableStateOf<Course?>(null) }
+            var friendsVisible by rememberSaveable { mutableStateOf(false) }
+            var backupVisible by rememberSaveable { mutableStateOf(false) }
+            var ujingVisible by rememberSaveable { mutableStateOf(false) }
+            var parcelsVisible by rememberSaveable { mutableStateOf(false) }
+            var electricityVisible by rememberSaveable { mutableStateOf(false) }
+            var countdownVisible by rememberSaveable { mutableStateOf(false) }
 
             when {
                 ui.onboarding -> {
@@ -141,6 +157,51 @@ fun QingmiaoApp(vm: AppViewModel) {
                         },
                     )
                 }
+                friendsVisible -> {
+                    BackHandler { friendsVisible = false }
+                    FriendsScreen(
+                        state = ui.persisted,
+                        onImport = vm::addFriend,
+                        onDelete = vm::deleteFriend,
+                        onDismiss = { friendsVisible = false },
+                        notify = vm::notify,
+                    )
+                }
+                backupVisible -> {
+                    BackHandler { backupVisible = false }
+                    BackupManagerScreen(
+                        loadBackups = vm::listBackups,
+                        onCreate = vm::createManualBackup,
+                        onRestore = vm::restoreBackup,
+                        onDelete = vm::deleteBackup,
+                        onDismiss = { backupVisible = false },
+                    )
+                }
+                ujingVisible -> {
+                    BackHandler { ujingVisible = false }
+                    UJingScreen(
+                        state = ui.ujing,
+                        onMobile = vm::ujingSetMobile,
+                        onSendCode = vm::ujingSendCode,
+                        onLogin = vm::ujingLogin,
+                        onRefresh = vm::ujingRefresh,
+                        onSelectType = vm::ujingSelectType,
+                        onLogout = vm::ujingLogout,
+                        onDismiss = { ujingVisible = false },
+                    )
+                }
+                parcelsVisible -> {
+                    BackHandler { parcelsVisible = false }
+                    ParcelsScreen(state = ui.persisted, onAdd = vm::addParcelsFromText, onToggle = vm::toggleParcel, onDelete = vm::deleteParcel, onDismiss = { parcelsVisible = false })
+                }
+                electricityVisible -> {
+                    BackHandler { electricityVisible = false }
+                    ElectricityScreen(state = ui.persisted, power = ui.power, onQuery = vm::wanxiaoQuery, onRefresh = vm::wanxiaoRefresh, onSelectRoom = vm::wanxiaoSelectRoom, onAdd = vm::addElectricityReading, onDelete = vm::deleteElectricityReading, onThreshold = vm::setLowBalanceThreshold, onDismiss = { electricityVisible = false })
+                }
+                countdownVisible -> {
+                    BackHandler { countdownVisible = false }
+                    CountdownScreen(state = ui.persisted, onSave = vm::saveCountdown, onDelete = vm::deleteCountdown, onDismiss = { countdownVisible = false })
+                }
                 else -> {
                     BackHandler(enabled = tab != MainTab.HOME) { tabName = MainTab.HOME.name }
                     MainScaffold(
@@ -156,6 +217,12 @@ fun QingmiaoApp(vm: AppViewModel) {
                             editingCourse = it
                             editorVisible = true
                         },
+                        onOpenFriends = { friendsVisible = true },
+                        onOpenBackup = { backupVisible = true },
+                        onOpenUJing = { ujingVisible = true },
+                        onOpenParcels = { parcelsVisible = true },
+                        onOpenElectricity = { electricityVisible = true },
+                        onOpenCountdown = { countdownVisible = true },
                     )
                 }
             }
@@ -171,6 +238,12 @@ private fun MainScaffold(
     onSelectTab: (MainTab) -> Unit,
     onAddCourse: () -> Unit,
     onEditCourse: (Course) -> Unit,
+    onOpenFriends: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenUJing: () -> Unit,
+    onOpenParcels: () -> Unit,
+    onOpenElectricity: () -> Unit,
+    onOpenCountdown: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(ui.notice) {
@@ -188,7 +261,8 @@ private fun MainScaffold(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
             ) {
-                MainTab.entries.forEach { item ->
+                val bottomTabs = ui.persisted.settings.navOrder.mapNotNull { id -> MainTab.entries.firstOrNull { it.id == id } }
+                bottomTabs.forEach { item ->
                     val selected = tab == item
                     NavigationBarItem(
                         selected = selected,
@@ -221,6 +295,8 @@ private fun MainScaffold(
                     onOpenTimetable = { onSelectTab(MainTab.TIMETABLE) },
                     onOpenGrades = { onSelectTab(MainTab.GRADES) },
                     onOpenExams = { onSelectTab(MainTab.EXAMS) },
+                    onOpenLife = { onSelectTab(MainTab.LIFE) },
+                    onOpenCountdown = onOpenCountdown,
                     onOpenMine = { onSelectTab(MainTab.MINE) },
                     onOpenLogin = vm::openLogin,
                 )
@@ -240,11 +316,28 @@ private fun MainScaffold(
                     onSync = vm::sync,
                     onLogin = vm::openLogin,
                 )
+                MainTab.LIFE -> LifeScreen(
+                    state = state,
+                    onSaveLedger = vm::saveLedgerEntry,
+                    onDeleteLedger = vm::deleteLedgerEntry,
+                    onSetBudget = vm::setMonthlyBudget,
+                    onSaveTodo = vm::saveTodo,
+                    onToggleTodo = vm::toggleTodo,
+                    onDeleteTodo = vm::deleteTodo,
+                    onOpenExams = { onSelectTab(MainTab.EXAMS) },
+                    onNotify = vm::notify,
+                    onOpenFriends = onOpenFriends,
+                    onOpenUJing = onOpenUJing,
+                    onOpenParcels = onOpenParcels,
+                    onOpenElectricity = onOpenElectricity,
+                    onOpenCountdown = onOpenCountdown,
+                )
                 MainTab.EXAMS -> ExamsScreen(
                     state = state,
                     syncing = ui.syncing,
                     onSync = vm::sync,
                     onLogin = vm::openLogin,
+                    onBack = { onSelectTab(MainTab.HOME) },
                 )
                 MainTab.MINE -> MineScreen(
                     state = state,
@@ -259,8 +352,21 @@ private fun MainScaffold(
                     onSetPeriodTime = vm::setPeriodTime,
                     onResetPeriodTimes = vm::resetPeriodTimes,
                     onExport = vm::exportBackup,
+                    onExportZip = vm::exportBackupZip,
                     onImport = vm::importBackup,
+                    onImportZip = vm::importBackupZip,
                     onNotify = vm::notify,
+                    onOpenBackup = onOpenBackup,
+                    onSetAccent = vm::setAccent,
+                    onMoveNavTab = vm::moveNavTab,
+                    onResetNavOrder = vm::resetNavOrder,
+                    onCheckUpdate = vm::checkUpdate,
+                    onSetUpdateUrl = vm::setUpdateManifestUrl,
+                    onSetAutoUpdate = vm::setAutoUpdateCheck,
+                    onSkipUpdate = vm::skipUpdateVersion,
+                    onDownloadUpdate = vm::downloadUpdate,
+                    onInstallUpdate = vm::installDownloadedUpdate,
+                    update = ui.update,
                 )
             }
         }

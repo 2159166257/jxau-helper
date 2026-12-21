@@ -48,7 +48,7 @@ import com.qingmiao.jxau.ui.theme.heroBrush
 fun BrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(R.drawable.ic_logo),
-        contentDescription = "青苗校园",
+        contentDescription = "汉堡学校",
         contentScale = ContentScale.Crop,
         modifier = modifier.size(size).clip(CircleShape),
     )

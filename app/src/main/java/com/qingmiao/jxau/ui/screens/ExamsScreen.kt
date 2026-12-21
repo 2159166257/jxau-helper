@@ -59,6 +59,7 @@ fun ExamsScreen(
     syncing: Boolean,
     onSync: () -> Unit,
     onLogin: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val now = LocalDateTime.now()
     val today = LocalDate.now()
@@ -73,6 +74,7 @@ fun ExamsScreen(
             title = "考试安排",
             subtitle = if (state.isDemo) "演示数据 · 下一场考试倒计时"
             else "${state.semester.termName.ifBlank { "当前学期" }} · 最近同步 ${DateUtils.formatTimestamp(state.lastSyncAt)}",
+            onBack = onBack,
             trailing = {
                 HeroIconButton(Icons.Rounded.Refresh, "同步考试安排", onSync, enabled = !syncing)
             },

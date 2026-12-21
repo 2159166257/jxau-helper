@@ -29,12 +29,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Public
@@ -44,6 +48,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +58,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -79,6 +85,7 @@ import com.qingmiao.jxau.BuildConfig
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PeriodTime
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.UpdateUiState
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
@@ -93,7 +100,8 @@ private val campusServices = listOf(
     CampusService("教务处", "通知公告 · 教学安排", "https://jwc.jxau.edu.cn/", Icons.Rounded.Campaign, Color(0xFFD99A2B)),
     CampusService("学校官网", "江农新闻 · 学校概况", "https://www.jxau.edu.cn/", Icons.Rounded.Public, Color(0xFF4C8FD9)),
     CampusService("融合门户", "办事大厅 · 智慧江农", "https://portal.jxau.edu.cn/", Icons.Rounded.Apps, Color(0xFF8A72D6)),
-    CampusService("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4)),
+CampusService("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4)),
+CampusService("图书馆", "借阅 · 座位预约 · 电子资源", "https://lib.jxau.edu.cn/", Icons.Rounded.School, Color(0xFF2D8F6B)),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,8 +119,21 @@ fun MineScreen(
     onSetPeriodTime: (Int, String, String) -> Unit,
     onResetPeriodTimes: () -> Unit,
     onExport: () -> String,
+    onExportZip: () -> ByteArray,
     onImport: (String) -> Boolean,
+    onImportZip: (ByteArray) -> Boolean,
     onNotify: (String) -> Unit,
+    onOpenBackup: () -> Unit,
+    onSetAccent: (String) -> Unit,
+    onMoveNavTab: (Int, Int) -> Unit,
+    onResetNavOrder: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onSetUpdateUrl: (String) -> Unit,
+    onSetAutoUpdate: (Boolean) -> Unit,
+    onSkipUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    update: UpdateUiState,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -120,6 +141,7 @@ fun MineScreen(
     var showPeriods by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     var editingPeriod by remember { mutableStateOf<Int?>(null) }
+    var updateUrl by rememberSaveable(state.settings.updateManifestUrl) { mutableStateOf(state.settings.updateManifestUrl) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -133,10 +155,16 @@ fun MineScreen(
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-            }.getOrNull()
-            if (text == null) onNotify("读取备份文件失败") else onImport(text)
+            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            if (bytes == null) onNotify("读取备份文件失败")
+            else if (bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) onImportZip(bytes)
+            else onImport(String(bytes, Charsets.UTF_8))
+        }
+    }
+    val zipExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            val ok = runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(onExportZip()) } != null }.getOrDefault(false)
+            onNotify(if (ok) "zip 备份已导出，包含 manifest 与 SHA-256 校验" else "导出 zip 失败，请重试")
         }
     }
 
@@ -264,7 +292,7 @@ fun MineScreen(
                     Column {
                         Text("外观主题", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(2.dp))
-                        Text("青禾绿日间 / 深林夜间，可跟随系统切换", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("明暗模式与强调色自由组合，导航顺序也可自定义", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (key, label) ->
@@ -282,6 +310,36 @@ fun MineScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(16.dp))
+                        Text("强调色", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(9.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf("green" to ("青禾绿" to Color(0xFF176B4A)), "orange" to ("汉堡橙" to Color(0xFFC65F22)), "gold" to ("稻田金" to Color(0xFF9A6A10)), "blue" to ("图书馆蓝" to Color(0xFF2D6CA8)), "pink" to ("樱花粉" to Color(0xFFB3476B))).forEach { (key, pair) ->
+                                val selected = state.settings.accentName == key
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onSetAccent(key) }) {
+                                    Surface(shape = CircleShape, color = pair.second, border = BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent), modifier = Modifier.size(38.dp)) {
+                                        Box(contentAlignment = Alignment.Center) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(pair.first, fontSize = 10.sp, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("底部导航顺序", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = onResetNavOrder) { Text("恢复默认", fontSize = 12.sp) }
+                        }
+                        val labels = mapOf("home" to "首页", "timetable" to "课表", "grades" to "成绩", "life" to "生活", "mine" to "我的")
+                        state.settings.navOrder.forEachIndexed { index, id ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.weight(1f).height(38.dp)) {
+                                    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { Text("${index + 1}. ${labels[id] ?: id}", style = MaterialTheme.typography.bodyMedium) }
+                                }
+                                IconButton(onClick = { onMoveNavTab(index, -1) }, enabled = index > 0, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.KeyboardArrowUp, "上移") }
+                                IconButton(onClick = { onMoveNavTab(index, 1) }, enabled = index < state.settings.navOrder.lastIndex, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.KeyboardArrowDown, "下移") }
+                            }
+                        }
                     }
                 }
             }
@@ -293,7 +351,7 @@ fun MineScreen(
                     Column {
                         Text("数据与备份", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(2.dp))
-                        Text("课表、成绩、考试与设置可整包导出为 JSON；备份不包含账号密码和登录会话。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
+                        Text("支持 JSON 与带 SHA-256 校验的 zip 备份；自动保留最近 3 份快照，备份不包含账号密码和登录会话。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(
@@ -303,16 +361,95 @@ fun MineScreen(
                             ) {
                                 Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("导出备份", fontSize = 13.sp)
+                                Text("导出 JSON", fontSize = 13.sp)
                             }
                             OutlinedButton(
-                                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                                onClick = { zipExportLauncher.launch("hamburger-school-backup-${LocalDate.now()}.zip") },
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.weight(1f).height(46.dp),
                             ) {
                                 Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("导入备份", fontSize = 13.sp)
+                                Text("导出 zip", fontSize = 13.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(9.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { importLauncher.launch(arrayOf("application/json", "application/zip", "text/plain", "application/octet-stream")) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(46.dp),
+                            ) {
+                                Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("导入 JSON / zip", fontSize = 12.5.sp)
+                            }
+                            Button(
+                                onClick = onOpenBackup,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(46.dp),
+                            ) {
+                                Icon(Icons.Rounded.CloudDone, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("自动备份管理", fontSize = 12.5.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "update") {
+                QmCard(modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("版本与更新", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(2.dp))
+                                Text("当前 v${com.qingmiao.jxau.BuildConfig.VERSION_NAME} · versionCode ${com.qingmiao.jxau.BuildConfig.VERSION_CODE}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Rounded.CloudDownload, null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("填写 HTTPS 更新清单 JSON 或公开 GitHub Release API 地址；留空即关闭在线检查。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
+                        Spacer(Modifier.height(9.dp))
+                        OutlinedTextField(value = updateUrl, onValueChange = { updateUrl = it.take(500) }, label = { Text("更新清单地址") }, placeholder = { Text("https://example.com/update.json") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = { onSetUpdateUrl(updateUrl) }, shape = RoundedCornerShape(13.dp)) { Text("保存地址") }
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = onCheckUpdate, enabled = !update.checking && !update.downloading, shape = RoundedCornerShape(13.dp)) {
+                                if (update.checking) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)) }
+                                Text(if (update.checking) "检查中…" else "检查更新")
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("每天首次启动自动检查", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            Switch(checked = state.settings.autoUpdateCheck, onCheckedChange = onSetAutoUpdate)
+                        }
+                        update.message?.let { msg ->
+                            Spacer(Modifier.height(6.dp))
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) { Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(10.dp), lineHeight = 18.sp) }
+                        }
+                        update.manifest?.takeIf { update.newer }?.let { m ->
+                            Spacer(Modifier.height(10.dp))
+                            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(13.dp)) {
+                                    Text("发现新版本 v${m.versionName}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("大小 ${if (m.size > 0) String.format("%.2f MB", m.size / 1048576.0) else "未提供"} · SHA-256 ${m.sha256.take(16).ifBlank { "未提供（将拒绝安装）" }}…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    m.notes.take(8).forEach { Text("· $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(top = 3.dp)) }
+                                    if (update.downloading) {
+                                        Spacer(Modifier.height(9.dp))
+                                        LinearProgressIndicator(progress = { update.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                                        Text("正在下载并校验 ${update.progress}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(top = 4.dp))
+                                    }
+                                    Spacer(Modifier.height(9.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (update.downloadedApk == null) Button(onClick = onDownloadUpdate, enabled = !update.downloading && m.sha256.isNotBlank(), shape = RoundedCornerShape(12.dp)) { Text(if (update.downloading) "下载中…" else "下载并校验") }
+                                        else Button(onClick = onInstallUpdate, shape = RoundedCornerShape(12.dp)) { Text("验证通过 · 安装更新") }
+                                        if (m.versionCode != null) TextButton(onClick = onSkipUpdate, enabled = !update.downloading) { Text("跳过此版本") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -352,12 +489,12 @@ fun MineScreen(
                 ) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("关于青苗校园", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text("关于汉堡学校", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             Text("v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                         Spacer(Modifier.height(7.dp))
                         Text(
-                            "延续 qingmiao-campus 初版的想法，为江西农业大学重新打造的原生 Android 校园助手。课表、成绩与考试安排由本机直连学校教务系统获取，不经过第三方服务器；非学校官方应用。",
+                            "从青苗校园升级而来的江农原生 Android 校园助手。课表、成绩与考试由本机直连学校教务系统获取；生活费账本与待办只保存在本机，不经过第三方服务器；非学校官方应用。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 19.sp,

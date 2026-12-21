@@ -1,17 +1,31 @@
 package com.qingmiao.jxau.data
 
 import android.content.Context
+import com.qingmiao.jxau.BuildConfig
 
 class CampusRepository(context: Context) {
     private val api = JxauApi()
     private val store = LocalStore(context)
     private val secure = SecureStore(context)
+    private val backups = BackupStore(context)
     private var credential: Credential? = secure.getSecret()?.let { Credential.fromJson(it) }
     private var sessionPassword: String? = null
 
     fun load(): PersistedState? = store.load()
 
-    fun save(state: PersistedState) = store.save(state)
+    fun save(state: PersistedState) {
+        store.save(state)
+        runCatching { backups.create(state, "daily", BuildConfig.VERSION_NAME) }
+    }
+
+    fun listBackups(): List<BackupSnapshot> = backups.list()
+
+    fun createBackup(state: PersistedState, trigger: String): BackupSnapshot? =
+        runCatching { backups.create(state, trigger, BuildConfig.VERSION_NAME, allowDailyDuplicate = trigger == "manual") }.getOrNull()
+
+    fun readBackup(snapshot: BackupSnapshot): PersistedState? = backups.read(snapshot)
+
+    fun deleteBackup(snapshot: BackupSnapshot) = backups.delete(snapshot)
 
     fun hasSavedCredential(): Boolean = credential != null
 
@@ -109,12 +123,20 @@ class CampusRepository(context: Context) {
             courses = courses,
             grades = grades,
             exams = exams,
+            ledgerEntries = if (!previous.isDemo) previous.ledgerEntries else emptyList(),
+            todos = if (!previous.isDemo) previous.todos else emptyList(),
+            friends = if (!previous.isDemo) previous.friends else emptyList(),
+            parcels = if (!previous.isDemo) previous.parcels else emptyList(),
+            electricityReadings = if (!previous.isDemo) previous.electricityReadings else emptyList(),
+            countdowns = if (!previous.isDemo) previous.countdowns else emptyList(),
+            lifeSettings = if (!previous.isDemo) previous.lifeSettings else LifeSettings(),
             settings = settings,
             isDemo = false,
             lastSyncAt = System.currentTimeMillis(),
             warnings = warnings,
         )
         store.save(state)
+        runCatching { backups.create(state, "sync", BuildConfig.VERSION_NAME) }
         return SyncOutcome(state, warnings)
     }
 
@@ -123,6 +145,7 @@ class CampusRepository(context: Context) {
         sessionPassword = null
         secure.clear()
         store.clear()
+        backups.clear()
     }
 }
 

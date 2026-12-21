@@ -14,6 +14,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 val LocalQmDark = staticCompositionLocalOf { false }
+val LocalQmAccent = staticCompositionLocalOf { accentPalette("green", false) }
+
+data class AccentPalette(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val heroStart: Color,
+    val heroMid: Color,
+    val heroEnd: Color,
+)
+
+fun accentPalette(name: String, dark: Boolean): AccentPalette = when (name) {
+    "orange" -> if (dark) AccentPalette(Color(0xFFFFB68A), Color(0xFF552000), Color(0xFF7A3614), Color(0xFFFFDCC8), Color(0xFF4A1D0B), Color(0xFF7A3614), Color(0xFFA65425))
+    else AccentPalette(Color(0xFFC65F22), Color.White, Color(0xFFFFE0CC), Color(0xFF5A2306), Color(0xFF8F3E12), Color(0xFFC65F22), Color(0xFFE58B5A))
+    "gold" -> if (dark) AccentPalette(Color(0xFFF1C56B), Color(0xFF3F2E00), Color(0xFF5A420D), Color(0xFFFFE2A6), Color(0xFF3F2D07), Color(0xFF6B4D0D), Color(0xFF997527))
+    else AccentPalette(Color(0xFF9A6A10), Color.White, Color(0xFFFFE8B8), Color(0xFF3C2A00), Color(0xFF6E4A08), Color(0xFF9A6A10), Color(0xFFD2A03C))
+    "blue" -> if (dark) AccentPalette(Color(0xFF9CCBFA), Color(0xFF063354), Color(0xFF16456B), Color(0xFFD2E7FF), Color(0xFF0B2740), Color(0xFF16456B), Color(0xFF25689E))
+    else AccentPalette(Color(0xFF2D6CA8), Color.White, Color(0xFFD8EAFB), Color(0xFF0D3556), Color(0xFF174A75), Color(0xFF2D6CA8), Color(0xFF5B9BD5))
+    "pink" -> if (dark) AccentPalette(Color(0xFFF4A9C0), Color(0xFF571D31), Color(0xFF702D46), Color(0xFFFFD9E4), Color(0xFF461425), Color(0xFF702D46), Color(0xFFA34869))
+    else AccentPalette(Color(0xFFB3476B), Color.White, Color(0xFFFCE0E9), Color(0xFF5B1830), Color(0xFF7A2945), Color(0xFFB3476B), Color(0xFFDC7695))
+    else -> if (dark) AccentPalette(Color(0xFF7FD6A9), Color(0xFF063822), Color(0xFF15513A), Color(0xFFB5F5D2), Color(0xFF0B2B1E), Color(0xFF14503A), Color(0xFF1F6B4F))
+    else AccentPalette(Color(0xFF176B4A), Color.White, Color(0xFFD5F2E0), Color(0xFF0A3B28), Color(0xFF0E5A3C), Color(0xFF1F805A), Color(0xFF3B9C72))
+}
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF176B4A),
@@ -76,10 +100,16 @@ private val QmTypography: Typography = Typography().let { base ->
 }
 
 @Composable
-fun QingmiaoTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalQmDark provides darkTheme) {
+fun QingmiaoTheme(darkTheme: Boolean = isSystemInDarkTheme(), accentName: String = "green", content: @Composable () -> Unit) {
+    val accent = accentPalette(accentName, darkTheme)
+    val base = if (darkTheme) DarkColors else LightColors
+    val scheme = base.copy(
+        primary = accent.primary, onPrimary = accent.onPrimary,
+        primaryContainer = accent.primaryContainer, onPrimaryContainer = accent.onPrimaryContainer,
+    )
+    CompositionLocalProvider(LocalQmDark provides darkTheme, LocalQmAccent provides accent) {
         MaterialTheme(
-            colorScheme = if (darkTheme) DarkColors else LightColors,
+            colorScheme = scheme,
             typography = QmTypography,
             content = content,
         )
@@ -133,11 +163,8 @@ object QmBrand {
 
 @Composable
 fun heroBrush(): Brush {
-    val dark = LocalQmDark.current
-    return Brush.linearGradient(
-        if (dark) listOf(Color(0xFF0B2B1E), Color(0xFF14503A), Color(0xFF1F6B4F))
-        else listOf(Color(0xFF0E5A3C), Color(0xFF1F805A), Color(0xFF3B9C72)),
-    )
+    val accent = LocalQmAccent.current
+    return Brush.linearGradient(listOf(accent.heroStart, accent.heroMid, accent.heroEnd))
 }
 
 @Composable

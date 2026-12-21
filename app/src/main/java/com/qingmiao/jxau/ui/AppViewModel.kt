@@ -1,21 +1,55 @@
 package com.qingmiao.jxau.ui
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qingmiao.jxau.BuildConfig
+import com.qingmiao.jxau.data.BackupSnapshot
 import com.qingmiao.jxau.data.AppSettings
 import com.qingmiao.jxau.data.CampusRepository
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.JxauApiException
+import com.qingmiao.jxau.data.LedgerEntry
+import com.qingmiao.jxau.data.LedgerType
+import com.qingmiao.jxau.data.LifeSettings
+import com.qingmiao.jxau.data.FriendTimetable
 import com.qingmiao.jxau.data.PeriodTime
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.SharePayload
+import com.qingmiao.jxau.data.TodoItem
+import com.qingmiao.jxau.data.UpdateManager
+import com.qingmiao.jxau.data.UpdateUiState
+import com.qingmiao.jxau.data.UJingApi
+import com.qingmiao.jxau.data.UJingDeviceType
+import com.qingmiao.jxau.data.UJingProgram
+import com.qingmiao.jxau.data.UJingSecureStore
+import com.qingmiao.jxau.data.UJingSession
+import com.qingmiao.jxau.data.UJingOrder
+import com.qingmiao.jxau.data.ParcelItem
+import com.qingmiao.jxau.data.ParcelParser
+import com.qingmiao.jxau.data.ElectricityReading
+import com.qingmiao.jxau.data.CountdownEvent
+import com.qingmiao.jxau.data.countdownDays
+import com.qingmiao.jxau.data.WanxiaoMeter
+import com.qingmiao.jxau.data.WanxiaoPowerApi
+import com.qingmiao.jxau.data.WanxiaoRoom
+import com.qingmiao.jxau.data.DEFAULT_NAV_ORDER
+import com.qingmiao.jxau.data.isUpdateNewer
+import com.qingmiao.jxau.data.buildBackupZip
+import com.qingmiao.jxau.data.readBackupZip
+import com.qingmiao.jxau.data.formatMoney
 import com.qingmiao.jxau.data.toUserMessage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 data class UiState(
@@ -29,10 +63,47 @@ data class UiState(
     val notice: String? = null,
     val hasSession: Boolean = false,
     val selectedWeek: Int? = null,
+    val update: UpdateUiState = UpdateUiState(),
+    val ujing: UJingUi = UJingUi(),
+    val power: PowerUi = PowerUi(),
+)
+
+data class UJingUi(
+    val loggedIn: Boolean = false,
+    val mobile: String = "",
+    val busy: Boolean = false,
+    val awaitingCode: Boolean = false,
+    val nickname: String = "",
+    val college: String = "",
+    val subjectId: Int = 0,
+    val subjectName: String = "",
+    val balanceFen: Int = 0,
+    val giftFen: Int = 0,
+    val storeId: String = "",
+    val storeName: String = "",
+    val deviceTypes: List<UJingDeviceType> = emptyList(),
+    val selectedTypeId: Int? = null,
+    val programs: List<UJingProgram> = emptyList(),
+    val history: List<UJingOrder> = emptyList(),
+    val runningText: String = "",
+    val message: String? = null,
+)
+
+data class PowerUi(
+    val account: String = "",
+    val querying: Boolean = false,
+    val rooms: List<WanxiaoRoom> = emptyList(),
+    val meter: WanxiaoMeter? = null,
+    val message: String? = null,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = CampusRepository(application)
+    private val updateManager = UpdateManager()
+    private val ujingApi = UJingApi()
+    private val ujingStore = UJingSecureStore(application)
+    private val wanxiaoApi = WanxiaoPowerApi()
+    private var ujingSession: UJingSession? = null
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
@@ -42,6 +113,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             UiState(loaded = true, persisted = saved, onboarding = false, hasSession = repo.hasSavedCredential())
         } else {
             UiState(loaded = true)
+        }
+        if (saved != null && saved.settings.autoUpdateCheck && saved.settings.updateManifestUrl.isNotBlank()) {
+            viewModelScope.launch { performUpdateCheck(manual = false) }
+        }
+        ujingSession = ujingStore.load()
+        ujingSession?.let { s -> viewModelScope.launch { refreshUJing(s) } }
+        val savedPower = saved?.lifeSettings
+        if (savedPower != null && savedPower.wanxiaoAccount.isNotBlank()) {
+            viewModelScope.launch { performWanxiaoQuery(savedPower.wanxiaoAccount) }
         }
     }
 
@@ -214,7 +294,493 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setAccent(name: String) {
+        if (name !in setOf("green", "orange", "gold", "blue", "pink")) return
+        _ui.update { state ->
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(accentName = name))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "强调色主题已切换")
+        }
+    }
+
+    fun moveNavTab(index: Int, delta: Int) {
+        _ui.update { state ->
+            val list = state.persisted.settings.navOrder.toMutableList()
+            val target = index + delta
+            if (index !in list.indices || target !in list.indices) return@update state
+            val item = list.removeAt(index)
+            list.add(target, item)
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(navOrder = list))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "底部导航顺序已更新")
+        }
+    }
+
+    fun resetNavOrder() {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(navOrder = DEFAULT_NAV_ORDER))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已恢复默认导航顺序")
+        }
+    }
+
+    fun setUpdateManifestUrl(url: String) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(updateManifestUrl = url.trim()))
+            repo.save(persisted)
+            state.copy(persisted = persisted, update = UpdateUiState(), notice = if (url.isBlank()) "已清空更新地址" else "更新地址已保存")
+        }
+    }
+
+    fun setAutoUpdateCheck(enabled: Boolean) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(autoUpdateCheck = enabled))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = if (enabled) "已开启每日首次启动检查更新" else "已关闭自动检查更新")
+        }
+    }
+
+    fun addFriend(payload: SharePayload) {
+        _ui.update { state ->
+            val friend = FriendTimetable(name = payload.name, courses = payload.courses)
+            val persisted = state.persisted.copy(friends = state.persisted.friends + friend)
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已导入好友「${friend.name}」的 ${friend.courses.size} 门课程")
+        }
+    }
+
+    fun deleteFriend(id: String) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(friends = state.persisted.friends.filterNot { it.id == id })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已删除好友课表")
+        }
+    }
+
+    fun listBackups(): List<BackupSnapshot> = repo.listBackups()
+
+    fun createManualBackup() {
+        val state = _ui.value.persisted
+        val snap = repo.createBackup(state, "manual")
+        _ui.update { it.copy(notice = if (snap != null) "已创建手动快照" else "快照创建失败") }
+    }
+
+    fun restoreBackup(snapshot: BackupSnapshot) {
+        val restored = repo.readBackup(snapshot) ?: run {
+            _ui.update { it.copy(notice = "快照文件损坏，未恢复") }
+            return
+        }
+        val current = _ui.value.persisted
+        repo.createBackup(current, "before-restore")
+        repo.save(restored)
+        _ui.update { state ->
+            state.copy(
+                persisted = restored,
+                onboarding = false,
+                selectedWeek = null,
+                notice = "已恢复到 ${DateUtils.formatTimestampFull(snapshot.createdAt)} 的备份，恢复前数据已自动保留",
+            )
+        }
+    }
+
+    fun deleteBackup(snapshot: BackupSnapshot) {
+        repo.deleteBackup(snapshot)
+        _ui.update { it.copy(notice = "已删除快照") }
+    }
+
+    fun checkUpdate() {
+        viewModelScope.launch { performUpdateCheck(manual = true) }
+    }
+
+    private suspend fun performUpdateCheck(manual: Boolean) {
+        val url = _ui.value.persisted.settings.updateManifestUrl.trim()
+        if (url.isBlank()) {
+            if (manual) _ui.update { it.copy(update = UpdateUiState(message = "尚未配置更新源：请填写 HTTPS 更新清单或公开 GitHub Release API 地址")) }
+            return
+        }
+        if (_ui.value.update.checking) return
+        _ui.update { it.copy(update = it.update.copy(checking = true, message = null)) }
+        try {
+            val manifest = withContext(Dispatchers.IO) { updateManager.check(url) }
+            val newer = isUpdateNewer(manifest, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
+            val skipped = manifest.versionCode != null && manifest.versionCode == _ui.value.persisted.settings.skippedVersionCode
+            if (!manual && (!newer || skipped)) {
+                _ui.update { it.copy(update = UpdateUiState()) }
+                return
+            }
+            _ui.update {
+                it.copy(update = UpdateUiState(manifest = manifest, newer = newer, checking = false, message = if (newer) null else "当前已是最新版本 v${BuildConfig.VERSION_NAME}"))
+            }
+        } catch (e: Exception) {
+            _ui.update { it.copy(update = UpdateUiState(checking = false, message = "检查更新失败：${e.message?.take(120) ?: "网络异常"}")) }
+        }
+    }
+
+    fun skipUpdateVersion() {
+        val code = _ui.value.update.manifest?.versionCode ?: return
+        _ui.update { state ->
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(skippedVersionCode = code))
+            repo.save(persisted)
+            state.copy(persisted = persisted, update = UpdateUiState(), notice = "已跳过此版本")
+        }
+    }
+
+    fun downloadUpdate() {
+        val manifest = _ui.value.update.manifest ?: return
+        if (_ui.value.update.downloading) return
+        _ui.update { it.copy(update = it.update.copy(downloading = true, progress = 0, message = null)) }
+        viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val file = withContext(Dispatchers.IO) {
+                    updateManager.download(manifest, app) { p -> _ui.update { it.copy(update = it.update.copy(progress = p)) } }
+                }
+                _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 100, downloadedApk = file.absolutePath)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(update = it.update.copy(downloading = false, message = "下载失败：${e.message?.take(120) ?: "网络异常"}")) }
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val path = _ui.value.update.downloadedApk ?: return
+        val app = getApplication<Application>()
+        try {
+            val file = java.io.File(path)
+            if (!file.exists()) { _ui.update { it.copy(notice = "安装包已不存在，请重新下载") }; return }
+            if (!app.packageManager.canRequestPackageInstalls()) {
+                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                app.startActivity(intent)
+                _ui.update { it.copy(notice = "请允许本应用安装未知应用，返回后再次点击安装") }
+                return
+            }
+            updateManager.install(app, file)
+        } catch (e: Exception) {
+            _ui.update { it.copy(notice = "打开安装器失败：${e.message?.take(80)}") }
+        }
+    }
+
+    fun saveLedgerEntry(entry: LedgerEntry) {
+        _ui.update { state ->
+            val old = state.persisted.ledgerEntries
+            val updated = if (old.any { it.id == entry.id }) old.map { if (it.id == entry.id) entry else it } else old + entry
+            val persisted = state.persisted.copy(ledgerEntries = updated)
+            repo.save(persisted)
+            val action = if (entry.type == LedgerType.EXPENSE) "支出" else "收入"
+            state.copy(persisted = persisted, notice = "已记一笔$action ${formatMoney(entry.amount)}")
+        }
+    }
+
+    fun deleteLedgerEntry(entryId: String) {
+        _ui.update { state ->
+            val removed = state.persisted.ledgerEntries.firstOrNull { it.id == entryId }
+            val persisted = state.persisted.copy(ledgerEntries = state.persisted.ledgerEntries.filterNot { it.id == entryId })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = removed?.let { "已删除一笔${if (it.type == LedgerType.EXPENSE) "支出" else "收入"}" } ?: "记录已删除")
+        }
+    }
+
+    fun setMonthlyBudget(amount: Double) {
+        if (amount.isNaN() || amount.isInfinite() || amount < 0.0 || amount > 9_999_999.0) {
+            _ui.update { it.copy(notice = "请输入 0–9,999,999 之间的预算金额") }
+            return
+        }
+        _ui.update { state ->
+            val persisted = state.persisted.copy(lifeSettings = state.persisted.lifeSettings.copy(monthlyBudget = amount))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "本月生活费预算已设为 ${formatMoney(amount)}")
+        }
+    }
+
+    fun saveTodo(todo: TodoItem) {
+        _ui.update { state ->
+            val old = state.persisted.todos
+            val updated = if (old.any { it.id == todo.id }) old.map { if (it.id == todo.id) todo else it } else old + todo
+            val persisted = state.persisted.copy(todos = updated)
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "待办已保存")
+        }
+    }
+
+    fun toggleTodo(todoId: String) {
+        _ui.update { state ->
+            val target = state.persisted.todos.firstOrNull { it.id == todoId } ?: return@update state
+            val updated = state.persisted.todos.map { if (it.id == todoId) it.copy(done = !it.done) else it }
+            val persisted = state.persisted.copy(todos = updated)
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = if (target.done) "已恢复待办：${target.title}" else "已完成：${target.title}")
+        }
+    }
+
+    fun deleteTodo(todoId: String) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(todos = state.persisted.todos.filterNot { it.id == todoId })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "待办已删除")
+        }
+    }
+
+    fun ujingSetMobile(value: String) {
+        _ui.update { it.copy(ujing = it.ujing.copy(mobile = value.filter { c -> c.isDigit() }.take(11), message = null)) }
+    }
+
+    fun ujingSendCode() {
+        val mobile = _ui.value.ujing.mobile
+        if (!mobile.matches(Regex("1\\d{10}"))) { _ui.update { it.copy(ujing = it.ujing.copy(message = "请输入正确的 11 位手机号")) }; return }
+        if (_ui.value.ujing.busy) return
+        _ui.update { it.copy(ujing = it.ujing.copy(busy = true, message = null)) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { ujingApi.sendCaptcha(mobile) }
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, awaitingCode = true, message = "验证码已发送，请查看手机短信")) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = e.message?.take(100) ?: "验证码发送失败")) }
+            }
+        }
+    }
+
+    fun ujingLogin(code: String) {
+        val mobile = _ui.value.ujing.mobile
+        if (code.trim().length < 4) { _ui.update { it.copy(ujing = it.ujing.copy(message = "请输入短信验证码")) }; return }
+        if (_ui.value.ujing.busy) return
+        _ui.update { it.copy(ujing = it.ujing.copy(busy = true, message = null)) }
+        viewModelScope.launch {
+            try {
+                val session = withContext(Dispatchers.IO) { ujingApi.login(mobile, code.trim()) }
+                ujingSession = session
+                ujingStore.save(session)
+                _ui.update { it.copy(ujing = it.ujing.copy(loggedIn = true, awaitingCode = false, busy = true, nickname = session.nickname, college = session.college, subjectId = session.subjectId, message = null)) }
+                refreshUJing(session)
+            } catch (e: Exception) {
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = e.message?.take(120) ?: "登录失败")) }
+            }
+        }
+    }
+
+    fun ujingRefresh() {
+        val s = ujingSession ?: return
+        if (_ui.value.ujing.busy) return
+        _ui.update { it.copy(ujing = it.ujing.copy(busy = true, message = null)) }
+        viewModelScope.launch { refreshUJing(s) }
+    }
+
+    private suspend fun refreshUJing(session: UJingSession) {
+        try {
+            val snapshot = withContext(Dispatchers.IO) {
+                val bal = ujingApi.balance(session.token, session.subjectId)
+                val orders = ujingApi.history(session.token)
+                val running = ujingApi.running(session.token)
+                var storeId = ""; var storeName = ""
+                // 从最近的洗衣机记录取得真实 deviceId，再用设备程序接口反查店铺
+                val recent = ujingApi.devicePrograms(session.token, orders.firstOrNull { it.deviceId.isNotBlank() }?.deviceId ?: "")
+                if (recent.optString("storeId").isNotBlank()) { storeId = recent.optString("storeId"); storeName = recent.optString("storeName") }
+                var types = listOf<UJingDeviceType>()
+                var programs = listOf<UJingProgram>()
+                var selected: Int? = null
+                if (storeId.isNotBlank()) {
+                    val info = ujingApi.storeInfo(session.token, storeId)
+                    val arr = info.optJSONArray("deviceTags")
+                    if (arr != null) types = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { UJingDeviceType(it.optInt("deviceTypeId"), it.optString("deviceTypeName"), it.optInt("totalNum"), it.optInt("idleNum")) } }
+                    selected = types.firstOrNull { it.id == 9 }?.id ?: types.firstOrNull()?.id
+                    if (selected != null) programs = ujingApi.storePrograms(session.token, storeId, selected)
+                }
+                Triple(bal, orders, running) to Triple("$storeId|$storeName", types, selected to programs)
+            }
+            val bal = snapshot.first.first; val orders = snapshot.first.second; val running = snapshot.first.third
+            val storeParts = snapshot.second.first.split("|", limit = 2)
+            val runningText = if (running != null) "${running.optString("storeName")} · ${running.optString("deviceTypeName")} ${running.optString("deviceNo")} · ${running.optString("statusRemark")}（剩余 ${running.optInt("remainTime")} 分钟）" else "当前没有进行中的洗衣或烘干订单"
+            _ui.update { state ->
+                state.copy(ujing = state.ujing.copy(
+                    busy = false, loggedIn = true, nickname = session.nickname.ifBlank { state.ujing.nickname }, college = session.college.ifBlank { state.ujing.college },
+                    subjectId = session.subjectId, subjectName = bal.optString("serviceSubjectName"), balanceFen = bal.optInt("rechargeBalance") + bal.optInt("giftBalance") + bal.optInt("channelBalance"), giftFen = bal.optInt("giftBalance"),
+                    history = orders, runningText = runningText, storeId = storeParts.getOrElse(0) { "" }, storeName = storeParts.getOrElse(1) { "" },
+                    deviceTypes = snapshot.second.second, selectedTypeId = snapshot.second.third.first, programs = snapshot.second.third.second, message = null,
+                ))
+            }
+        } catch (e: Exception) {
+            val expired = e.message?.contains("401") == true || e.message?.contains("登录") == true
+            _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = "U净数据刷新失败：${e.message?.take(100) ?: "网络异常"}")) }
+            if (expired) ujingLogout()
+        }
+    }
+
+    fun ujingSelectType(typeId: Int) {
+        val s = ujingSession ?: return
+        val storeId = _ui.value.ujing.storeId
+        if (storeId.isBlank()) return
+        _ui.update { it.copy(ujing = it.ujing.copy(selectedTypeId = typeId, programs = emptyList(), busy = true, message = null)) }
+        viewModelScope.launch {
+            try {
+                val programs = withContext(Dispatchers.IO) { ujingApi.storePrograms(s.token, storeId, typeId) }
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, programs = programs)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = e.message?.take(100) ?: "读取程序失败")) }
+            }
+        }
+    }
+
+    fun ujingLogout() {
+        ujingSession = null
+        ujingStore.clear()
+        _ui.update { it.copy(ujing = UJingUi(loggedIn = false, mobile = it.ujing.mobile)) }
+    }
+
+    fun addParcelsFromText(raw: String): Boolean {
+        val parsed = ParcelParser.parse(raw)
+        if (parsed.isEmpty()) {
+            _ui.update { it.copy(notice = "未识别到取件码，请确认短信中包含「取件码」或「凭取件码」") }
+            return false
+        }
+        _ui.update { state ->
+            val existing = state.persisted.parcels.map { it.pickupCode to it.station }.toSet()
+            val fresh = parsed.filterNot { it.pickupCode to it.station in existing }
+            if (fresh.isEmpty()) return@update state.copy(notice = "这些取件码已在待取件列表中")
+            val persisted = state.persisted.copy(parcels = fresh + state.persisted.parcels)
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已添加 ${fresh.size} 条取件信息（仅本机保存）")
+        }
+        return true
+    }
+
+    fun toggleParcel(id: String) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(parcels = state.persisted.parcels.map { if (it.id == id) it.copy(picked = !it.picked) else it })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = if (persisted.parcels.firstOrNull { it.id == id }?.picked == true) "已标记为已取件" else "已恢复为待取件")
+        }
+    }
+
+    fun deleteParcel(id: String) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(parcels = state.persisted.parcels.filterNot { it.id == id })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已删除取件信息")
+        }
+    }
+
+    fun addElectricityReading(balance: Double, note: String) {
+        if (balance.isNaN() || balance < 0 || balance > 100000) { _ui.update { it.copy(notice = "请输入有效的电费余额") }; return }
+        _ui.update { state ->
+            val persisted = state.persisted.copy(electricityReadings = state.persisted.electricityReadings + ElectricityReading(balance = balance, note = note.trim()))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已记录电费余额 ¥${"%.2f".format(balance)}")
+        }
+    }
+
+    fun deleteElectricityReading(id: String) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(electricityReadings = state.persisted.electricityReadings.filterNot { it.id == id })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已删除电费记录")
+        }
+    }
+
+    fun setLowBalanceThreshold(value: Double) {
+        if (value.isNaN() || value < 0) return
+        _ui.update { state ->
+            val persisted = state.persisted.copy(lifeSettings = state.persisted.lifeSettings.copy(lowBalanceThreshold = value))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "低余额提醒阈值已设为 ¥${"%.2f".format(value)}")
+        }
+    }
+
+    fun saveCountdown(event: CountdownEvent): Boolean {
+        if (event.title.isBlank() || countdownDays(event.targetDate) == null) {
+            _ui.update { it.copy(notice = "请填写目标名称与有效日期（YYYY-MM-DD）") }
+            return false
+        }
+        _ui.update { state ->
+            val exists = state.persisted.countdowns.any { it.id == event.id }
+            val list = if (exists) state.persisted.countdowns.map { if (it.id == event.id) event else it } else state.persisted.countdowns + event
+            val persisted = state.persisted.copy(countdowns = list)
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = if (exists) "倒计时已更新" else "已添加倒计时：${event.title}")
+        }
+        return true
+    }
+
+    fun deleteCountdown(id: String) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(countdowns = state.persisted.countdowns.filterNot { it.id == id })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已删除倒计时")
+        }
+    }
+
+    fun wanxiaoQuery(account: String) {
+        val acc = account.trim().filter(Char::isDigit)
+        if (acc.length < 6) { _ui.update { it.copy(power = it.power.copy(message = "请输入学号（完美校园智能水电按学号查询）")) }; return }
+        if (_ui.value.power.querying) return
+        viewModelScope.launch { performWanxiaoQuery(acc) }
+    }
+
+    fun wanxiaoRefresh() {
+        val acc = _ui.value.power.account.ifBlank { _ui.value.persisted.lifeSettings.wanxiaoAccount }.ifBlank { _ui.value.persisted.profile.studentId }
+        if (acc.isBlank()) { _ui.update { it.copy(power = it.power.copy(message = "请先输入学号查询绑定房间")) }; return }
+        if (_ui.value.power.querying) return
+        viewModelScope.launch { performWanxiaoQuery(acc) }
+    }
+
+    private suspend fun performWanxiaoQuery(account: String) {
+        _ui.update { it.copy(power = it.power.copy(account = account, querying = true, message = null)) }
+        try {
+            val rooms = withContext(Dispatchers.IO) { wanxiaoApi.boundRooms(account) }
+            val savedVerify = _ui.value.persisted.lifeSettings.wanxiaoRoomVerify
+            val pick = rooms.firstOrNull { it.verify == savedVerify } ?: rooms.singleOrNull()
+            if (rooms.isEmpty()) {
+                _ui.update { it.copy(power = it.power.copy(querying = false, rooms = emptyList(), meter = null, message = "没有查到该学号绑定的完美校园水电房间。请先在完美校园官方小程序「智能水电」绑定宿舍，或稍后重试。")) }
+            } else if (pick != null) {
+                _ui.update { it.copy(power = it.power.copy(rooms = rooms)) }
+                performWanxiaoMeter(account, pick)
+            } else {
+                _ui.update { it.copy(power = it.power.copy(querying = false, rooms = rooms, meter = null, message = "该学号绑定了多个水电房间，请选择要查询的宿舍")) }
+            }
+        } catch (e: Exception) {
+            _ui.update { it.copy(power = it.power.copy(querying = false, message = "完美校园查询失败：${e.message?.take(140) ?: "网络异常"}")) }
+        }
+    }
+
+    fun wanxiaoSelectRoom(room: WanxiaoRoom) {
+        val acc = _ui.value.power.account
+        if (acc.isBlank() || _ui.value.power.querying) return
+        viewModelScope.launch { performWanxiaoMeter(acc, room) }
+    }
+
+    private suspend fun performWanxiaoMeter(account: String, room: WanxiaoRoom) {
+        _ui.update { it.copy(power = it.power.copy(querying = true, message = null)) }
+        try {
+            val meter = withContext(Dispatchers.IO) { wanxiaoApi.meter(account, room) }
+            _ui.update { state ->
+                val now = System.currentTimeMillis()
+                val existing = state.persisted.electricityReadings
+                val lastAuto = existing.lastOrNull { it.source == "wanxiao" && it.note == meter.roomName }
+                val reading = ElectricityReading(id = lastAuto?.id ?: java.util.UUID.randomUUID().toString(), balance = meter.remainingKwh, recordedAt = now, note = meter.roomName, unit = "kWh", source = "wanxiao")
+                val sameDay = lastAuto != null && java.time.Instant.ofEpochMilli(lastAuto.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+                val readings = if (lastAuto != null && sameDay) existing.map { if (it.id == lastAuto.id) reading else it } else existing + reading
+                val persisted = state.persisted.copy(
+                    electricityReadings = readings,
+                    lifeSettings = state.persisted.lifeSettings.copy(wanxiaoAccount = account, wanxiaoRoomVerify = meter.roomVerify, wanxiaoRoomName = meter.roomName),
+                )
+                repo.save(persisted)
+                state.copy(persisted = persisted, power = state.power.copy(querying = false, meter = meter, message = null), notice = "完美校园电量已更新：${"%.2f".format(meter.remainingKwh)} 度")
+            }
+        } catch (e: Exception) {
+            _ui.update { it.copy(power = it.power.copy(querying = false, message = "查询电表失败：${e.message?.take(140) ?: "网络异常"}")) }
+        }
+    }
+
     fun exportBackup(): String = _ui.value.persisted.toJson().toString(2)
+
+    fun exportBackupZip(): ByteArray = buildBackupZip(exportBackup(), BuildConfig.VERSION_NAME)
+
+    fun importBackupZip(bytes: ByteArray): Boolean {
+        val json = runCatching { readBackupZip(bytes) }.getOrNull()
+        if (json == null) {
+            _ui.update { it.copy(notice = "备份包校验失败：格式损坏或 SHA-256 不一致") }
+            return false
+        }
+        return importBackup(json)
+    }
 
     fun importBackup(text: String): Boolean {
         if (text.length > 5_000_000) {
@@ -225,6 +791,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (imported == null) {
             _ui.update { it.copy(notice = "备份文件格式不正确，未导入") }
             return false
+        }
+        if (_ui.value.persisted.courses.isNotEmpty() || _ui.value.persisted.ledgerEntries.isNotEmpty()) {
+            repo.createBackup(_ui.value.persisted, "import")
         }
         repo.save(imported)
         _ui.update {

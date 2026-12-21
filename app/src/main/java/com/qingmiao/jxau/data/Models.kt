@@ -281,14 +281,27 @@ val DEFAULT_PERIOD_TIMES = listOf(
     PeriodTime("21:45", "22:30"),
 )
 
+val DEFAULT_NAV_ORDER = listOf("home", "timetable", "grades", "life", "mine")
+val ACCENT_NAMES = listOf("green", "orange", "gold", "blue", "pink")
+
 data class AppSettings(
     val darkMode: String = "system",
+    val accentName: String = "green",
+    val navOrder: List<String> = DEFAULT_NAV_ORDER,
+    val updateManifestUrl: String = "",
+    val skippedVersionCode: Int = 0,
+    val autoUpdateCheck: Boolean = false,
     val semesterStartDate: String = "",
     val totalWeeks: Int = 20,
     val periodTimes: List<PeriodTime> = DEFAULT_PERIOD_TIMES,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("darkMode", darkMode)
+        .put("accentName", accentName)
+        .put("navOrder", JSONArray(navOrder))
+        .put("updateManifestUrl", updateManifestUrl)
+        .put("skippedVersionCode", skippedVersionCode)
+        .put("autoUpdateCheck", autoUpdateCheck)
         .put("semesterStartDate", semesterStartDate)
         .put("totalWeeks", totalWeeks)
         .put("periodTimes", JSONArray().also { a -> periodTimes.forEach { a.put(it.toJson()) } })
@@ -300,13 +313,177 @@ data class AppSettings(
                 for (i in 0 until a.length()) periods += PeriodTime.fromJson(a.optJSONObject(i))
             }
             while (periods.size < 12) periods += DEFAULT_PERIOD_TIMES[periods.size]
+            val nav = mutableListOf<String>()
+            o?.optJSONArray("navOrder")?.let { a -> for (i in 0 until a.length()) nav += a.optString(i) }
+            val validNav = if (nav.size == DEFAULT_NAV_ORDER.size && nav.containsAll(DEFAULT_NAV_ORDER)) nav else DEFAULT_NAV_ORDER
             return AppSettings(
                 darkMode = o?.optString("darkMode", "system")?.takeIf { it in setOf("system", "light", "dark") } ?: "system",
+                accentName = o?.optString("accentName", "green")?.takeIf { it in ACCENT_NAMES } ?: "green",
+                navOrder = validNav,
+                updateManifestUrl = o?.optString("updateManifestUrl").orEmpty(),
+                skippedVersionCode = o?.optInt("skippedVersionCode", 0) ?: 0,
+                autoUpdateCheck = o?.optBoolean("autoUpdateCheck", false) ?: false,
                 semesterStartDate = o?.optString("semesterStartDate").orEmpty(),
                 totalWeeks = o?.optInt("totalWeeks", 20)?.coerceIn(1, 30) ?: 20,
                 periodTimes = periods.take(12),
             )
         }
+    }
+}
+
+enum class LedgerType { EXPENSE, INCOME }
+
+val EXPENSE_CATEGORIES = listOf("餐饮", "交通", "购物", "学习", "娱乐", "通讯", "医疗", "其他")
+val INCOME_CATEGORIES = listOf("生活费", "奖学金", "兼职", "其他")
+val TODO_CATEGORIES = listOf("学习", "生活", "社团", "其他")
+
+data class LedgerEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val type: LedgerType = LedgerType.EXPENSE,
+    val category: String = "餐饮",
+    val amount: Double = 0.0,
+    val note: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("type", type.name.lowercase())
+        .put("category", category)
+        .put("amount", amount)
+        .put("note", note)
+        .put("timestamp", timestamp)
+
+    companion object {
+        fun fromJson(o: JSONObject): LedgerEntry {
+            val type = runCatching { LedgerType.valueOf(o.optString("type", "expense").uppercase()) }.getOrDefault(LedgerType.EXPENSE)
+            return LedgerEntry(
+                id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                type = type,
+                category = o.optString("category").ifBlank { if (type == LedgerType.EXPENSE) "餐饮" else "生活费" },
+                amount = o.optDouble("amount", 0.0).let { if (it.isNaN() || it < 0.0) 0.0 else it },
+                note = o.optString("note"),
+                timestamp = o.optLong("timestamp", System.currentTimeMillis()),
+            )
+        }
+    }
+}
+
+data class TodoItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val category: String = "学习",
+    val dueDate: String = "",
+    val done: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("category", category)
+        .put("dueDate", dueDate)
+        .put("done", done)
+        .put("createdAt", createdAt)
+
+    companion object {
+        fun fromJson(o: JSONObject) = TodoItem(
+            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+            title = o.optString("title"),
+            category = o.optString("category").ifBlank { "学习" },
+            dueDate = o.optString("dueDate"),
+            done = o.optBoolean("done", false),
+            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+        )
+    }
+}
+
+data class FriendTimetable(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "好友",
+    val courses: List<Course> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("courses", JSONArray().also { a -> courses.forEach { a.put(it.toJson()) } })
+        .put("createdAt", createdAt)
+
+    companion object {
+        fun fromJson(o: JSONObject): FriendTimetable {
+            val list = mutableListOf<Course>()
+            o.optJSONArray("courses")?.let { a -> for (i in 0 until a.length()) list += Course.fromJson(a.getJSONObject(i)) }
+            return FriendTimetable(
+                id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                name = o.optString("name").ifBlank { "好友" },
+                courses = list,
+                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+            )
+        }
+    }
+}
+
+data class LifeSettings(
+    val monthlyBudget: Double = 1500.0,
+    val lowBalanceThreshold: Double = 10.0,
+    val wanxiaoAccount: String = "",
+    val wanxiaoRoomVerify: String = "",
+    val wanxiaoRoomName: String = "",
+) {
+    fun toJson(): JSONObject = JSONObject().put("monthlyBudget", monthlyBudget).put("lowBalanceThreshold", lowBalanceThreshold)
+        .put("wanxiaoAccount", wanxiaoAccount).put("wanxiaoRoomVerify", wanxiaoRoomVerify).put("wanxiaoRoomName", wanxiaoRoomName)
+
+    companion object {
+        fun fromJson(o: JSONObject?) = LifeSettings(
+            monthlyBudget = o?.optDouble("monthlyBudget", 1500.0)?.let { if (it.isNaN() || it < 0.0) 1500.0 else it } ?: 1500.0,
+            lowBalanceThreshold = o?.optDouble("lowBalanceThreshold", 10.0)?.let { if (it.isNaN() || it < 0.0) 10.0 else it } ?: 10.0,
+            wanxiaoAccount = o?.optString("wanxiaoAccount").orEmpty(),
+            wanxiaoRoomVerify = o?.optString("wanxiaoRoomVerify").orEmpty(),
+            wanxiaoRoomName = o?.optString("wanxiaoRoomName").orEmpty(),
+        )
+    }
+}
+
+data class ParcelItem(
+    val id: String = UUID.randomUUID().toString(),
+    val station: String = "",
+    val pickupCode: String = "",
+    val shelf: String = "",
+    val carrier: String = "",
+    val rawText: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val picked: Boolean = false,
+) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("station", station).put("pickupCode", pickupCode).put("shelf", shelf).put("carrier", carrier).put("rawText", rawText).put("createdAt", createdAt).put("picked", picked)
+    companion object {
+        fun fromJson(o: JSONObject) = ParcelItem(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optString("station"), o.optString("pickupCode"), o.optString("shelf"), o.optString("carrier"), o.optString("rawText"), o.optLong("createdAt", System.currentTimeMillis()), o.optBoolean("picked", false))
+    }
+}
+
+data class ElectricityReading(
+    val id: String = UUID.randomUUID().toString(),
+    val balance: Double = 0.0,
+    val recordedAt: Long = System.currentTimeMillis(),
+    val note: String = "",
+    val unit: String = "CNY",
+    val source: String = "manual",
+) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("balance", balance).put("recordedAt", recordedAt).put("note", note).put("unit", unit).put("source", source)
+    companion object {
+        fun fromJson(o: JSONObject) = ElectricityReading(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optDouble("balance", 0.0).let { if (it.isNaN() || it < 0) 0.0 else it }, o.optLong("recordedAt", System.currentTimeMillis()), o.optString("note"), o.optString("unit", "CNY"), o.optString("source", "manual"))
+    }
+}
+
+data class CountdownEvent(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val targetDate: String = "",
+    val template: String = "custom",
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("targetDate", targetDate).put("template", template).put("note", note).put("createdAt", createdAt)
+    companion object {
+        fun fromJson(o: JSONObject) = CountdownEvent(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optString("title"), o.optString("targetDate"), o.optString("template", "custom"), o.optString("note"), o.optLong("createdAt", System.currentTimeMillis()))
     }
 }
 
@@ -316,18 +493,32 @@ data class PersistedState(
     val courses: List<Course> = emptyList(),
     val grades: List<GradeRecord> = emptyList(),
     val exams: List<ExamRecord> = emptyList(),
+    val ledgerEntries: List<LedgerEntry> = emptyList(),
+    val todos: List<TodoItem> = emptyList(),
+    val friends: List<FriendTimetable> = emptyList(),
+    val parcels: List<ParcelItem> = emptyList(),
+    val electricityReadings: List<ElectricityReading> = emptyList(),
+    val countdowns: List<CountdownEvent> = emptyList(),
+    val lifeSettings: LifeSettings = LifeSettings(),
     val settings: AppSettings = AppSettings(),
     val isDemo: Boolean = false,
     val lastSyncAt: Long = 0L,
     val warnings: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("schema", 1)
+        .put("schema", 5)
         .put("profile", profile.toJson())
         .put("semester", semester.toJson())
         .put("courses", JSONArray().also { a -> courses.forEach { a.put(it.toJson()) } })
         .put("grades", JSONArray().also { a -> grades.forEach { a.put(it.toJson()) } })
         .put("exams", JSONArray().also { a -> exams.forEach { a.put(it.toJson()) } })
+        .put("ledger", JSONArray().also { a -> ledgerEntries.forEach { a.put(it.toJson()) } })
+        .put("todos", JSONArray().also { a -> todos.forEach { a.put(it.toJson()) } })
+        .put("friends", JSONArray().also { a -> friends.forEach { a.put(it.toJson()) } })
+        .put("parcels", JSONArray().also { a -> parcels.forEach { a.put(it.toJson()) } })
+        .put("electricityReadings", JSONArray().also { a -> electricityReadings.forEach { a.put(it.toJson()) } })
+        .put("countdowns", JSONArray().also { a -> countdowns.forEach { a.put(it.toJson()) } })
+        .put("lifeSettings", lifeSettings.toJson())
         .put("settings", settings.toJson())
         .put("isDemo", isDemo)
         .put("lastSyncAt", lastSyncAt)
@@ -342,6 +533,18 @@ data class PersistedState(
             o.optJSONArray("grades")?.let { a -> for (i in 0 until a.length()) grades += GradeRecord.fromJson(a.getJSONObject(i)) }
             val exams = mutableListOf<ExamRecord>()
             o.optJSONArray("exams")?.let { a -> for (i in 0 until a.length()) exams += ExamRecord.fromJson(a.getJSONObject(i)) }
+            val ledger = mutableListOf<LedgerEntry>()
+            o.optJSONArray("ledger")?.let { a -> for (i in 0 until a.length()) ledger += LedgerEntry.fromJson(a.getJSONObject(i)) }
+            val todos = mutableListOf<TodoItem>()
+            o.optJSONArray("todos")?.let { a -> for (i in 0 until a.length()) todos += TodoItem.fromJson(a.getJSONObject(i)) }
+            val friends = mutableListOf<FriendTimetable>()
+            o.optJSONArray("friends")?.let { a -> for (i in 0 until a.length()) friends += FriendTimetable.fromJson(a.getJSONObject(i)) }
+            val parcels = mutableListOf<ParcelItem>()
+            o.optJSONArray("parcels")?.let { a -> for (i in 0 until a.length()) parcels += ParcelItem.fromJson(a.getJSONObject(i)) }
+            val readings = mutableListOf<ElectricityReading>()
+            o.optJSONArray("electricityReadings")?.let { a -> for (i in 0 until a.length()) readings += ElectricityReading.fromJson(a.getJSONObject(i)) }
+            val countdowns = mutableListOf<CountdownEvent>()
+            o.optJSONArray("countdowns")?.let { a -> for (i in 0 until a.length()) countdowns += CountdownEvent.fromJson(a.getJSONObject(i)) }
             val warnings = mutableListOf<String>()
             o.optJSONArray("warnings")?.let { a -> for (i in 0 until a.length()) warnings += a.optString(i) }
             PersistedState(
@@ -350,6 +553,13 @@ data class PersistedState(
                 courses = courses,
                 grades = grades,
                 exams = exams,
+                ledgerEntries = ledger,
+                todos = todos,
+                friends = friends,
+                parcels = parcels,
+                electricityReadings = readings,
+                countdowns = countdowns,
+                lifeSettings = LifeSettings.fromJson(o.optJSONObject("lifeSettings")),
                 settings = AppSettings.fromJson(o.optJSONObject("settings")),
                 isDemo = o.optBoolean("isDemo", false),
                 lastSyncAt = o.optLong("lastSyncAt", 0L),

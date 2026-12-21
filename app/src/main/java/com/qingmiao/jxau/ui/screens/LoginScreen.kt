@@ -215,7 +215,7 @@ fun LoginScreen(
             }
             Spacer(Modifier.height(20.dp))
             Text(
-                "青苗校园 · 非官方校园辅助工具",
+                "汉堡学校 · 非官方校园辅助工具",
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),

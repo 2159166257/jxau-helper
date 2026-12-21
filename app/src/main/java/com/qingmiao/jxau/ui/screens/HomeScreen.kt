@@ -20,12 +20,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Sync
@@ -50,7 +54,10 @@ import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.computeLifeSummary
 import com.qingmiao.jxau.data.computeGradeStats
+import com.qingmiao.jxau.data.computeTodoSummary
+import com.qingmiao.jxau.data.formatMoney
 import com.qingmiao.jxau.ui.components.BrandMark
 import com.qingmiao.jxau.ui.components.Dot
 import com.qingmiao.jxau.ui.components.GoldBadge
@@ -63,6 +70,7 @@ import com.qingmiao.jxau.ui.theme.courseColor
 import com.qingmiao.jxau.ui.theme.heroBrush
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -86,6 +94,8 @@ fun HomeScreen(
     onOpenTimetable: () -> Unit,
     onOpenGrades: () -> Unit,
     onOpenExams: () -> Unit,
+    onOpenLife: () -> Unit,
+    onOpenCountdown: () -> Unit,
     onOpenMine: () -> Unit,
     onOpenLogin: () -> Unit,
 ) {
@@ -111,6 +121,11 @@ fun HomeScreen(
     }
     val stats = remember(state.grades) { computeGradeStats(state.grades) }
     val weekCourses = remember(state.courses, week) { state.courses.filter { it.activeIn(week) } }
+    val nowDateTime = remember { ZonedDateTime.now() }
+    val lifeSummary = remember(state.ledgerEntries, state.lifeSettings, nowDateTime) {
+        computeLifeSummary(state.ledgerEntries, state.lifeSettings, nowDateTime)
+    }
+    val todoSummary = remember(state.todos, today) { computeTodoSummary(state.todos, today) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -214,7 +229,7 @@ fun HomeScreen(
                     )
                     QuickAction(Icons.Rounded.BarChart, "成绩单", QmBrand.Leaf, Modifier.weight(1f), onClick = onOpenGrades)
                     QuickAction(Icons.Rounded.Assignment, "考试安排", Color(0xFFD99A2B), Modifier.weight(1f), onClick = onOpenExams)
-                    QuickAction(Icons.Rounded.Widgets, "校园工具", Color(0xFF6E7FD6), Modifier.weight(1f), onClick = onOpenMine)
+                    QuickAction(Icons.Rounded.Restaurant, "生活助手", Color(0xFFD9772B), Modifier.weight(1f), onClick = onOpenLife)
                 }
             }
         }
@@ -229,9 +244,38 @@ fun HomeScreen(
             )
         }
 
+        item(key = "countdown_glance") {
+            val upcoming = state.countdowns.mapNotNull { event -> com.qingmiao.jxau.data.countdownDays(event.targetDate)?.takeIf { it >= 0 }?.let { Triple(event, it, event.targetDate) } }.sortedBy { it.second }.firstOrNull()
+            QmCard(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), onClick = onOpenCountdown) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(46.dp)) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EventAvailable, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp)) }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("四六级 · 考试倒计时", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        if (upcoming != null) Text("${upcoming.first.title} · ${upcoming.third}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                        else Text("尚未设置目标，点击添加四级、六级或考研日期", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    if (upcoming != null) Column(horizontalAlignment = Alignment.End) { Text(if (upcoming.second == 0L) "今天" else "${upcoming.second}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = if (upcoming.second <= 14) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary); Text(if (upcoming.second == 0L) "开考" else "天", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    else Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        item(key = "life_glance") {
+            LifeGlanceCard(
+                summary = lifeSummary,
+                pendingTodos = todoSummary.pending,
+                overdueTodos = todoSummary.overdue,
+                modifier = Modifier.padding(horizontal = 20.dp),
+                onClick = onOpenLife,
+            )
+        }
+
         item(key = "footer") {
             Text(
-                if (state.isDemo) "当前为离线演示数据，所有姓名、成绩与地点均为示例" else "数据来自江西农业大学教务系统 · 最近同步 ${DateUtils.formatTimestamp(state.lastSyncAt)}",
+                if (state.isDemo) "当前为离线演示数据，所有姓名、成绩、地点与生活账单均为示例" else "教务数据来自江西农业大学教务系统 · 最近同步 ${DateUtils.formatTimestamp(state.lastSyncAt)} · 账本与待办保存在本机",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
@@ -291,7 +335,7 @@ private fun HomeHero(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandMark(size = 34.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("青苗校园", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text("汉堡学校", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 if (state.isDemo) {
                     Spacer(Modifier.width(8.dp))
                     GoldBadge("演示数据")
@@ -540,6 +584,68 @@ private fun WeekRhythmCard(state: PersistedState, week: Int, today: LocalDate, m
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LifeGlanceCard(
+    summary: com.qingmiao.jxau.data.LifeSummary,
+    pendingTodos: Int,
+    overdueTodos: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    QmCard(modifier = modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(16.dp)) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(11.dp), color = Color(0xFFD9772B).copy(alpha = 0.15f), modifier = Modifier.size(32.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Restaurant, contentDescription = null, tint = Color(0xFFD9772B), modifier = Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("校园生活", style = MaterialTheme.typography.titleMedium)
+                    Text("${summary.monthLabel} · 生活费与待办一目了然", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("去看看", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (summary.overBudget) "本月已超预算" else "本月可用余额", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        formatMoney(summary.remaining),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (summary.overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Box(Modifier.width(1.dp).height(44.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text("待办事项", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("$pendingTodos", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.width(4.dp))
+                        Text("项未完成", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
+                    }
+                    if (overdueTodos > 0) {
+                        Text("含 $overdueTodos 项已逾期", fontSize = 10.sp, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                    }
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                )
             }
         }
     }
