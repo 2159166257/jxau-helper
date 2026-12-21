@@ -22,6 +22,7 @@ import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.computeElectricityTrend
 import com.qingmiao.jxau.data.WanxiaoRoom
+import com.qingmiao.jxau.data.EnergyRoom
 import com.qingmiao.jxau.ui.PowerUi
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
@@ -87,6 +88,9 @@ fun ElectricityScreen(
     onQuery: (String) -> Unit,
     onRefresh: () -> Unit,
     onSelectRoom: (WanxiaoRoom) -> Unit,
+    onEnergyQuery: (String) -> Unit,
+    onEnergyRefresh: () -> Unit,
+    onEnergySelectRoom: (EnergyRoom) -> Unit,
     onAdd: (Double, String) -> Unit,
     onDelete: (String) -> Unit,
     onThreshold: (Double) -> Unit,
@@ -99,6 +103,7 @@ fun ElectricityScreen(
     val meter = power.meter
     val usingKwh = autoReadings.isNotEmpty() || meter != null
     var account by rememberSaveable(state.lifeSettings.wanxiaoAccount) { mutableStateOf(state.lifeSettings.wanxiaoAccount.ifBlank { state.profile.studentId }) }
+    var energyPhone by rememberSaveable(state.lifeSettings.energyPhone) { mutableStateOf(state.lifeSettings.energyPhone) }
     var balanceText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -128,7 +133,42 @@ fun ElectricityScreen(
             QmCard(Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text("完美校园自动查询", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("通过完美校园智能水电官方 H5 接口查询剩余电量与每日用量", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
+                        Column(Modifier.weight(1f)) { Text("江农智慧能源 · 自动查询", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("绑定手机号查询空调 / 照明电费 · 只读，不提供充值", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
+                        Pill("推荐", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = energyPhone, onValueChange = { energyPhone = it.filter(Char::isDigit).take(11) }, label = { Text("智慧能源平台绑定手机号") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(9.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Button(onClick = { onEnergyQuery(energyPhone) }, enabled = !power.energyBusy && energyPhone.length == 11, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(46.dp)) { if (power.energyBusy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)) }; Text(if (power.energyBusy) "查询中…" else "绑定并查询", fontWeight = FontWeight.Bold) }
+                        OutlinedButton(onClick = onEnergyRefresh, enabled = !power.energyBusy, shape = RoundedCornerShape(14.dp)) { Text("刷新") }
+                    }
+                    power.energyMessage?.let { msg -> Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 9.dp)) { Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(10.dp), lineHeight = 18.sp) } }
+                    if (power.energyRooms.size > 1 || (power.energyRooms.size == 1 && power.energy == null && power.energyMessage?.contains("多") == true)) {
+                        Spacer(Modifier.height(9.dp)); Text("选择要查询的房间", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        power.energyRooms.forEach { room ->
+                            val selected = (power.energy?.roomName ?: state.lifeSettings.energyRoomName) == room.fullName
+                            Surface(onClick = { onEnergySelectRoom(room) }, enabled = !power.energyBusy, shape = RoundedCornerShape(13.dp), color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) { Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text(room.fullName.ifBlank { room.roomName }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold); if (selected) Pill("当前", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) } }
+                        }
+                    }
+                    power.energy?.let { e ->
+                        Spacer(Modifier.height(12.dp)); HorizontalDivider(); Spacer(Modifier.height(10.dp))
+                        Text(e.roomName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text("剩余电量", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer); Text("${"%.2f".format(e.capacityKwh)} 度", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer) } }
+                            Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text("账户余额", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(yuan(e.balanceYuan), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) } }
+                        }
+                        Spacer(Modifier.height(8.dp)); Text("${e.monthLabel.ifBlank { "本月" }}用量：${"%.2f".format(e.monthKwh)} 度 · 电费 ${yuan(e.monthCost)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(3.dp)); Text("计费类型 ${e.costType} · 余额为房间总余额，计费类型影响用量统计；空调与照明具体余额以官方平台为准。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
+                    }
+                    Text("江农智慧能源平台为 HTTP 接口，仅查询本人绑定房间，不发送学校密码；自动读数按天保存在本机并参与低余额阈值计算。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 9.dp), lineHeight = 17.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            QmCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("完美校园智能水电（备用线路）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("通过完美校园 SWAE 接口查询绑定房间；部分学校/账号未启用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
                         Pill("江农 284", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     Spacer(Modifier.height(10.dp))

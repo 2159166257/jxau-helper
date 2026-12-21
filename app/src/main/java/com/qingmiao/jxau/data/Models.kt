@@ -428,9 +428,13 @@ data class LifeSettings(
     val wanxiaoAccount: String = "",
     val wanxiaoRoomVerify: String = "",
     val wanxiaoRoomName: String = "",
+    val energyPhone: String = "",
+    val energyRoomId: String = "",
+    val energyRoomName: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().put("monthlyBudget", monthlyBudget).put("lowBalanceThreshold", lowBalanceThreshold)
         .put("wanxiaoAccount", wanxiaoAccount).put("wanxiaoRoomVerify", wanxiaoRoomVerify).put("wanxiaoRoomName", wanxiaoRoomName)
+        .put("energyPhone", energyPhone).put("energyRoomId", energyRoomId).put("energyRoomName", energyRoomName)
 
     companion object {
         fun fromJson(o: JSONObject?) = LifeSettings(
@@ -439,6 +443,9 @@ data class LifeSettings(
             wanxiaoAccount = o?.optString("wanxiaoAccount").orEmpty(),
             wanxiaoRoomVerify = o?.optString("wanxiaoRoomVerify").orEmpty(),
             wanxiaoRoomName = o?.optString("wanxiaoRoomName").orEmpty(),
+            energyPhone = o?.optString("energyPhone").orEmpty(),
+            energyRoomId = o?.optString("energyRoomId").orEmpty(),
+            energyRoomName = o?.optString("energyRoomName").orEmpty(),
         )
     }
 }

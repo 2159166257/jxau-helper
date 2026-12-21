@@ -155,8 +155,8 @@ fun LifeScreen(
         computeLifeSummary(state.ledgerEntries, state.lifeSettings, now)
     }
     val todoSummary = remember(state.todos, now) { computeTodoSummary(state.todos, now.toLocalDate()) }
-    var tabName by rememberSaveable { mutableStateOf(LifeTab.LEDGER.name) }
-    val tab = runCatching { LifeTab.valueOf(tabName) }.getOrDefault(LifeTab.LEDGER)
+    var tabName by rememberSaveable { mutableStateOf(LifeTab.TOOLS.name) }
+    val tab = runCatching { LifeTab.valueOf(tabName) }.getOrDefault(LifeTab.TOOLS).let { if (it == LifeTab.LEDGER) LifeTab.TOOLS else it }
     var editingEntry by remember { mutableStateOf<LedgerEntry?>(null) }
     var showEntryEditor by rememberSaveable { mutableStateOf(false) }
     var editingTodo by remember { mutableStateOf<TodoItem?>(null) }
@@ -186,7 +186,7 @@ fun LifeScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LifeTab.entries.forEach { item ->
+        LifeTab.entries.filter { it != LifeTab.LEDGER }.forEach { item ->
                 val selected = item == tab
                 Surface(
                     onClick = { tabName = item.name },

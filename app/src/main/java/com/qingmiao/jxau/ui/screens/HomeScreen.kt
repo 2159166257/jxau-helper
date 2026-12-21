@@ -608,25 +608,16 @@ private fun LifeGlanceCard(
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text("校园生活", style = MaterialTheme.typography.titleMedium)
-                    Text("${summary.monthLabel} · 生活费与待办一目了然", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("待办、校园工具与生活记录一目了然", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("去看看", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (summary.overBudget) "本月已超预算" else "本月可用余额", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text("校园工具", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(3.dp))
-                    Text(
-                        formatMoney(summary.remaining),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (summary.overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    )
+                    Text("U净 · 取件 · 电费", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
                 Box(Modifier.width(1.dp).height(44.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {

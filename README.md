@@ -4,10 +4,18 @@
 > 江西农业大学专属的原生 Android 校园助手：课表、成绩、考试、今日日程，以及生活费账本、月预算、待办清单与校园生活入口。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**直接安装：** [hamburger-school-jxau-v1.6.0.apk](release/hamburger-school-jxau-v1.6.0.apk)（11.6 MB，已签名 Release）  
+**直接安装：** [hamburger-school-jxau-v1.7.0.apk](release/hamburger-school-jxau-v1.7.0.apk)（11.6 MB，已签名 Release）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **界面截图：** [docs/screenshots](docs/screenshots)
 
 ## v1.2.0 更新：校园生活与扩展 A 类本地包
+
+> **v1.7.0 增量：电费双线路 + 隐藏生活费账本**。`versionCode 8 / 1.7.0`，APK `11,605,142` 字节，SHA-256 `C8607F418359C5A4794D1A3CF76C8D4AC8ED3D010EC16D3C9E785C9FADCD0055`。
+>
+> - 按你的要求生活费账本不再作为功能入口：生活页只保留「待办清单 / 生活工具」，首页不再显示生活费余额，改为校园工具概览；旧账本数据仍留在 schema 中用于备份兼容，不再展示。
+> - 确认宿舍存在空调、照明两类电费，目前完美校园端查询受限。新增江农专属 **智慧能源管理平台** `http://jxnd.czrxdzonline.cn/wechat/wx` 只读客户端：手机号查用户与绑定房间 → 查询房间余额、剩余电量、本月用量/电费，可切换房间，按天保存 `source=energy` 的读数并参与低余额阈值高亮与趋势。
+> - 电费页提供「江农智慧能源 · 自动查询（推荐）」与「完美校园智能水电（备用线路）」两个只读入口；两者都不含充值或缴费调用。
+> - 你的 U净手机号 `181****8769` 在智慧能源平台查询返回 HTTP 204（未登记/未绑定），所以江农能源线路尚未用你本人数据取得真实余额；需要你在该平台绑定的手机号才能完成实测。完美校园 SWAE 的 8099/9004 错误仍未解决。
+> - 34 个 JVM 单测、Lint 0 errors、v2/v3 签名通过；本轮未做模拟器人工截图。
 
 > **v1.6.0 增量：宿舍电费自动查询接口（待江农服务实测）**。`versionCode 7 / 1.6.0`，APK `11,588,758` 字节，SHA-256 `343E6CAF303DBAF3892B0F092365813E14F6E028622021FF7FAF67E81B9E004B`。
 >

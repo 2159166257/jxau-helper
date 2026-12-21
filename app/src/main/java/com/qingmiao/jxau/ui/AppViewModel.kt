@@ -37,6 +37,9 @@ import com.qingmiao.jxau.data.countdownDays
 import com.qingmiao.jxau.data.WanxiaoMeter
 import com.qingmiao.jxau.data.WanxiaoPowerApi
 import com.qingmiao.jxau.data.WanxiaoRoom
+import com.qingmiao.jxau.data.JxauEnergyApi
+import com.qingmiao.jxau.data.EnergyRoom
+import com.qingmiao.jxau.data.EnergySummary
 import com.qingmiao.jxau.data.DEFAULT_NAV_ORDER
 import com.qingmiao.jxau.data.isUpdateNewer
 import com.qingmiao.jxau.data.buildBackupZip
@@ -95,6 +98,12 @@ data class PowerUi(
     val rooms: List<WanxiaoRoom> = emptyList(),
     val meter: WanxiaoMeter? = null,
     val message: String? = null,
+    val energyPhone: String = "",
+    val energyBusy: Boolean = false,
+    val energyRooms: List<EnergyRoom> = emptyList(),
+    val energyUserId: Int = 0,
+    val energy: EnergySummary? = null,
+    val energyMessage: String? = null,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -103,6 +112,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val ujingApi = UJingApi()
     private val ujingStore = UJingSecureStore(application)
     private val wanxiaoApi = WanxiaoPowerApi()
+    private val energyApi = JxauEnergyApi()
     private var ujingSession: UJingSession? = null
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -122,6 +132,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val savedPower = saved?.lifeSettings
         if (savedPower != null && savedPower.wanxiaoAccount.isNotBlank()) {
             viewModelScope.launch { performWanxiaoQuery(savedPower.wanxiaoAccount) }
+        }
+        if (savedPower != null && savedPower.energyPhone.isNotBlank() && savedPower.energyRoomId.isNotBlank()) {
+            viewModelScope.launch { performEnergyQuery(savedPower.energyPhone, savedPower.energyRoomId) }
         }
     }
 
@@ -766,6 +779,65 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         } catch (e: Exception) {
             _ui.update { it.copy(power = it.power.copy(querying = false, message = "查询电表失败：${e.message?.take(140) ?: "网络异常"}")) }
+        }
+    }
+
+    fun energyQuery(phone: String) {
+        val p = phone.trim().filter(Char::isDigit)
+        if (!p.matches(Regex("1\\d{10}"))) { _ui.update { it.copy(power = it.power.copy(energyMessage = "请输入在江农智慧能源平台绑定的 11 位手机号")) }; return }
+        if (_ui.value.power.energyBusy) return
+        _ui.update { it.copy(power = it.power.copy(energyPhone = p, energyBusy = true, energyMessage = null)) }
+        viewModelScope.launch {
+            try {
+                val (user, rooms) = withContext(Dispatchers.IO) { energyApi.bind(p) }
+                val savedRoom = _ui.value.persisted.lifeSettings.energyRoomId
+                val pick = rooms.firstOrNull { it.roomId == savedRoom } ?: rooms.singleOrNull()
+                _ui.update { it.copy(power = it.power.copy(energyUserId = user.userId, energyRooms = rooms)) }
+                if (pick != null) performEnergyQuery(p, pick.roomId, pick) else _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = "该手机号绑定了多个房间，请选择要查询的宿舍")) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = e.message?.take(180) ?: "智慧能源平台查询失败")) }
+            }
+        }
+    }
+
+    fun energySelectRoom(room: EnergyRoom) {
+        val p = _ui.value.power.energyPhone; if (p.isBlank() || _ui.value.power.energyBusy) return
+        viewModelScope.launch { performEnergyQuery(p, room.roomId, room) }
+    }
+
+    fun energyRefresh() {
+        val phone = _ui.value.power.energyPhone.ifBlank { _ui.value.persisted.lifeSettings.energyPhone }
+        if (phone.isBlank()) { energyQuery(_ui.value.power.energyPhone); return }
+        val rid = _ui.value.persisted.lifeSettings.energyRoomId
+        if (rid.isBlank()) { energyQuery(phone); return }
+        if (_ui.value.power.energyBusy) return
+        viewModelScope.launch { performEnergyQuery(phone, rid) }
+    }
+
+    private suspend fun performEnergyQuery(phone: String, roomId: String, knownRoom: EnergyRoom? = null) {
+        _ui.update { it.copy(power = it.power.copy(energyBusy = true, energyMessage = null)) }
+        try {
+            val result = withContext(Dispatchers.IO) {
+                var uid = _ui.value.power.energyUserId
+                var rooms = _ui.value.power.energyRooms
+                if (uid <= 0 || rooms.isEmpty()) { val paired = energyApi.bind(phone); uid = paired.first.userId; rooms = paired.second }
+                val room = knownRoom ?: rooms.firstOrNull { it.roomId == roomId } ?: throw IllegalStateException("房间不在绑定列表")
+                val summary = energyApi.summary(room, uid, 0)
+                Triple(uid, rooms, summary)
+            }
+            _ui.update { state ->
+                val now = System.currentTimeMillis()
+                val existing = state.persisted.electricityReadings
+                val last = existing.lastOrNull { it.source == "energy" && it.note == result.third.roomName }
+                val reading = ElectricityReading(id = last?.id ?: java.util.UUID.randomUUID().toString(), balance = result.third.capacityKwh, recordedAt = now, note = result.third.roomName, unit = "kWh", source = "energy")
+                val sameDay = last != null && java.time.Instant.ofEpochMilli(last.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+                val readings = if (last != null && sameDay) existing.map { if (it.id == last.id) reading else it } else existing + reading
+                val persisted = state.persisted.copy(electricityReadings = readings, lifeSettings = state.persisted.lifeSettings.copy(energyPhone = phone, energyRoomId = roomId, energyRoomName = result.third.roomName))
+                repo.save(persisted)
+                state.copy(persisted = persisted, power = state.power.copy(energyBusy = false, energyUserId = result.first, energyRooms = result.second, energy = result.third, energyMessage = null), notice = "江农智慧能源已更新：${result.third.roomName}")
+            }
+        } catch (e: Exception) {
+            _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = e.message?.take(180) ?: "智慧能源平台查询失败")) }
         }
     }
 

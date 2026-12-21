@@ -196,7 +196,7 @@ fun QingmiaoApp(vm: AppViewModel) {
                 }
                 electricityVisible -> {
                     BackHandler { electricityVisible = false }
-                    ElectricityScreen(state = ui.persisted, power = ui.power, onQuery = vm::wanxiaoQuery, onRefresh = vm::wanxiaoRefresh, onSelectRoom = vm::wanxiaoSelectRoom, onAdd = vm::addElectricityReading, onDelete = vm::deleteElectricityReading, onThreshold = vm::setLowBalanceThreshold, onDismiss = { electricityVisible = false })
+                    ElectricityScreen(state = ui.persisted, power = ui.power, onQuery = vm::wanxiaoQuery, onRefresh = vm::wanxiaoRefresh, onSelectRoom = vm::wanxiaoSelectRoom, onEnergyQuery = vm::energyQuery, onEnergyRefresh = vm::energyRefresh, onEnergySelectRoom = vm::energySelectRoom, onAdd = vm::addElectricityReading, onDelete = vm::deleteElectricityReading, onThreshold = vm::setLowBalanceThreshold, onDismiss = { electricityVisible = false })
                 }
                 countdownVisible -> {
                     BackHandler { countdownVisible = false }
