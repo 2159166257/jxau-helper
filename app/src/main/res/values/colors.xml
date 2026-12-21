@@ -1,4 +1,4 @@
 <resources>
-    <color name="qm_launcher_bg">#0E5A3C</color>
-    <color name="qm_background">#F5F6F0</color>
+    <color name="qm_launcher_bg">#EDF2ED</color>
+    <color name="qm_background">#F5F7F3</color>
 </resources>

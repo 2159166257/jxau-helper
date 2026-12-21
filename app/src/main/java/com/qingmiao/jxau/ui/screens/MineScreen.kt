@@ -314,7 +314,7 @@ fun MineScreen(
                         Text("强调色", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(9.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            listOf("green" to ("青禾绿" to Color(0xFF176B4A)), "orange" to ("汉堡橙" to Color(0xFFC65F22)), "gold" to ("稻田金" to Color(0xFF9A6A10)), "blue" to ("图书馆蓝" to Color(0xFF2D6CA8)), "pink" to ("樱花粉" to Color(0xFFB3476B))).forEach { (key, pair) ->
+                            listOf("green" to ("松绿" to Color(0xFF356B59)), "orange" to ("陶土橙" to Color(0xFF9C6049)), "gold" to ("麦金" to Color(0xFF866E3C)), "blue" to ("远山蓝" to Color(0xFF4B6F83)), "pink" to ("雾粉" to Color(0xFF8D5F70))).forEach { (key, pair) ->
                                 val selected = state.settings.accentName == key
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onSetAccent(key) }) {
                                     Surface(shape = CircleShape, color = pair.second, border = BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent), modifier = Modifier.size(38.dp)) {
@@ -489,12 +489,12 @@ fun MineScreen(
                 ) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("关于汉堡学校", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text("关于江农helper", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             Text("v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                         Spacer(Modifier.height(7.dp))
                         Text(
-                            "从青苗校园升级而来的江农原生 Android 校园助手。课表、成绩与考试由本机直连学校教务系统获取；生活费账本与待办只保存在本机，不经过第三方服务器；非学校官方应用。",
+                            "江农helper 是面向江西农业大学学生的原生校园助手。课表、成绩与考试由本机直连学校教务系统；待办、取件、电费记录等只保存在本机，不经过第三方服务器。设计上采用低饱和配色、留白与简洁卡片，让关键信息更清晰。非学校官方应用。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 19.sp,

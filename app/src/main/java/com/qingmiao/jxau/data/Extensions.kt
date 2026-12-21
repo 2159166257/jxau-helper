@@ -33,7 +33,7 @@ object TimetableShare {
 
     fun decode(code: String): SharePayload {
         val text = code.trim().replace("\n", "").replace("\r", "").replace(" ", "")
-        require(text.startsWith(PREFIX)) { "这不是汉堡学校的好友课表分享码" }
+        require(text.startsWith(PREFIX)) { "这不是江农helper的好友课表分享码" }
         require(text.length <= MAX_CODE_CHARS) { "分享码内容过大" }
         val compressed = try {
             Base64.getUrlDecoder().decode(text.removePrefix(PREFIX))
@@ -210,7 +210,7 @@ fun readBackupZip(bytes: ByteArray): String {
     }
     val m = manifest ?: throw IllegalArgumentException("压缩包里缺少 manifest.json")
     val d = data ?: throw IllegalArgumentException("压缩包里缺少 backup.json")
-    require(m.optString("format") == "hamburger-school-backup") { "不是汉堡学校备份包" }
+    require(m.optString("format") == "hamburger-school-backup") { "不是江农helper备份包" }
     require(m.optString("sha256").equals(sha256Hex(d), true)) { "备份包校验失败：SHA-256 不一致" }
     return String(d, Charsets.UTF_8)
 }

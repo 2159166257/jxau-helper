@@ -27,75 +27,75 @@ data class AccentPalette(
 )
 
 fun accentPalette(name: String, dark: Boolean): AccentPalette = when (name) {
-    "orange" -> if (dark) AccentPalette(Color(0xFFFFB68A), Color(0xFF552000), Color(0xFF7A3614), Color(0xFFFFDCC8), Color(0xFF4A1D0B), Color(0xFF7A3614), Color(0xFFA65425))
-    else AccentPalette(Color(0xFFC65F22), Color.White, Color(0xFFFFE0CC), Color(0xFF5A2306), Color(0xFF8F3E12), Color(0xFFC65F22), Color(0xFFE58B5A))
-    "gold" -> if (dark) AccentPalette(Color(0xFFF1C56B), Color(0xFF3F2E00), Color(0xFF5A420D), Color(0xFFFFE2A6), Color(0xFF3F2D07), Color(0xFF6B4D0D), Color(0xFF997527))
-    else AccentPalette(Color(0xFF9A6A10), Color.White, Color(0xFFFFE8B8), Color(0xFF3C2A00), Color(0xFF6E4A08), Color(0xFF9A6A10), Color(0xFFD2A03C))
-    "blue" -> if (dark) AccentPalette(Color(0xFF9CCBFA), Color(0xFF063354), Color(0xFF16456B), Color(0xFFD2E7FF), Color(0xFF0B2740), Color(0xFF16456B), Color(0xFF25689E))
-    else AccentPalette(Color(0xFF2D6CA8), Color.White, Color(0xFFD8EAFB), Color(0xFF0D3556), Color(0xFF174A75), Color(0xFF2D6CA8), Color(0xFF5B9BD5))
-    "pink" -> if (dark) AccentPalette(Color(0xFFF4A9C0), Color(0xFF571D31), Color(0xFF702D46), Color(0xFFFFD9E4), Color(0xFF461425), Color(0xFF702D46), Color(0xFFA34869))
-    else AccentPalette(Color(0xFFB3476B), Color.White, Color(0xFFFCE0E9), Color(0xFF5B1830), Color(0xFF7A2945), Color(0xFFB3476B), Color(0xFFDC7695))
-    else -> if (dark) AccentPalette(Color(0xFF7FD6A9), Color(0xFF063822), Color(0xFF15513A), Color(0xFFB5F5D2), Color(0xFF0B2B1E), Color(0xFF14503A), Color(0xFF1F6B4F))
-    else AccentPalette(Color(0xFF176B4A), Color.White, Color(0xFFD5F2E0), Color(0xFF0A3B28), Color(0xFF0E5A3C), Color(0xFF1F805A), Color(0xFF3B9C72))
+    "orange" -> if (dark) AccentPalette(Color(0xFFD9A48F), Color(0xFF49271C), Color(0xFF583226), Color(0xFFF2D8CD), Color(0xFF2E201B), Color(0xFF3B2720), Color(0xFF493129))
+    else AccentPalette(Color(0xFF9C6049), Color.White, Color(0xFFF3E3DD), Color(0xFF3F2117), Color(0xFF754839), Color(0xFF845341), Color(0xFF936450))
+    "gold" -> if (dark) AccentPalette(Color(0xFFD4BD86), Color(0xFF3B2F14), Color(0xFF493B1D), Color(0xFFF0E4C8), Color(0xFF262217), Color(0xFF322C1D), Color(0xFF403825))
+    else AccentPalette(Color(0xFF866E3C), Color.White, Color(0xFFF1EBDD), Color(0xFF352A15), Color(0xFF65512D), Color(0xFF736039), Color(0xFF816E47))
+    "blue" -> if (dark) AccentPalette(Color(0xFFA4C3D3), Color(0xFF15313F), Color(0xFF263E49), Color(0xFFD7E8F0), Color(0xFF18252C), Color(0xFF22343D), Color(0xFF2D4652))
+    else AccentPalette(Color(0xFF4B6F83), Color.White, Color(0xFFE0EBF0), Color(0xFF1D3440), Color(0xFF35505F), Color(0xFF416071), Color(0xFF4E7082))
+    "pink" -> if (dark) AccentPalette(Color(0xFFD7AAB7), Color(0xFF44232D), Color(0xFF54303B), Color(0xFFF3DAE1), Color(0xFF2B1C20), Color(0xFF382329), Color(0xFF472E36))
+    else AccentPalette(Color(0xFF8D5F70), Color.White, Color(0xFFF1E3E8), Color(0xFF3B1F2A), Color(0xFF684555), Color(0xFF765061), Color(0xFF845E6F))
+    else -> if (dark) AccentPalette(Color(0xFF93C7B0), Color(0xFF0F2E22), Color(0xFF214237), Color(0xFFCFECDD), Color(0xFF13241D), Color(0xFF1A3027), Color(0xFF223D32))
+    else AccentPalette(Color(0xFF356B59), Color.White, Color(0xFFE1EFE8), Color(0xFF17382C), Color(0xFF2A5849), Color(0xFF306351), Color(0xFF376F5C))
 }
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF176B4A),
+    primary = Color(0xFF356B59),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD5F2E0),
-    onPrimaryContainer = Color(0xFF0A3B28),
-    secondary = Color(0xFFB7791F),
+    primaryContainer = Color(0xFFE1EFE8),
+    onPrimaryContainer = Color(0xFF17382C),
+    secondary = Color(0xFF887250),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFEBC7),
-    onSecondaryContainer = Color(0xFF4B3100),
-    tertiary = Color(0xFF2C7A7B),
+    secondaryContainer = Color(0xFFF0EBDD),
+    onSecondaryContainer = Color(0xFF3D3019),
+    tertiary = Color(0xFF52747A),
     onTertiary = Color.White,
-    background = Color(0xFFF5F6F0),
-    onBackground = Color(0xFF17211B),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF17211B),
-    surfaceVariant = Color(0xFFEEF1EA),
-    onSurfaceVariant = Color(0xFF5F6B63),
-    outline = Color(0xFFC6CDC5),
-    error = Color(0xFFBA1A1A),
+    background = Color(0xFFF5F7F3),
+    onBackground = Color(0xFF1C2822),
+    surface = Color(0xFFFCFDFB),
+    onSurface = Color(0xFF1C2822),
+    surfaceVariant = Color(0xFFECF1EC),
+    onSurfaceVariant = Color(0xFF62716A),
+    outline = Color(0xFFC8D2CB),
+    error = Color(0xFFA9443A),
     onError = Color.White,
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
+    errorContainer = Color(0xFFF8E2DE),
+    onErrorContainer = Color(0xFF4A1610),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF7FD6A9),
-    onPrimary = Color(0xFF063822),
-    primaryContainer = Color(0xFF15513A),
-    onPrimaryContainer = Color(0xFFB5F5D2),
-    secondary = Color(0xFFF1C56B),
-    onSecondary = Color(0xFF402D00),
-    secondaryContainer = Color(0xFF5A420D),
-    onSecondaryContainer = Color(0xFFFFE2A6),
-    tertiary = Color(0xFF86D6D4),
+    primary = Color(0xFF93C7B0),
+    onPrimary = Color(0xFF0F2E22),
+    primaryContainer = Color(0xFF214237),
+    onPrimaryContainer = Color(0xFFCFECDD),
+    secondary = Color(0xFFD5BE94),
+    onSecondary = Color(0xFF3B2D16),
+    secondaryContainer = Color(0xFF493B23),
+    onSecondaryContainer = Color(0xFFF2E2C5),
+    tertiary = Color(0xFF9AC4CA),
     onTertiary = Color(0xFF003737),
-    background = Color(0xFF0E1712),
-    onBackground = Color(0xFFE3ECE5),
-    surface = Color(0xFF15211A),
-    onSurface = Color(0xFFE3ECE5),
-    surfaceVariant = Color(0xFF1D2B23),
-    onSurfaceVariant = Color(0xFFAFC1B5),
-    outline = Color(0xFF3D5045),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF0F1613),
+    onBackground = Color(0xFFE3EAE5),
+    surface = Color(0xFF16201B),
+    onSurface = Color(0xFFE3EAE5),
+    surfaceVariant = Color(0xFF1D2923),
+    onSurfaceVariant = Color(0xFFA6B5AC),
+    outline = Color(0xFF3A4A42),
+    error = Color(0xFFEDB0A7),
+    onError = Color(0xFF5C1A12),
+    errorContainer = Color(0xFF61231D),
+    onErrorContainer = Color(0xFFF8DAD5),
 )
 
 private val QmTypography: Typography = Typography().let { base ->
     base.copy(
-        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
-        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
-        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Medium),
+        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.Medium),
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Medium),
     )
 }
 
@@ -153,18 +153,19 @@ fun courseColor(index: Int): CourseColor {
 }
 
 object QmBrand {
-    val Gold = Color(0xFFF4C76B)
-    val DeepGreen = Color(0xFF0E5A3C)
-    val Leaf = Color(0xFF2E9B68)
-    val Cream = Color(0xFFFFF8E8)
-    val ErrorRed = Color(0xFFD64545)
-    val SuccessGreen = Color(0xFF1E9E6A)
+    val Gold = Color(0xFFD8C48E)
+    val DeepGreen = Color(0xFF2F6654)
+    val Leaf = Color(0xFF4F8A72)
+    val Cream = Color(0xFFF7F5EC)
+    val ErrorRed = Color(0xFFB45A4E)
+    val SuccessGreen = Color(0xFF3E8A6A)
 }
 
 @Composable
 fun heroBrush(): Brush {
     val accent = LocalQmAccent.current
-    return Brush.linearGradient(listOf(accent.heroStart, accent.heroMid, accent.heroEnd))
+    // 极轻的明度过渡，避免高饱和渐变造成视觉疲劳。
+    return Brush.linearGradient(listOf(accent.heroStart, accent.heroMid))
 }
 
 @Composable

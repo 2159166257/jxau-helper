@@ -805,29 +805,7 @@ private fun ToolsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "tools_manage_header") {
-            SectionHeader("生活管理", subtitle = "预算、考试与校园服务都在这里")
-        }
-        item(key = "tools_budget") {
-            QmCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                onClick = onEditBudget,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(13.dp), color = QmBrand.Gold.copy(alpha = 0.18f), modifier = Modifier.size(40.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = Color(0xFFB7791F), modifier = Modifier.size(21.dp))
-                        }
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("每月生活费预算", style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(2.dp))
-                        Text("当前 ${formatMoney(settings.monthlyBudget)} · 点击修改", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            SectionHeader("常用工具", subtitle = "考试、学习与校园服务，一屏直达")
         }
         item(key = "tools_exams") {
             QmCard(

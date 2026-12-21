@@ -48,7 +48,7 @@ import com.qingmiao.jxau.ui.theme.heroBrush
 fun BrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(R.drawable.ic_logo),
-        contentDescription = "汉堡学校",
+        contentDescription = "江农helper",
         contentScale = ContentScale.Crop,
         modifier = modifier.size(size).clip(CircleShape),
     )
@@ -57,7 +57,7 @@ fun BrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
 @Composable
 fun QmCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(22.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(16.dp),
     color: Color = MaterialTheme.colorScheme.surface,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
@@ -68,9 +68,9 @@ fun QmCard(
         modifier = modifier.then(interaction),
         shape = shape,
         color = color,
-        shadowElevation = 1.dp,
+        shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)),
     ) {
         Box(Modifier.padding(contentPadding)) { content() }
     }
@@ -132,7 +132,7 @@ fun PageHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
             .background(heroBrush())
             .statusBarsPadding()
             .padding(start = if (onBack != null) 8.dp else 20.dp, end = 12.dp, top = 10.dp, bottom = 18.dp),

@@ -335,7 +335,7 @@ private fun HomeHero(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandMark(size = 34.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("汉堡学校", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Text("江农helper", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 if (state.isDemo) {
                     Spacer(Modifier.width(8.dp))
                     GoldBadge("演示数据")

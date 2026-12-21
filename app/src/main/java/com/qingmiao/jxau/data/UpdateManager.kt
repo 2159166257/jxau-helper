@@ -27,7 +27,7 @@ class UpdateManager {
     fun check(url: String): UpdateManifest {
         val target = url.trim()
         require(target.startsWith("https://")) { "更新地址必须使用 HTTPS" }
-        val req = Request.Builder().url(target).header("Accept", "application/vnd.github+json, application/json").header("User-Agent", "HamburgerSchool/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}").build()
+        val req = Request.Builder().url(target).header("Accept", "application/vnd.github+json, application/json").header("User-Agent", "JiangnongHelper/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}").build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalArgumentException("更新服务器返回 HTTP ${resp.code}")
             val body = resp.body?.string().orEmpty()
@@ -38,7 +38,7 @@ class UpdateManager {
     fun download(manifest: UpdateManifest, context: Context, onProgress: (Int) -> Unit): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val out = File(dir, "hamburger-school-${manifest.versionName}.apk")
-        val req = Request.Builder().url(manifest.url).header("User-Agent", "HamburgerSchool/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}").build()
+        val req = Request.Builder().url(manifest.url).header("User-Agent", "JiangnongHelper/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}").build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalArgumentException("下载失败：HTTP ${resp.code}")
             val body = resp.body ?: throw IllegalArgumentException("下载响应为空")
