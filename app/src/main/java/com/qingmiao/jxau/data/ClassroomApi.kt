@@ -47,23 +47,54 @@ class ClassroomApi {
     }
 
     suspend fun emptyClassrooms(cookieName: String, cookie: String, xq: String, week: Int, day: Int, start: Int, end: Int, maxRooms: Int = 240): Pair<Int, List<ClassroomRoom>> = withContext(Dispatchers.IO) {
-        val rooms = classroomTree(cookieName, cookie).take(maxRooms)
+        val treeNodes = classroomTree(cookieName, cookie)
         val gate = Semaphore(8)
-        coroutineScope {
-            rooms.map { room -> async {
+        // 教务教室树的叶子可能是楼栋，真正的教室编号在按地点查课表返回的每一行 Skdd 字段中。
+        // 先按树节点并发取课表并归并出具体教室，再判断这些具体教室在目标时段是否被占用。
+        val schedules = coroutineScope {
+            treeNodes.map { node -> async {
                 gate.withPermit {
                     runCatching {
-                        val raw = post("PaikeManage/KebiaoInfo/GetkebiaoInfoBySkdd", cookieName, cookie, mapOf("start" to "0", "limit" to "500", "skdd" to room, "xq" to xq), "PaikeManage/KebiaoInfo/GetClassroomkebiao/")
+                        val raw = post("PaikeManage/KebiaoInfo/GetkebiaoInfoBySkdd", cookieName, cookie, mapOf("start" to "0", "limit" to "1000", "skdd" to node, "xq" to xq), "PaikeManage/KebiaoInfo/GetClassroomkebiao/")
                         val root = runCatching { JSONObject(raw) }.getOrNull(); val arr = root?.optJSONArray("Data") ?: root?.optJSONArray("data") ?: (runCatching { JSONArray(raw) }.getOrNull() ?: JSONArray())
-                        val slots = parseSlots(arr)
-                        ClassroomRoom(room, slots.any { it.day == day && week in it.weeks && it.start <= end && it.end >= start })
-                    }.getOrElse { ClassroomRoom(room, true) }
+                        parseRoomSchedules(arr)
+                    }.getOrElse { emptyList() }
                 }
             } }.awaitAll()
-        }.let { rooms.size to it }
+        }.flatten()
+        val roomMap = LinkedHashMap<String, MutableList<ClassroomSlot>>()
+        schedules.forEach { (name, slots) -> roomMap.getOrPut(name) { mutableListOf() }.addAll(slots) }
+        val treeSet = treeNodes.toSet()
+        // 排除仅重复楼栋树节点且不含编号的泛化名称；带编号的教室即使是树叶子也保留。
+        val rooms = roomMap.entries.filter { (name, _) -> name.any(Char::isDigit) || name !in treeSet }.take(maxRooms).map { (name, slots) ->
+            ClassroomRoom(name, slots.any { it.day == day && week in it.weeks && it.start <= end && it.end >= start })
+        }
+        rooms.size to rooms
     }
 
     companion object {
+        /** 从按地点查询的课表行中提取具体教室编号及其占用时段；楼栋节点本身不能作为查询结果。 */
+        fun parseRoomSchedules(arr: JSONArray): List<Pair<String, List<ClassroomSlot>>> {
+            val result = mutableListOf<Pair<String, List<ClassroomSlot>>>()
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                fun s(vararg k: String) = k.firstNotNullOfOrNull { key -> r.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
+                val room = s("Skdd", "SKDD", "SkddText", "SkddName", "Jxdd", "JXDD", "ClassroomName", "RoomName", "Room").trim()
+                if (room.isEmpty() || room == "null") continue
+                val day = JxauApi.parseDay(s("XingQi", "XQJ", "xqj", "Week", "Day"))
+                val periods = JxauApi.parsePeriods(s("SjdText", "Sjd", "SJD", "Jieci", "JieCi", "Jc", "JC", "JieShu"))
+                val slots = mutableListOf<ClassroomSlot>()
+                if (day in 1..7 && periods != null) {
+                    var weeks = JxauApi.parseWeeks(s("SkZhou", "SKZHOU", "ZhouCi", "ZC", "Zc")).toSet()
+                    if (weeks.isEmpty()) weeks = JxauApi.parseWeeks(s("ZhouCiText", "SkZhouText", "Zhouci")).toSet()
+                    if (weeks.isEmpty()) weeks = (1..30).toSet()
+                    slots += ClassroomSlot(day, periods.first, periods.second, weeks)
+                }
+                result += room to slots
+            }
+            return result
+        }
+
         fun parseSlots(arr: JSONArray): List<ClassroomSlot> = (0 until arr.length()).mapNotNull { i ->
             val r = arr.optJSONObject(i) ?: return@mapNotNull null
             fun s(vararg k: String) = k.firstNotNullOfOrNull { key -> r.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()

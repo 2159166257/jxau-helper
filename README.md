@@ -4,8 +4,17 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**直接安装：** [jiangnong-helper-v2.5.0.apk](release/jiangnong-helper-v2.5.0.apk)（11.7 MB，已签名 Release）  
+**直接安装：** [jiangnong-helper-v2.5.1.apk](release/jiangnong-helper-v2.5.1.apk)（11.7 MB，已签名 Release）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **界面截图：** [docs/screenshots](docs/screenshots)
+
+## v2.5.1：修复空教室结果只显示楼栋名称
+
+`versionCode 15 / versionName 2.5.1`，APK `11,703,502` 字节，SHA-256 `D81CAAF53A42563323691AD4F90A44B13380A43D0FF38165379A49E908496686`。
+
+- 修复前：把教室树叶子节点直接当作教室输出，江农该树返回的是楼栋级名称，导致结果显示成泛泛教学楼。
+- 修复后：先按教室树节点并发获取课表，再从每条课表记录的 `Skdd/SkddText` 等教室字段归并出具体教室编号；对具体教室按时段计算占用。
+- 排除只重复树节点且不含编号的楼栋泛称；带编号的具体教室保留。
+- 已检查数量现在表示实际归并出的教室数量，而非树节点数量。
 
 ## v2.5.0：极简黑白视觉升级
 
