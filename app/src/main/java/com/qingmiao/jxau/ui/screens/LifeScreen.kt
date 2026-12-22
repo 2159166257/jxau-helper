@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Public
@@ -150,6 +152,9 @@ fun LifeScreen(
     onOpenElectricity: () -> Unit,
     onOpenCountdown: () -> Unit,
     onOpenXxt: () -> Unit,
+    onOpenClassroom: () -> Unit,
+    onOpenHuishui: () -> Unit,
+    onOpenSmartXg: () -> Unit,
     onNotify: (String) -> Unit,
 ) {
     val now = remember { ZonedDateTime.now() }
@@ -246,7 +251,10 @@ fun LifeScreen(
                 onOpenParcels = onOpenParcels,
                 onOpenElectricity = onOpenElectricity,
                 onOpenCountdown = onOpenCountdown,
-                onOpenXxt = onOpenXxt,
+        onOpenXxt = onOpenXxt,
+        onOpenClassroom = onOpenClassroom,
+        onOpenHuishui = onOpenHuishui,
+        onOpenSmartXg = onOpenSmartXg,
                 onOpenUrl = { service ->
                     runCatching { uriHandler.openUri(service.url) }
                         .onFailure { onNotify("未找到可用浏览器，打不开${service.name}") }
@@ -800,6 +808,9 @@ private fun ToolsTab(
     onOpenElectricity: () -> Unit,
     onOpenCountdown: () -> Unit,
     onOpenXxt: () -> Unit,
+    onOpenClassroom: () -> Unit,
+    onOpenHuishui: () -> Unit,
+    onOpenSmartXg: () -> Unit,
     onOpenUrl: (LifeService) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -909,6 +920,33 @@ private fun ToolsTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) } }
                     Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("学习通作业 · 课程聚合", style = MaterialTheme.typography.titleSmall); Text("短信登录只读 · 截止时间、待完成/已完成/待批阅", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item(key = "tools_classroom") {
+            QmCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onOpenClassroom) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MeetingRoom, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(21.dp)) } }
+                    Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("空教室 · 一键查询", style = MaterialTheme.typography.titleSmall); Text("选择星期与节次 · 自动分析当前周空闲教室", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item(key = "tools_huishui") {
+            QmCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onOpenHuishui) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalDrink, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) } }
+                    Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("惠生活798 · 饮水设备", style = MaterialTheme.typography.titleSmall); Text("只读界面镜像 · 查看商家、空闲设备与钱包页面", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item(key = "tools_smartxg") {
+            QmCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onOpenSmartXg) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(21.dp)) } }
+                    Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("智慧学工 · 只读看板", style = MaterialTheme.typography.titleSmall); Text("请假记录 · 学工消息 · 常用服务", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

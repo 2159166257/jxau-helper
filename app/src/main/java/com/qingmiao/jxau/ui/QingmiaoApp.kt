@@ -53,6 +53,9 @@ import com.qingmiao.jxau.ui.screens.ParcelsScreen
 import com.qingmiao.jxau.ui.screens.ElectricityScreen
 import com.qingmiao.jxau.ui.screens.CountdownScreen
 import com.qingmiao.jxau.ui.screens.XuexitongScreen
+import com.qingmiao.jxau.ui.screens.EmptyClassroomScreen
+import com.qingmiao.jxau.ui.screens.HuishuiScreen
+import com.qingmiao.jxau.ui.screens.SmartXgScreen
 import com.qingmiao.jxau.ui.screens.HomeScreen
 import com.qingmiao.jxau.ui.screens.LifeScreen
 import com.qingmiao.jxau.ui.screens.LoginScreen
@@ -118,6 +121,9 @@ fun QingmiaoApp(vm: AppViewModel) {
             var electricityVisible by rememberSaveable { mutableStateOf(false) }
             var countdownVisible by rememberSaveable { mutableStateOf(false) }
             var xxtVisible by rememberSaveable { mutableStateOf(false) }
+            var classroomVisible by rememberSaveable { mutableStateOf(false) }
+            var huishuiVisible by rememberSaveable { mutableStateOf(false) }
+            var smartXgVisible by rememberSaveable { mutableStateOf(false) }
 
             when {
                 ui.onboarding -> {
@@ -208,6 +214,18 @@ fun QingmiaoApp(vm: AppViewModel) {
                     BackHandler { xxtVisible = false }
                     XuexitongScreen(ui = ui.xxt, onPhone = vm::xxtSetPhone, onLogin = vm::xxtLoginSms, onRefresh = vm::xxtRefresh, onLogout = vm::xxtLogout, onDismiss = { xxtVisible = false })
                 }
+                classroomVisible -> {
+                    BackHandler { classroomVisible = false }
+                    EmptyClassroomScreen(ui = ui.classrooms, defaultDay = java.time.LocalDate.now().dayOfWeek.value, onQuery = vm::queryEmptyClassrooms, onDismiss = { classroomVisible = false })
+                }
+                huishuiVisible -> {
+                    BackHandler { huishuiVisible = false }
+                    HuishuiScreen(onDismiss = { huishuiVisible = false })
+                }
+                smartXgVisible -> {
+                    BackHandler { smartXgVisible = false }
+                    SmartXgScreen(onDismiss = { smartXgVisible = false })
+                }
                 else -> {
                     BackHandler(enabled = tab != MainTab.HOME) { tabName = MainTab.HOME.name }
                     MainScaffold(
@@ -230,6 +248,9 @@ fun QingmiaoApp(vm: AppViewModel) {
                         onOpenElectricity = { electricityVisible = true },
                         onOpenCountdown = { countdownVisible = true },
                         onOpenXxt = { xxtVisible = true },
+                        onOpenClassroom = { classroomVisible = true },
+                        onOpenHuishui = { huishuiVisible = true },
+                        onOpenSmartXg = { smartXgVisible = true },
                     )
                 }
             }
@@ -252,6 +273,9 @@ private fun MainScaffold(
     onOpenElectricity: () -> Unit,
     onOpenCountdown: () -> Unit,
     onOpenXxt: () -> Unit,
+    onOpenClassroom: () -> Unit,
+    onOpenHuishui: () -> Unit,
+    onOpenSmartXg: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(ui.notice) {
@@ -340,6 +364,9 @@ private fun MainScaffold(
                     onOpenElectricity = onOpenElectricity,
                     onOpenCountdown = onOpenCountdown,
                     onOpenXxt = onOpenXxt,
+                    onOpenClassroom = onOpenClassroom,
+                    onOpenHuishui = onOpenHuishui,
+                    onOpenSmartXg = onOpenSmartXg,
                 )
                 MainTab.EXAMS -> ExamsScreen(
                     state = state,

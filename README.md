@@ -4,8 +4,18 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**直接安装：** [jiangnong-helper-v2.1.0.apk](release/jiangnong-helper-v2.1.0.apk)（11.6 MB，已签名 Release）  
+**直接安装：** [jiangnong-helper-v2.3.0.apk](release/jiangnong-helper-v2.3.0.apk)（11.7 MB，已签名 Release）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **界面截图：** [docs/screenshots](docs/screenshots)
+
+## v2.3.0：校园工具聚合阶段性发布
+
+`versionCode 12 / versionName 2.3.0`，APK `11,670,734` 字节，SHA-256 `632BE941176BB0259A152AF4FC7A1DE628CAC7188E4DA4DA10CA55312FA6A856`。包名和发布签名不变，可覆盖升级。
+
+- **空教室一键查询**：复用已登录教务会话，读取教室树与按教室课表，支持星期、节次选择，本机判断当前周占用情况并列出空闲教室；无法确认周次的教室按占用处理，避免误报。
+- **惠生活798 · 饮水设备（实验性只读镜像）**：新增独立无障碍服务，仅监听官方慧生活798（`com.cloudora.android`），只读当前窗口可见文字到本机供展示，不点击、不出水、不支付、不读取其他应用；默认关闭，需用户主动开启。该功能仅作界面镜像，不是自动登录或官方接口。
+- **智慧学工 · 只读看板（token 绑定）**：从电脑微信缓存解密 `wx517b2d70f4cd9e2f` 的官方小程序包，确认网关 `https://zhxgservice.jxau.edu.cn`、Bearer 请求格式和只读 API。新增原生看板，接受用户本人有效学工 token，读取用户信息、未读消息、请假记录、消息列表、菜单；token 仅存运行内存，不写磁盘/备份/日志，不调用请假、销假、审批、签到、投票等写接口。
+- **保留 v2.1 学习通作业聚合与 v2.0 简约重设计**；34 个 JVM 单测通过，Release 构建和签名成功。
+- 说明：惠生活798自动登录因官方原生签名未接入；赣青二课、融合门户仍处于协议研究阶段，本版未包含尚未验证的数据接口。
 
 ## v2.1.0：接入学习通课程作业只读聚合
 

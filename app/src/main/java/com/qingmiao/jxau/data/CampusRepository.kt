@@ -31,6 +31,9 @@ class CampusRepository(context: Context) {
 
     fun savedUsername(): String = credential?.username.orEmpty()
 
+    /** 仅在本机复用已加密保存的教务会话，供空教室只读查询使用。 */
+    fun classroomSession(): Pair<String, String>? = credential?.let { it.cookieName to it.cookie }
+
     fun enterDemo(): PersistedState {
         val demo = SampleData.build()
         store.save(demo)

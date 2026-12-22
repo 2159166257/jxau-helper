@@ -43,6 +43,8 @@ import com.qingmiao.jxau.data.EnergySummary
 import com.qingmiao.jxau.data.XxtWork
 import com.qingmiao.jxau.data.XuexitongApi
 import com.qingmiao.jxau.data.XxtSecureStore
+import com.qingmiao.jxau.data.ClassroomApi
+import com.qingmiao.jxau.data.ClassroomRoom
 import com.qingmiao.jxau.data.DEFAULT_NAV_ORDER
 import com.qingmiao.jxau.data.isUpdateNewer
 import com.qingmiao.jxau.data.buildBackupZip
@@ -73,6 +75,19 @@ data class UiState(
     val ujing: UJingUi = UJingUi(),
     val power: PowerUi = PowerUi(),
     val xxt: XxtUi = XxtUi(),
+    val classrooms: ClassroomUi = ClassroomUi(),
+)
+
+data class ClassroomUi(
+    val loading: Boolean = false,
+    val queried: Boolean = false,
+    val emptyRooms: List<String> = emptyList(),
+    val checked: Int = 0,
+    val week: Int = 1,
+    val day: Int = 1,
+    val start: Int = 1,
+    val end: Int = 12,
+    val error: String? = null,
 )
 
 data class XxtUi(
@@ -127,6 +142,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val energyApi = JxauEnergyApi()
     private val xxtStore = XxtSecureStore(application)
     private var xxtApi: XuexitongApi? = null
+    private val classroomApi = ClassroomApi()
     private var ujingSession: UJingSession? = null
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -894,6 +910,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun xxtLogout() {
         xxtApi = null; xxtStore.clear(); _ui.update { it.copy(xxt = XxtUi(), notice = "已退出学习通并清除本机会话") }
+    }
+
+    fun queryEmptyClassrooms(day: Int, start: Int, end: Int) {
+        val cur = _ui.value
+        if (cur.classrooms.loading) return
+        if (cur.persisted.isDemo) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "当前是演示数据，请先登录真实教务账号")) }; return }
+        val session = repo.classroomSession(); if (session == null) { _ui.update { it.copy(showLogin = true, classrooms = it.classrooms.copy(error = "请先登录教务账号")) }; return }
+        val sem = cur.persisted.semester
+        if (sem.currentXq.isBlank()) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "缺少当前学期信息，请先同步一次教务")) }; return }
+        if (day !in 1..7 || start !in 1..12 || end !in start..12) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "请选择有效的星期和节次")) }; return }
+        _ui.update { it.copy(classrooms = it.classrooms.copy(loading = true, error = null, queried = false, day = day, start = start, end = end, week = sem.currentWeek)) }
+        viewModelScope.launch {
+            try {
+                val (checked, rooms) = withContext(Dispatchers.IO) { classroomApi.emptyClassrooms(session.first, session.second, sem.currentXq, sem.currentWeek, day, start, end) }
+                val empty = rooms.filterNot { it.occupied }.map { it.name }
+                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, queried = true, emptyRooms = empty, checked = checked)) }
+            } catch (e: Exception) { _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, error = e.message?.take(160) ?: "空教室查询失败")) } }
+        }
     }
 
     fun exportBackupZip(): ByteArray = buildBackupZip(exportBackup(), BuildConfig.VERSION_NAME)
