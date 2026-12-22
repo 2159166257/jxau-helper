@@ -4,8 +4,20 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**直接安装：** [jiangnong-helper-v2.0.0.apk](release/jiangnong-helper-v2.0.0.apk)（11.6 MB，已签名 Release）  
+**直接安装：** [jiangnong-helper-v2.1.0.apk](release/jiangnong-helper-v2.1.0.apk)（11.6 MB，已签名 Release）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **界面截图：** [docs/screenshots](docs/screenshots)
+
+## v2.1.0：接入学习通课程作业只读聚合
+
+`versionCode 10 / versionName 2.1.0`，APK `11,621,526` 字节，SHA-256 `739468610B6C5B9D4CEA234FF5CA650DD3991258DD790103AACC3109D4C9EF1F`。
+
+- 新增「生活工具 → 学习通作业 · 课程聚合」。
+- 使用官方学习通手机号短信登录 `/fanyaloginbycode`（AES-128-CBC 加密验证码）；验证码需在官方学习通 App 获取，本应用不绕过人机验证，也不在网页端自动发码。
+- 会话 Cookie 使用独立 Android Keystore AES-256-GCM 加密保存，不进入 JSON/zip 备份；退出学习通即清除。
+- 读取真实作业列表：标题、所属课程、状态（已完成/待批阅/未提交）、剩余时间、24 小时内截止高亮；支持全部/未完成/已完成筛选与刷新。
+- 统计未完成、24 小时内截止、已完成数量；只读，不自动答题、不提交、不修改学习进度。
+- 真实账号已实测登录成功并读取到「形势与政策」「中国近现代史」「计算机引论」等课程作业。
+- 34 个 JVM 单测通过，Lint 0 errors，v2/v3 签名通过。
 
 ## v2.0.0：更名「江农helper」+ 简约低疲劳视觉重设计
 

@@ -40,6 +40,9 @@ import com.qingmiao.jxau.data.WanxiaoRoom
 import com.qingmiao.jxau.data.JxauEnergyApi
 import com.qingmiao.jxau.data.EnergyRoom
 import com.qingmiao.jxau.data.EnergySummary
+import com.qingmiao.jxau.data.XxtWork
+import com.qingmiao.jxau.data.XuexitongApi
+import com.qingmiao.jxau.data.XxtSecureStore
 import com.qingmiao.jxau.data.DEFAULT_NAV_ORDER
 import com.qingmiao.jxau.data.isUpdateNewer
 import com.qingmiao.jxau.data.buildBackupZip
@@ -69,6 +72,15 @@ data class UiState(
     val update: UpdateUiState = UpdateUiState(),
     val ujing: UJingUi = UJingUi(),
     val power: PowerUi = PowerUi(),
+    val xxt: XxtUi = XxtUi(),
+)
+
+data class XxtUi(
+    val loggedIn: Boolean = false,
+    val loading: Boolean = false,
+    val phone: String = "",
+    val works: List<XxtWork> = emptyList(),
+    val error: String? = null,
 )
 
 data class UJingUi(
@@ -113,6 +125,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val ujingStore = UJingSecureStore(application)
     private val wanxiaoApi = WanxiaoPowerApi()
     private val energyApi = JxauEnergyApi()
+    private val xxtStore = XxtSecureStore(application)
+    private var xxtApi: XuexitongApi? = null
     private var ujingSession: UJingSession? = null
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -136,6 +150,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (savedPower != null && savedPower.energyPhone.isNotBlank() && savedPower.energyRoomId.isNotBlank()) {
             viewModelScope.launch { performEnergyQuery(savedPower.energyPhone, savedPower.energyRoomId) }
         }
+        val savedXxt = xxtStore.load()
+        if (!savedXxt.isNullOrBlank()) { xxtApi = XuexitongApi(savedXxt); _ui.update { it.copy(xxt = it.xxt.copy(loggedIn = true)) }; xxtRefresh() }
     }
 
     fun consumeNotice() = _ui.update { it.copy(notice = null) }
@@ -842,6 +858,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportBackup(): String = _ui.value.persisted.toJson().toString(2)
+
+    fun xxtSetPhone(value: String) { _ui.update { it.copy(xxt = it.xxt.copy(phone = value.filter(Char::isDigit).take(11), error = null)) } }
+
+    fun xxtLoginSms(code: String) {
+        val phone = _ui.value.xxt.phone
+        if (!phone.matches(Regex("1\\d{10}"))) { _ui.update { it.copy(xxt = it.xxt.copy(error = "请输入学习通绑定手机号")) }; return }
+        if (code.trim().length < 4) { _ui.update { it.copy(xxt = it.xxt.copy(error = "请输入学习通短信验证码")) }; return }
+        if (_ui.value.xxt.loading) return
+        _ui.update { it.copy(xxt = it.xxt.copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                val api = XuexitongApi()
+                val ok = withContext(Dispatchers.IO) { api.loginSms(phone, code.trim()) }
+                if (!ok) { _ui.update { it.copy(xxt = it.xxt.copy(loading = false, error = "学习通验证码无效或已过期，请在官方 App 重新获取")) }; return@launch }
+                xxtApi = api; xxtStore.save(api.cookies)
+                val works = withContext(Dispatchers.IO) { api.fetchWorks() }
+                _ui.update { it.copy(xxt = it.xxt.copy(loggedIn = true, loading = false, works = works, error = null), notice = "学习通已连接，读取到 ${works.size} 条作业") }
+            } catch (e: Exception) { _ui.update { it.copy(xxt = it.xxt.copy(loading = false, error = e.message?.take(120) ?: "学习通登录失败")) } }
+        }
+    }
+
+    fun xxtRefresh() {
+        val api = xxtApi ?: return
+        if (_ui.value.xxt.loading) return
+        _ui.update { it.copy(xxt = it.xxt.copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                val works = withContext(Dispatchers.IO) { api.fetchWorks() }
+                xxtStore.save(api.cookies)
+                _ui.update { it.copy(xxt = it.xxt.copy(loggedIn = true, loading = false, works = works, error = null), notice = "学习通作业已更新") }
+            } catch (e: Exception) { _ui.update { it.copy(xxt = it.xxt.copy(loading = false, error = e.message?.take(120) ?: "作业读取失败")) } }
+        }
+    }
+
+    fun xxtLogout() {
+        xxtApi = null; xxtStore.clear(); _ui.update { it.copy(xxt = XxtUi(), notice = "已退出学习通并清除本机会话") }
+    }
 
     fun exportBackupZip(): ByteArray = buildBackupZip(exportBackup(), BuildConfig.VERSION_NAME)
 

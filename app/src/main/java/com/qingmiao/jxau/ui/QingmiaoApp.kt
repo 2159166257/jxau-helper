@@ -52,6 +52,7 @@ import com.qingmiao.jxau.ui.screens.UJingScreen
 import com.qingmiao.jxau.ui.screens.ParcelsScreen
 import com.qingmiao.jxau.ui.screens.ElectricityScreen
 import com.qingmiao.jxau.ui.screens.CountdownScreen
+import com.qingmiao.jxau.ui.screens.XuexitongScreen
 import com.qingmiao.jxau.ui.screens.HomeScreen
 import com.qingmiao.jxau.ui.screens.LifeScreen
 import com.qingmiao.jxau.ui.screens.LoginScreen
@@ -116,6 +117,7 @@ fun QingmiaoApp(vm: AppViewModel) {
             var parcelsVisible by rememberSaveable { mutableStateOf(false) }
             var electricityVisible by rememberSaveable { mutableStateOf(false) }
             var countdownVisible by rememberSaveable { mutableStateOf(false) }
+            var xxtVisible by rememberSaveable { mutableStateOf(false) }
 
             when {
                 ui.onboarding -> {
@@ -202,6 +204,10 @@ fun QingmiaoApp(vm: AppViewModel) {
                     BackHandler { countdownVisible = false }
                     CountdownScreen(state = ui.persisted, onSave = vm::saveCountdown, onDelete = vm::deleteCountdown, onDismiss = { countdownVisible = false })
                 }
+                xxtVisible -> {
+                    BackHandler { xxtVisible = false }
+                    XuexitongScreen(ui = ui.xxt, onPhone = vm::xxtSetPhone, onLogin = vm::xxtLoginSms, onRefresh = vm::xxtRefresh, onLogout = vm::xxtLogout, onDismiss = { xxtVisible = false })
+                }
                 else -> {
                     BackHandler(enabled = tab != MainTab.HOME) { tabName = MainTab.HOME.name }
                     MainScaffold(
@@ -223,6 +229,7 @@ fun QingmiaoApp(vm: AppViewModel) {
                         onOpenParcels = { parcelsVisible = true },
                         onOpenElectricity = { electricityVisible = true },
                         onOpenCountdown = { countdownVisible = true },
+                        onOpenXxt = { xxtVisible = true },
                     )
                 }
             }
@@ -244,6 +251,7 @@ private fun MainScaffold(
     onOpenParcels: () -> Unit,
     onOpenElectricity: () -> Unit,
     onOpenCountdown: () -> Unit,
+    onOpenXxt: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(ui.notice) {
@@ -331,6 +339,7 @@ private fun MainScaffold(
                     onOpenParcels = onOpenParcels,
                     onOpenElectricity = onOpenElectricity,
                     onOpenCountdown = onOpenCountdown,
+                    onOpenXxt = onOpenXxt,
                 )
                 MainTab.EXAMS -> ExamsScreen(
                     state = state,

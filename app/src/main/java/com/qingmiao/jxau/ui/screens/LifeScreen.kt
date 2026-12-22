@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Public
@@ -148,6 +149,7 @@ fun LifeScreen(
     onOpenParcels: () -> Unit,
     onOpenElectricity: () -> Unit,
     onOpenCountdown: () -> Unit,
+    onOpenXxt: () -> Unit,
     onNotify: (String) -> Unit,
 ) {
     val now = remember { ZonedDateTime.now() }
@@ -244,6 +246,7 @@ fun LifeScreen(
                 onOpenParcels = onOpenParcels,
                 onOpenElectricity = onOpenElectricity,
                 onOpenCountdown = onOpenCountdown,
+                onOpenXxt = onOpenXxt,
                 onOpenUrl = { service ->
                     runCatching { uriHandler.openUri(service.url) }
                         .onFailure { onNotify("未找到可用浏览器，打不开${service.name}") }
@@ -796,6 +799,7 @@ private fun ToolsTab(
     onOpenParcels: () -> Unit,
     onOpenElectricity: () -> Unit,
     onOpenCountdown: () -> Unit,
+    onOpenXxt: () -> Unit,
     onOpenUrl: (LifeService) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -896,6 +900,15 @@ private fun ToolsTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.EventAvailable, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) } }
                     Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("考试倒计时 · 四六级 / 考研", style = MaterialTheme.typography.titleSmall); Text("模板、自定义日期、剩余天数与冲刺提醒", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item(key = "tools_xxt") {
+            QmCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onOpenXxt) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) } }
+                    Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("学习通作业 · 课程聚合", style = MaterialTheme.typography.titleSmall); Text("短信登录只读 · 截止时间、待完成/已完成/待批阅", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
