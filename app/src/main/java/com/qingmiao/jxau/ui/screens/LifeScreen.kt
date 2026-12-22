@@ -155,6 +155,8 @@ fun LifeScreen(
     onOpenClassroom: () -> Unit,
     onOpenHuishui: () -> Unit,
     onOpenSmartXg: () -> Unit,
+    onOpenGqek: () -> Unit,
+    onOpenFusion: () -> Unit,
     onNotify: (String) -> Unit,
 ) {
     val now = remember { ZonedDateTime.now() }
@@ -255,6 +257,8 @@ fun LifeScreen(
         onOpenClassroom = onOpenClassroom,
         onOpenHuishui = onOpenHuishui,
         onOpenSmartXg = onOpenSmartXg,
+        onOpenGqek = onOpenGqek,
+        onOpenFusion = onOpenFusion,
                 onOpenUrl = { service ->
                     runCatching { uriHandler.openUri(service.url) }
                         .onFailure { onNotify("未找到可用浏览器，打不开${service.name}") }
@@ -811,6 +815,8 @@ private fun ToolsTab(
     onOpenClassroom: () -> Unit,
     onOpenHuishui: () -> Unit,
     onOpenSmartXg: () -> Unit,
+    onOpenGqek: () -> Unit,
+    onOpenFusion: () -> Unit,
     onOpenUrl: (LifeService) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -947,6 +953,24 @@ private fun ToolsTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(21.dp)) } }
                     Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("智慧学工 · 只读看板", style = MaterialTheme.typography.titleSmall); Text("请假记录 · 学工消息 · 常用服务", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item(key = "tools_gqek") {
+            QmCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onOpenGqek) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) } }
+                    Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("赣青二课 · 学分与明细", style = MaterialTheme.typography.titleSmall); Text("原生验证码登录 · 第二课堂学分/学时只读查询", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item(key = "tools_fusion") {
+            QmCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onOpenFusion) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(21.dp)) } }
+                    Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("融合门户 · 校园办事", style = MaterialTheme.typography.titleSmall); Text("官方统一认证内置页 · 待办、通知与办事服务", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

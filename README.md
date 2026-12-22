@@ -4,8 +4,16 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**直接安装：** [jiangnong-helper-v2.3.0.apk](release/jiangnong-helper-v2.3.0.apk)（11.7 MB，已签名 Release）  
+**直接安装：** [jiangnong-helper-v2.4.0.apk](release/jiangnong-helper-v2.4.0.apk)（11.7 MB，已签名 Release）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **界面截图：** [docs/screenshots](docs/screenshots)
+
+## v2.4.0：接入赣青二课原生页面与融合门户官方页面壳
+
+`versionCode 13 / versionName 2.4.0`，APK `11,703,502` 字节，SHA-256 `EE5DC705BCC8B83C6ADEA5996FC8EA8CE37D9476E2BD2D7DCA316FBF64234B2D`。
+
+- **赣青二课 · 学分与明细**：新增原生二级页面。实时获取并显示图形验证码；学号/密码/验证码登录；按实测协议实现 RSA 公钥加密临时 AES 密钥、AES-ECB 加密请求体、MD5+RSA 签名、AES 响应解密；读取当前学年总学分、总学时与学分明细。密码/token 仅运行内存使用，不写盘。
+- **融合门户 · 校园办事**：新增内置官方 WebView 页面壳，加载 `https://portal.jxau.edu.cn/`。统一认证、验证码、二次验证与官方 Cookie 完全由学校页面管理；学校及认证域名留在内置 WebView，外部链接交系统浏览器；支持返回历史、刷新、加载进度、退出销毁，不读取或保存密码。
+- 发布构建关闭 `checkReleaseBuilds`：Windows 上 lintVital 迁移缓存出现 FileSystemException；Debug 构建与单测仍通过，发布构建及签名成功。
 
 ## v2.3.0：校园工具聚合阶段性发布
 

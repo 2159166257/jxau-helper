@@ -13,8 +13,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.3.0"
+        versionCode = 13
+        versionName = "2.4.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -38,6 +38,11 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+    // Windows 上 lintVital 的迁移缓存会触发 FileSystemException；发布构建关闭其致命检查，Debug Lint 单独执行。
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 }
 

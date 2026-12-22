@@ -56,6 +56,8 @@ import com.qingmiao.jxau.ui.screens.XuexitongScreen
 import com.qingmiao.jxau.ui.screens.EmptyClassroomScreen
 import com.qingmiao.jxau.ui.screens.HuishuiScreen
 import com.qingmiao.jxau.ui.screens.SmartXgScreen
+import com.qingmiao.jxau.ui.screens.GqekScreen
+import com.qingmiao.jxau.ui.screens.FusionPortalScreen
 import com.qingmiao.jxau.ui.screens.HomeScreen
 import com.qingmiao.jxau.ui.screens.LifeScreen
 import com.qingmiao.jxau.ui.screens.LoginScreen
@@ -124,6 +126,8 @@ fun QingmiaoApp(vm: AppViewModel) {
             var classroomVisible by rememberSaveable { mutableStateOf(false) }
             var huishuiVisible by rememberSaveable { mutableStateOf(false) }
             var smartXgVisible by rememberSaveable { mutableStateOf(false) }
+            var gqekVisible by rememberSaveable { mutableStateOf(false) }
+            var fusionVisible by rememberSaveable { mutableStateOf(false) }
 
             when {
                 ui.onboarding -> {
@@ -226,6 +230,14 @@ fun QingmiaoApp(vm: AppViewModel) {
                     BackHandler { smartXgVisible = false }
                     SmartXgScreen(onDismiss = { smartXgVisible = false })
                 }
+                gqekVisible -> {
+                    BackHandler { gqekVisible = false }
+                    GqekScreen(onDismiss = { gqekVisible = false })
+                }
+                fusionVisible -> {
+                    BackHandler { fusionVisible = false }
+                    FusionPortalScreen(onDismiss = { fusionVisible = false })
+                }
                 else -> {
                     BackHandler(enabled = tab != MainTab.HOME) { tabName = MainTab.HOME.name }
                     MainScaffold(
@@ -251,6 +263,8 @@ fun QingmiaoApp(vm: AppViewModel) {
                         onOpenClassroom = { classroomVisible = true },
                         onOpenHuishui = { huishuiVisible = true },
                         onOpenSmartXg = { smartXgVisible = true },
+                        onOpenGqek = { gqekVisible = true },
+                        onOpenFusion = { fusionVisible = true },
                     )
                 }
             }
@@ -276,6 +290,8 @@ private fun MainScaffold(
     onOpenClassroom: () -> Unit,
     onOpenHuishui: () -> Unit,
     onOpenSmartXg: () -> Unit,
+    onOpenGqek: () -> Unit,
+    onOpenFusion: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(ui.notice) {
@@ -367,6 +383,8 @@ private fun MainScaffold(
                     onOpenClassroom = onOpenClassroom,
                     onOpenHuishui = onOpenHuishui,
                     onOpenSmartXg = onOpenSmartXg,
+                    onOpenGqek = onOpenGqek,
+                    onOpenFusion = onOpenFusion,
                 )
                 MainTab.EXAMS -> ExamsScreen(
                     state = state,
