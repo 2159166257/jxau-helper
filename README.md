@@ -4,8 +4,19 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**直接安装：** [jiangnong-helper-v2.4.0.apk](release/jiangnong-helper-v2.4.0.apk)（11.7 MB，已签名 Release）  
+**直接安装：** [jiangnong-helper-v2.5.0.apk](release/jiangnong-helper-v2.5.0.apk)（11.7 MB，已签名 Release）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **界面截图：** [docs/screenshots](docs/screenshots)
+
+## v2.5.0：极简黑白视觉升级
+
+`versionCode 14 / versionName 2.5.0`，APK `11,703,502` 字节，SHA-256 `10C37D60F926CB8EEA132E6AAAD7DC2014A646B9E33BE6006E4472C19AD4076D`。
+
+- 全局主题改为白色主题 + 黑色点缀：页面背景纯白、卡片纯白、主色近黑 `#111111`、辅助灰阶。
+- 深色模式：墨黑背景 `#0B0B0B` + 白字，保持低视觉负担。
+- 全新黑白 Logo：白色圆角方标 + 黑色极简新芽；启动图标、应用内徽记、Launcher 背景统一更新。
+- 课表课程卡片改为黑白灰深浅体系，不再使用彩色色块，保证整体极简一致。
+- 所有功能与 v2.4.0 一致：赣青二课原生学分页面、融合门户官方页面壳、空教室查询、学习通作业、惠生活798只读镜像、智慧学工只读看板等。
+- 34 个 JVM 单测通过，Release 构建成功，v2/v3 签名验证通过。
 
 ## v2.4.0：接入赣青二课原生页面与融合门户官方页面壳
 

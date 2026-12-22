@@ -4,10 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 江农helper：一枚极简的新芽。深松绿底、米白叶片，降低色彩刺激。 -->
-    <path android:pathData="M54,14 A40,40 0 1,0 54,94 A40,40 0 1,0 54,14 Z" android:fillColor="#2F6654" />
-    <path android:pathData="M53,78 C53,67 53.4,55 54.5,40" android:fillColor="#00000000" android:strokeColor="#F7FAF5" android:strokeWidth="3.8" android:strokeLineCap="round" />
-    <path android:pathData="M53,64 C42,64 34,57 32,45 C44,44 52,51 53,64 Z" android:fillColor="#D9EAE0" />
-    <path android:pathData="M54,54 C55,41 63,33 77,33 C76,46 68,54 54,54 Z" android:fillColor="#F7FAF5" />
-    <path android:pathData="M38,74 H70" android:fillColor="#00000000" android:strokeColor="#D8C48E" android:strokeWidth="3" android:strokeLineCap="round" />
+    <!-- 江农helper：白色圆角方标 + 极简黑色新芽。 -->
+    <path android:pathData="M16,16 H92 A0,0 0 0 1 92,92 H16 A0,0 0 0 1 16,16 Z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M22,22 H86 A0,0 0 0 1 86,86 H22 A0,0 0 0 1 22,22 Z" android:fillColor="#00000000" android:strokeColor="#111111" android:strokeWidth="1.6" android:strokeAlpha="0.28" />
+    <path android:pathData="M53,80 C53,68 53,57 54,42" android:fillColor="#00000000" android:strokeColor="#111111" android:strokeWidth="4.6" android:strokeLineCap="round" />
+    <path android:pathData="M54,42 C58,42 60,40 60,37 C52,37 50,39 50,46 C51,43 52,42 54,42 Z" android:fillColor="#111111" />
+    <path android:pathData="M54,56 C43,56 35,49 33,37 C45,36 53,44 54,56 Z" android:fillColor="#111111" />
+    <path android:pathData="M55,47 C57,34 65,26 78,27 C77,40 69,47 55,47 Z" android:fillColor="#111111" />
+    <path android:pathData="M66,62 A5,5 0 1,0 66,72 A5,5 0 1,0 66,62 Z" android:fillColor="#111111" />
 </vector>
