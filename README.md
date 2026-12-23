@@ -1,7 +1,5 @@
 # 江农helper · 江农定制版
-
-> 原「青苗校园 / 汉堡学校」，现已正式更名为 **江农helper**。  
-> 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
+ > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
 **直接安装：** [jiangnong-helper-v2.5.1.apk](release/jiangnong-helper-v2.5.1.apk)（11.7 MB，已签名 Release）  
