@@ -44,6 +44,7 @@ import com.qingmiao.jxau.data.XxtWork
 import com.qingmiao.jxau.data.XuexitongApi
 import com.qingmiao.jxau.data.XxtSecureStore
 import com.qingmiao.jxau.data.ClassroomApi
+import com.qingmiao.jxau.data.ClassroomLogic
 import com.qingmiao.jxau.data.ClassroomRoom
 import com.qingmiao.jxau.data.DEFAULT_NAV_ORDER
 import com.qingmiao.jxau.data.DEFAULT_UPDATE_MANIFEST_URL
@@ -87,6 +88,11 @@ data class ClassroomUi(
     val emptyRooms: List<String> = emptyList(),
     val checked: Int = 0,
     val week: Int = 1,
+    val endWeek: Int = 1,
+    val weekLabel: String = "",
+    val truncated: Boolean = false,
+    val availableBuildings: List<String> = emptyList(),
+    val selectedBuildings: List<String> = emptyList(),
     val day: Int = 1,
     val start: Int = 1,
     val end: Int = 12,
@@ -929,7 +935,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         xxtApi = null; xxtStore.clear(); _ui.update { it.copy(xxt = XxtUi(), notice = "已退出学习通并清除本机会话") }
     }
 
-    fun queryEmptyClassrooms(day: Int, start: Int, end: Int) {
+    fun queryEmptyClassrooms(day: Int, start: Int, end: Int, weeksInput: String = "", selectedBuildings: Set<String> = emptySet()) {
         val cur = _ui.value
         if (cur.classrooms.loading) return
         if (cur.persisted.isDemo) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "当前是演示数据，请先登录真实教务账号")) }; return }
@@ -937,13 +943,96 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val sem = cur.persisted.semester
         if (sem.currentXq.isBlank()) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "缺少当前学期信息，请先同步一次教务")) }; return }
         if (day !in 1..7 || start !in 1..12 || end !in start..12) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "请选择有效的星期和节次")) }; return }
-        _ui.update { it.copy(classrooms = it.classrooms.copy(loading = true, error = null, queried = false, day = day, start = start, end = end, week = sem.currentWeek)) }
+
+        val totalWeeks = cur.persisted.settings.totalWeeks.coerceIn(1, ClassroomLogic.MAX_WEEKS)
+        // 默认跟随本地校历校准后的当前周，而不是教务返回的学期静态周次（教务 currentWeek 在调休/过期后常不准）。
+        val currentWeek = DateUtils.currentWeek(cur.persisted.settings, sem.currentWeek).coerceIn(1, totalWeeks)
+        val targetWeeks: Set<Int>
+        val firstWeek: Int
+        val lastWeek: Int
+        when (val parsed = ClassroomLogic.parseWeekExpression(weeksInput, totalWeeks)) {
+            is ClassroomLogic.WeekParse.Error -> {
+                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, error = parsed.message)) }
+                return
+            }
+            is ClassroomLogic.WeekParse.Ok -> {
+                val set = parsed.weeks ?: setOf(currentWeek)
+                targetWeeks = set
+                firstWeek = set.minOrNull() ?: currentWeek
+                lastWeek = set.maxOrNull() ?: currentWeek
+            }
+        }
+        val sourceLabel = if (weeksInput.isBlank()) "校历校准当前周" else "手动指定周次"
+        val weekLabel = ClassroomLogic.weekCheckMessage(firstWeek, lastWeek, totalWeeks, sourceLabel) +
+            (if (targetWeeks.size > 1 && lastWeek - firstWeek + 1 != targetWeeks.size) "（非连续周，每一周均需无课）" else "")
+
+        _ui.update {
+            it.copy(classrooms = it.classrooms.copy(
+                loading = true, error = null, queried = false, day = day, start = start, end = end,
+                week = firstWeek, endWeek = lastWeek, weekLabel = weekLabel,
+                selectedBuildings = selectedBuildings.filter { b -> b.isNotBlank() },
+            ))
+        }
         viewModelScope.launch {
             try {
-                val (checked, rooms) = withContext(Dispatchers.IO) { classroomApi.emptyClassrooms(session.first, session.second, sem.currentXq, sem.currentWeek, day, start, end) }
-                val empty = rooms.filterNot { it.occupied }.map { it.name }
-                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, queried = true, emptyRooms = empty, checked = checked)) }
-            } catch (e: Exception) { _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, error = e.message?.take(160) ?: "空教室查询失败")) } }
+                val fetched = withContext(Dispatchers.IO) {
+                    classroomApi.fetchRoomSlots(session.first, session.second, sem.currentXq, selectedBuildings)
+                }
+                val persistedNow = _ui.value.persisted
+                val eval = ClassroomLogic.evaluate(
+                    roomSlots = fetched.roomSlots,
+                    treeNodes = fetched.treeNodes,
+                    day = day, start = start, end = end,
+                    targetWeeks = targetWeeks,
+                    selectedBuildings = selectedBuildings,
+                    favoritesBuildings = persistedNow.favoriteBuildings,
+                    maxRooms = Int.MAX_VALUE,
+                )
+                val orderedAll = ClassroomLogic.orderEmptyRooms(
+                    eval.rooms.filterNot { it.occupied }.map { it.name },
+                    persistedNow.favoriteRooms,
+                    persistedNow.favoriteBuildings,
+                )
+                // 收藏教室/收藏楼栋已在最前；仅截断展示的尾部非收藏教室
+                val ordered = orderedAll.take(500)
+                _ui.update { state ->
+                    // 楼栋选项保留历史并集（收藏优先），避免选中某个楼栋后其他楼栋选项消失
+                    val mergedBuildings = (eval.buildings + state.classrooms.availableBuildings).distinct()
+                    val sortedBuildings = ClassroomLogic.sortBuildings(mergedBuildings, persistedNow.favoriteBuildings)
+                    state.copy(classrooms = state.classrooms.copy(
+                        loading = false, queried = true, emptyRooms = ordered, checked = eval.totalMatched,
+                        truncated = orderedAll.size > ordered.size, availableBuildings = sortedBuildings,
+                        selectedBuildings = selectedBuildings.filter { b -> b.isNotBlank() },
+                    ))
+                }
+            } catch (e: Exception) {
+                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, error = e.message?.take(160) ?: "空教室查询失败")) }
+            }
+        }
+    }
+
+    fun toggleFavoriteBuilding(building: String) {
+        val name = building.trim()
+        if (name.isEmpty()) return
+        _ui.update { state ->
+            val cur = state.persisted.favoriteBuildings
+            val next = if (name in cur) cur - name else (cur + name).take(50)
+            val persisted = state.persisted.copy(favoriteBuildings = next)
+            repo.save(persisted)
+            state.copy(persisted = persisted)
+        }
+    }
+
+    fun toggleFavoriteRoom(room: String) {
+        val name = room.trim()
+        if (name.isEmpty()) return
+        _ui.update { state ->
+            val cur = state.persisted.favoriteRooms
+            val next = if (name in cur) cur - name else (cur + name).take(200)
+            val persisted = state.persisted.copy(favoriteRooms = next)
+            repo.save(persisted)
+            val ordered = ClassroomLogic.orderEmptyRooms(state.classrooms.emptyRooms, next, state.persisted.favoriteBuildings)
+            state.copy(persisted = persisted, classrooms = state.classrooms.copy(emptyRooms = ordered))
         }
     }
 

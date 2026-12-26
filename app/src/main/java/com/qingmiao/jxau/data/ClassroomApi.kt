@@ -15,12 +15,17 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class ClassroomSlot(val day: Int, val start: Int, val end: Int, val weeks: Set<Int>)
-data class ClassroomRoom(val name: String, val occupied: Boolean)
+data class ClassroomRoom(val name: String, val occupied: Boolean, val building: String = "")
+
+data class ClassroomFetchResult(
+    val treeNodes: List<String>,
+    val roomSlots: Map<String, List<ClassroomSlot>>,
+)
 
 /** 江西农业大学教务「按教室查课表」只读接口，用于本机计算空教室。 */
-class ClassroomApi {
-    private val base = "https://jwgl.jxau.edu.cn/"
-    private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()
+class ClassroomApi(base: String = DEFAULT_BASE, client: OkHttpClient? = null) {
+    private val base = base.trimEnd('/')
+    private val client = client ?: OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()
     private val ua = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 JiangnongHelper/2.2"
 
     private fun post(path: String, cookieName: String, cookie: String, form: Map<String, String>, refererPath: String): String {
@@ -46,33 +51,34 @@ class ClassroomApi {
         walk(root, ""); out.toList()
     }
 
-    suspend fun emptyClassrooms(cookieName: String, cookie: String, xq: String, week: Int, day: Int, start: Int, end: Int, maxRooms: Int = 240): Pair<Int, List<ClassroomRoom>> = withContext(Dispatchers.IO) {
+    /** 拉取教室树与课表并合并为「教室 -> 占用时段」映射，周次筛选与楼栋筛选交由 [ClassroomLogic] 纯函数完成。 */
+    suspend fun fetchRoomSlots(cookieName: String, cookie: String, xq: String, selectedBuildings: Set<String> = emptySet()): ClassroomFetchResult = withContext(Dispatchers.IO) {
         val treeNodes = classroomTree(cookieName, cookie)
+        val nodes = ClassroomLogic.selectTreeNodes(treeNodes, selectedBuildings)
         val gate = Semaphore(8)
-        // 教务教室树的叶子可能是楼栋，真正的教室编号在按地点查课表返回的每一行 Skdd 字段中。
-        // 先按树节点并发取课表并归并出具体教室，再判断这些具体教室在目标时段是否被占用。
         val schedules = coroutineScope {
-            treeNodes.map { node -> async {
+            nodes.map { node -> async {
                 gate.withPermit {
-                    runCatching {
+                    try {
                         val raw = post("PaikeManage/KebiaoInfo/GetkebiaoInfoBySkdd", cookieName, cookie, mapOf("start" to "0", "limit" to "1000", "skdd" to node, "xq" to xq), "PaikeManage/KebiaoInfo/GetClassroomkebiao/")
                         val root = runCatching { JSONObject(raw) }.getOrNull(); val arr = root?.optJSONArray("Data") ?: root?.optJSONArray("data") ?: (runCatching { JSONArray(raw) }.getOrNull() ?: JSONArray())
                         parseRoomSchedules(arr)
-                    }.getOrElse { emptyList() }
+                    } catch (e: Exception) {
+                        // 会话过期必须向上抛出，不能被吞成空列表而误报「没有空教室」；仅单个楼栋临时失败才降级跳过
+                        if (e.message.orEmpty().contains("登录已过期")) throw e
+                        emptyList()
+                    }
                 }
             } }.awaitAll()
         }.flatten()
         val roomMap = LinkedHashMap<String, MutableList<ClassroomSlot>>()
         schedules.forEach { (name, slots) -> roomMap.getOrPut(name) { mutableListOf() }.addAll(slots) }
-        val treeSet = treeNodes.toSet()
-        // 排除仅重复楼栋树节点且不含编号的泛化名称；带编号的教室即使是树叶子也保留。
-        val rooms = roomMap.entries.filter { (name, _) -> name.any(Char::isDigit) || name !in treeSet }.take(maxRooms).map { (name, slots) ->
-            ClassroomRoom(name, slots.any { it.day == day && week in it.weeks && it.start <= end && it.end >= start })
-        }
-        rooms.size to rooms
+        ClassroomFetchResult(treeNodes, roomMap.mapValues { it.value.toList() })
     }
 
     companion object {
+        const val DEFAULT_BASE = "https://jwgl.jxau.edu.cn"
+
         /** 从按地点查询的课表行中提取具体教室编号及其占用时段；楼栋节点本身不能作为查询结果。 */
         fun parseRoomSchedules(arr: JSONArray): List<Pair<String, List<ClassroomSlot>>> {
             val result = mutableListOf<Pair<String, List<ClassroomSlot>>>()

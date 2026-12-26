@@ -37,6 +37,11 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Ensure Android SDK 36 and Build-Tools 36.0.0
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
       - name: Make wrapper executable
         run: chmod +x ./gradlew
 
@@ -55,7 +60,9 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
           test -n "$VERSION"
-          BT="$ANDROID_HOME/build-tools/35.0.0"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          [ -x "$BT/zipalign" ] || BT="$ANDROID_HOME/build-tools/35.0.0"
+          EXPECTED_CERT="AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE"
           FILE="jiangnong-helper-v${VERSION}.apk"
           "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
@@ -64,7 +71,12 @@ jobs:
             --v2-signing-enabled true --v3-signing-enabled true \
             --out "$FILE" "$RUNNER_TEMP/aligned.apk"
           rm -f "$RUNNER_TEMP/release.jks"
-          "$BT/apksigner" verify --verbose --print-certs "$FILE"
+          CERT_LINE=$("$BT/apksigner" verify --verbose --print-certs "$FILE" | grep -i "Signer #1 certificate SHA-256 digest:" | head -1 | awk '{print toupper($NF)}')
+          if [ "$CERT_LINE" != "$EXPECTED_CERT" ]; then
+            echo "::error::签名证书指纹不匹配：$CERT_LINE（期望 $EXPECTED_CERT），拒绝发布以免破坏覆盖升级。"
+            exit 1
+          fi
+          "$BT/apksigner" verify --verbose "$FILE" | grep -E "Verified using v[23]"
           sha256sum "$FILE" > "$FILE.sha256"
           {
             echo "## 江农helper v${VERSION}"
@@ -97,4 +109,12 @@ jobs:
           path: |
             jiangnong-helper-v*.apk
             jiangnong-helper-v*.apk.sha256
+          if-no-files-found: error
+
+      - name: Upload unsigned APK when signing secrets are absent
+        if: steps.sign.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jiangnong-helper-release-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error

@@ -242,7 +242,17 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 }
                 classroomVisible -> {
                     BackHandler { classroomVisible = false }
-                    EmptyClassroomScreen(ui = ui.classrooms, defaultDay = java.time.LocalDate.now().dayOfWeek.value, onQuery = vm::queryEmptyClassrooms, onDismiss = { classroomVisible = false })
+                    EmptyClassroomScreen(
+                        ui = ui.classrooms,
+                        defaultDay = java.time.LocalDate.now().dayOfWeek.value,
+                        currentWeek = com.qingmiao.jxau.data.DateUtils.currentWeek(ui.persisted.settings, ui.persisted.semester.currentWeek),
+                        favoriteBuildings = ui.persisted.favoriteBuildings,
+                        favoriteRooms = ui.persisted.favoriteRooms,
+                        onQuery = { day, s, e, w, b -> vm.queryEmptyClassrooms(day, s, e, w, b) },
+                        onToggleFavoriteBuilding = vm::toggleFavoriteBuilding,
+                        onToggleFavoriteRoom = vm::toggleFavoriteRoom,
+                        onDismiss = { classroomVisible = false },
+                    )
                 }
                 huishuiVisible -> {
                     BackHandler { huishuiVisible = false }

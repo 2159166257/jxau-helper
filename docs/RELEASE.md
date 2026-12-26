@@ -8,9 +8,9 @@
 
 - `versionCode`：整数，每次发布必须比上一版大；
 - `versionName`：语义化版本号，例如 `2.6.0`；
-- 更新 README 顶部版本说明、校验值与 `docs/RELEASE.md` 的签名说明。
+- 更新 README 顶部版本说明与校验值、`CHANGELOG.md` 与 `docs/RELEASE.md` 的版本记录。
 
-v2.6.0 对应 `versionCode 16 / versionName 2.6.0`。
+v2.7.0 对应 `versionCode 17 / versionName 2.7.0`。
 
 ## 2. 签名证书
 
@@ -23,30 +23,30 @@ v2.6.0 对应 `versionCode 16 / versionName 2.6.0`。
 
 ## 3. 本地构建与签名
 
-环境：JDK 17、Android SDK Platform 35、Build-Tools 35.0.0。
+环境：JDK 17、Android SDK Platform 36、Build-Tools 36.0.0。
 
 ```powershell
 # 1) 单测、Lint 与构建（未签名 Release 产物）
 .\gradlew.bat --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
 
 # 2) 对齐
-$bt = "$env:ANDROID_HOME\build-tools\35.0.0"
+$bt = "$env:ANDROID_HOME\build-tools\36.0.0"
 & "$bt\zipalign.exe" -p -f 4 `
   app\build\outputs\apk\release\app-release-unsigned.apk `
-  dist\jiangnong-helper-v2.6.0-aligned.apk
+  dist\jiangnong-helper-v2.7.0-aligned.apk
 
-# 3) 签名（口令交互输入，不要写进命令历史）
+# 3) 签名（口令用环境变量或交互输入，不要写进命令历史）
 & "$bt\apksigner.bat" sign `
   --ks release-signing\qingmiao-dev-release.jks `
   --ks-key-alias qingmiao `
   --v2-signing-enabled true --v3-signing-enabled true `
-  --out dist\jiangnong-helper-v2.6.0.apk `
-  dist\jiangnong-helper-v2.6.0-aligned.apk
+  --out dist\jiangnong-helper-v2.7.0.apk `
+  dist\jiangnong-helper-v2.7.0-aligned.apk
 
 # 4) 校验
-& "$bt\apksigner.bat" verify --verbose --print-certs dist\jiangnong-helper-v2.6.0.apk
-& "$bt\aapt.exe" dump badging dist\jiangnong-helper-v2.6.0.apk | Select-String '^package:'
-Get-FileHash dist\jiangnong-helper-v2.6.0.apk -Algorithm SHA256
+& "$bt\apksigner.bat" verify --verbose --print-certs dist\jiangnong-helper-v2.7.0.apk
+& "$bt\aapt.exe" dump badging dist\jiangnong-helper-v2.7.0.apk | Select-String '^package:'
+Get-FileHash dist\jiangnong-helper-v2.7.0.apk -Algorithm SHA256
 ```
 
 签名顺序必须是先 `zipalign` 再 `apksigner`；签名后不要再次对齐或修改 APK。
@@ -54,9 +54,9 @@ Get-FileHash dist\jiangnong-helper-v2.6.0.apk -Algorithm SHA256
 ## 4. 发布到 GitHub Releases
 
 1. 确认 `apksigner verify` 显示 v2/v3 通过，且证书 SHA-256 与上文一致。
-2. 推送 `main` 后，以 `v2.6.0` 格式创建并推送 tag。
-3. 创建 Release，标题 `江农helper v2.6.0`，正文写清变更、APK 大小、SHA-256 与覆盖升级说明。
-4. 上传 `jiangnong-helper-v2.6.0.apk` 与 `jiangnong-helper-v2.6.0.apk.sha256`。
+2. 推送 `main` 后，以 `v2.7.0` 格式创建并推送 tag（或在 GitHub Releases 网页基于该 tag 创建 Release）。
+3. 若仓库已配置下节所述 4 个签名 Secrets，`Release APK` 工作流会在 `v*` tag 推送时自动完成构建、签名、证书指纹断言、Release 创建与 APK / `.sha256` 上传；也可本地手动创建 Release，标题 `江农helper v2.7.0`。
+4. 确认 Release 资产包含 `jiangnong-helper-v2.7.0.apk` 与 `jiangnong-helper-v2.7.0.apk.sha256`。
 5. 应用内「检查更新」默认读取 `https://api.github.com/repos/2159166257/jxau-helper/releases/latest`，解析 `tag_name`、`body`、`assets[].digest`（`sha256:` 前缀）；发布时确保至少有一个 `.apk` 资产带有 `digest` 字段（GitHub 会自动生成）。清单缺少合法 SHA-256 时客户端会拒绝下载。
 
 ## 5. 自动化
@@ -73,10 +73,18 @@ Get-FileHash dist\jiangnong-helper-v2.6.0.apk -Algorithm SHA256
 
 未配置 Secrets 时工作流只跑单测/Lint/构建并给出提示，不会失败。
 
-## 6. v2.6.0 发布校验值
+## 6. v2.6.0 与 v2.7.0 发布校验值
 
+**v2.6.0**
 - 文件名：`jiangnong-helper-v2.6.0.apk`
 - 大小：`13,644,406` 字节
 - SHA-256：`54388433AD4692215ED4117E61653E85B8B1141CC282436076A65EF42CF092C1`
 - versionCode：`16`；versionName：`2.6.0`；包名：`com.qingmiao.jxau`
 - minSdk：`26`；targetSdk：`35`
+
+**v2.7.0**
+- 文件名：`jiangnong-helper-v2.7.0.apk`
+- 大小：以对应 Release 正文与 `.sha256` 附件为准（本机参考构建约 2.6 MB）
+- SHA-256：以对应 Release 的 `jiangnong-helper-v2.7.0.apk.sha256` 附件为准（应用内更新会强校验该摘要）
+- versionCode：`17`；versionName：`2.7.0`；包名：`com.qingmiao.jxau`
+- minSdk：`26`；targetSdk：`36`；Release 开启 R8 + 资源压缩

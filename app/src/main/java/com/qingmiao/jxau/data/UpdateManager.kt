@@ -27,56 +27,15 @@ data class UpdateUiState(
 class UpdateManager {
     private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
 
-    fun check(url: String): UpdateManifest {
-        val target = url.trim()
-        require(target.startsWith("https://")) { "更新地址必须使用 HTTPS" }
-        val req = Request.Builder().url(target).header("Accept", "application/vnd.github+json, application/json").header("User-Agent", "JiangnongHelper/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}").build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalArgumentException("更新服务器返回 HTTP ${resp.code}")
-            val body = resp.body?.string().orEmpty()
-            return parseUpdateManifest(body)
-        }
-    }
+    fun check(url: String): UpdateManifest =
+        UpdateDownloader.fetchManifest(client, url, "JiangnongHelper/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}")
 
     fun download(manifest: UpdateManifest, context: Context, onProgress: (Int) -> Unit): File {
-        val expected = manifest.sha256.trim().lowercase()
-        require(expected.matches(Regex("[0-9a-f]{64}"))) { "更新清单缺少有效的 SHA-256 摘要，已拒绝下载" }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // 只保留当前待安装包，避免旧版本 APK 残留在缓存目录。
-        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk", true) }?.forEach { it.delete() }
-        val safeVersion = manifest.versionName.trim().replace(Regex("[^0-9A-Za-z._-]"), "_").take(40).ifBlank { "unknown" }
-        val out = File(dir, "jiangnong-helper-$safeVersion.apk")
-        val req = Request.Builder().url(manifest.url).header("User-Agent", "JiangnongHelper/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}").build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalArgumentException("下载失败：HTTP ${resp.code}")
-            val body = resp.body ?: throw IllegalArgumentException("下载响应为空")
-            val total = body.contentLength().takeIf { it > 0 } ?: manifest.size
-            val digest = MessageDigest.getInstance("SHA-256")
-            var done = 0L
-            var lastPercent = -1
-            body.byteStream().use { input ->
-                FileOutputStream(out).use { fos ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        fos.write(buf, 0, n)
-                        digest.update(buf, 0, n)
-                        done += n
-                        val p = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
-                        if (p != lastPercent) { lastPercent = p; onProgress(p) }
-                    }
-                }
-            }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!hash.equals(expected, true)) {
-                out.delete()
-                throw IllegalArgumentException("安装包 SHA-256 校验失败，已删除下载文件")
-            }
-            verifyApk(context, out)
-            onProgress(100)
-            return out
-        }
+        val out = UpdateDownloader.downloadToFile(client, manifest, dir, onProgress = onProgress)
+        verifyApk(context, out)
+        onProgress(100)
+        return out
     }
 
     /**

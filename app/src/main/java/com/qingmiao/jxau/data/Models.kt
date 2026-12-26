@@ -520,12 +520,14 @@ data class PersistedState(
     val countdowns: List<CountdownEvent> = emptyList(),
     val lifeSettings: LifeSettings = LifeSettings(),
     val settings: AppSettings = AppSettings(),
+    val favoriteBuildings: List<String> = emptyList(),
+    val favoriteRooms: List<String> = emptyList(),
     val isDemo: Boolean = false,
     val lastSyncAt: Long = 0L,
     val warnings: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("schema", 5)
+        .put("schema", 6)
         .put("profile", profile.toJson())
         .put("semester", semester.toJson())
         .put("courses", JSONArray().also { a -> courses.forEach { a.put(it.toJson()) } })
@@ -539,6 +541,8 @@ data class PersistedState(
         .put("countdowns", JSONArray().also { a -> countdowns.forEach { a.put(it.toJson()) } })
         .put("lifeSettings", lifeSettings.toJson())
         .put("settings", settings.toJson())
+        .put("favoriteBuildings", JSONArray(favoriteBuildings))
+        .put("favoriteRooms", JSONArray(favoriteRooms))
         .put("isDemo", isDemo)
         .put("lastSyncAt", lastSyncAt)
         .put("warnings", JSONArray(warnings))
@@ -566,6 +570,10 @@ data class PersistedState(
             o.optJSONArray("countdowns")?.let { a -> for (i in 0 until a.length()) countdowns += CountdownEvent.fromJson(a.getJSONObject(i)) }
             val warnings = mutableListOf<String>()
             o.optJSONArray("warnings")?.let { a -> for (i in 0 until a.length()) warnings += a.optString(i) }
+            val favBuildings = mutableListOf<String>()
+            o.optJSONArray("favoriteBuildings")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { if (it !in favBuildings) favBuildings += it } }
+            val favRooms = mutableListOf<String>()
+            o.optJSONArray("favoriteRooms")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { if (it !in favRooms) favRooms += it } }
             PersistedState(
                 profile = StudentProfile.fromJson(o.optJSONObject("profile")),
                 semester = SemesterInfo.fromJson(o.optJSONObject("semester")),
@@ -580,6 +588,8 @@ data class PersistedState(
                 countdowns = countdowns,
                 lifeSettings = LifeSettings.fromJson(o.optJSONObject("lifeSettings")),
                 settings = AppSettings.fromJson(o.optJSONObject("settings")),
+                favoriteBuildings = favBuildings.take(50),
+                favoriteRooms = favRooms.take(200),
                 isDemo = o.optBoolean("isDemo", false),
                 lastSyncAt = o.optLong("lastSyncAt", 0L),
                 warnings = warnings,

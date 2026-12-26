@@ -142,6 +142,8 @@ class CampusRepository(context: Context) {
             countdowns = if (!previous.isDemo) previous.countdowns else emptyList(),
             lifeSettings = if (!previous.isDemo) previous.lifeSettings else LifeSettings(),
             settings = settings,
+            favoriteBuildings = previous.favoriteBuildings,
+            favoriteRooms = previous.favoriteRooms,
             isDemo = false,
             lastSyncAt = System.currentTimeMillis(),
             warnings = warnings,
