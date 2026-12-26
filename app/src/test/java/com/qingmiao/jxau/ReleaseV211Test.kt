@@ -48,7 +48,7 @@ class ReleaseV211Test {
 
     @Test
     fun upstreamDetector_acceptsNestedRowsAndFlagsSchemaDrift() {
-        val okRoot = JSONObject().put("Result", true).put("Data", JSONObject().put("rows", org.json.JSONArray().put(JSONObject().put("Kcmc", "高数"))))
+        val okRoot = JSONObject().put("Result", true).put("Data", JSONObject().put("rows", org.json.JSONArray().put(JSONObject().put("Kcmc", "高数").put("XingQi", 1))))
         assertNull(UpstreamDetector.detectCourses(okRoot, 1))
         val wrongType = JSONObject().put("Result", true).put("Data", org.json.JSONArray().put(JSONObject().put("html", "<b>x</b>")).put(JSONObject().put("html", "<b>y</b>")))
         assertNotNull(UpstreamDetector.detectCourses(wrongType, 0))
@@ -80,8 +80,7 @@ class ReleaseV211Test {
         val enc = EncryptedBackup.encrypt(plain, "我的口令123456")
         assertTrue(EncryptedBackup.isEncrypted(enc))
         assertEquals(plain, EncryptedBackup.decrypt(enc, "我的口令123456")!!)
-        val failed = runCatching { EncryptedBackup.decrypt(enc, "错误口令123") }
-        assertTrue(failed.isFailure)
+        assertNull(EncryptedBackup.decrypt(enc, "错误口令123"))
     }
 
     @Test
@@ -93,7 +92,7 @@ class ReleaseV211Test {
         val state = PersistedState(settings = settings, courses = listOf(course("c1", "概率论", day = 3, start = 2, room = "C302")))
         val drafts = com.qingmiao.jxau.data.CalendarSync.drafts(state, today = java.time.LocalDate.parse("2026-09-07")).filter { it.description.contains("第1周") }
         assertEquals(1, drafts.size)
-        assertTrue(drafts.first().uid.startsWith("course-"))
+        assertTrue(drafts.first().uid.endsWith("-w1"))
         // 2026-09-07 is Monday, day=3 -> Wednesday 09-09, 08:00 + 45min offset for period 2
         val dt = java.time.Instant.ofEpochMilli(drafts.first().startMs).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDateTime()
         assertEquals("2026-09-09", dt.toLocalDate().toString())
