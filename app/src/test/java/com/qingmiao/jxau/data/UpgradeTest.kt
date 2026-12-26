@@ -32,6 +32,7 @@ class UpgradeTest {
         countdowns: List<CountdownEvent> = emptyList(),
         readings: List<ElectricityReading> = emptyList(),
         threshold: Double = 10.0,
+        settings: AppSettings = AppSettings(semesterStartDate = "2026-09-07", totalWeeks = 20),
     ) = PersistedState(
         courses = courses,
         todos = todos,
@@ -39,7 +40,7 @@ class UpgradeTest {
         countdowns = countdowns,
         electricityReadings = readings,
         lifeSettings = LifeSettings(lowBalanceThreshold = threshold),
-        settings = AppSettings(semesterStartDate = "2026-09-07", totalWeeks = 20),
+        settings = settings,
     )
 
     private fun grade(name: String, score: String, credits: Double, semester: String = "2025-2026-1") =
