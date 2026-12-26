@@ -30,7 +30,10 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +62,7 @@ import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.SemesterStat
 import com.qingmiao.jxau.data.computeGradeStats
 import com.qingmiao.jxau.data.computeSemesterStats
+import com.qingmiao.jxau.data.AlertEvaluator
 import com.qingmiao.jxau.ui.components.EmptyState
 import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
@@ -80,13 +84,16 @@ fun GradesScreen(
     syncing: Boolean,
     onSync: () -> Unit,
     onLogin: () -> Unit,
+    onSetTargetCredits: (Double) -> Unit = {},
 ) {
     val stats = remember(state.grades) { computeGradeStats(state.grades) }
+    val progress = remember(state.grades, state.settings.targetCredits) { AlertEvaluator.academicProgress(state) }
     val semesterStats = remember(state.grades) { computeSemesterStats(state.grades) }
     val semesters = remember(state.grades) { state.grades.map { it.semester }.distinct().sortedDescending() }
     var selectedSemester by rememberSaveable { mutableStateOf("ALL") }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     var filterExpanded by remember { mutableStateOf(false) }
+    var targetInput by rememberSaveable(state.settings.targetCredits) { mutableStateOf(if (state.settings.targetCredits > 0) state.settings.targetCredits.toString() else "") }
     val effectiveFilter = if (selectedSemester == "ALL" || selectedSemester in semesters) selectedSemester else "ALL"
     val filtered = remember(state.grades, effectiveFilter) {
         if (effectiveFilter == "ALL") state.grades else state.grades.filter { it.semester == effectiveFilter }
@@ -122,6 +129,36 @@ fun GradesScreen(
         ) {
             item(key = "analytics") {
                 AnalyticsCard(stats = stats, semesterStats = semesterStats, grades = state.grades, isDemo = state.isDemo)
+            }
+            item(key = "academic_progress") {
+                QmCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("学业进度", fontWeight = FontWeight.SemiBold, color = QmD.ink(), modifier = Modifier.weight(1f))
+                            Text("已获 ${String.format(Locale.US, "%.1f", progress.earnedCredits)} 学分 · GPA ${String.format(Locale.US, "%.2f", progress.gpa)}", style = MaterialTheme.typography.bodySmall, color = QmD.sub())
+                        }
+                        Spacer(Modifier.height(9.dp))
+                        if (progress.targetCredits > 0) {
+                            LinearProgressIndicator(progress = { progress.progress / 100f }, modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)), color = QmD.accent(), trackColor = QmD.accentBg())
+                            Spacer(Modifier.height(6.dp))
+                            Text("目标 ${String.format(Locale.US, "%.1f", progress.targetCredits)} 学分 · 已完成 ${progress.progress}%", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
+                        } else {
+                            Text("设置毕业目标学分后即可查看完成进度", style = MaterialTheme.typography.bodySmall, color = QmD.sub())
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = targetInput,
+                                onValueChange = { targetInput = it.filter { c -> c.isDigit() || c == '.' }.take(6) },
+                                label = { Text("目标学分") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = { onSetTargetCredits(targetInput.toDoubleOrNull() ?: 0.0) }, shape = RoundedCornerShape(12.dp)) { Text("保存") }
+                        }
+                    }
+                }
             }
 
             if (semesters.isNotEmpty()) {

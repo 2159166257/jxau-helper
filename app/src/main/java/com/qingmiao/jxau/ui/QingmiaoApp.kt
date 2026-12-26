@@ -64,6 +64,8 @@ import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.IcsExport
 import com.qingmiao.jxau.ui.screens.CourseEditorScreen
 import com.qingmiao.jxau.ui.screens.BackupManagerScreen
+import com.qingmiao.jxau.ui.screens.DiagnosticsScreen
+import com.qingmiao.jxau.ui.screens.EncryptedBackupDialog
 import com.qingmiao.jxau.ui.screens.ExamsScreen
 import com.qingmiao.jxau.ui.screens.GradesScreen
 import com.qingmiao.jxau.ui.screens.FriendsScreen
@@ -152,6 +154,9 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var fusionVisible by rememberSaveable { mutableStateOf(false) }
             var libraryVisible by rememberSaveable { mutableStateOf(false) }
             var servicesVisible by rememberSaveable { mutableStateOf(false) }
+            var diagnosticVisible by rememberSaveable { mutableStateOf(false) }
+            var encryptedBackupMode by rememberSaveable { mutableStateOf<String?>(null) }
+            var pendingEncryptedText by rememberSaveable { mutableStateOf<String?>(null) }
 
             // 通知、桌面小组件、长按快捷方式通过 Intent extra 指定目标页面。
             LaunchedEffect(route) {
@@ -171,6 +176,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "backup" -> backupVisible = true
                     "library" -> libraryVisible = true
                     "services" -> servicesVisible = true
+                    "diagnostics" -> diagnosticVisible = true
                 }
                 onRouteConsumed()
             }
@@ -232,7 +238,19 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onCreate = vm::createManualBackup,
                         onRestore = vm::restoreBackup,
                         onDelete = vm::deleteBackup,
+                        restoreDiff = vm::restoreDiff,
                         onDismiss = { backupVisible = false },
+                    )
+                }
+                diagnosticVisible -> {
+                    BackHandler { diagnosticVisible = false }
+                    DiagnosticsScreen(
+                        sources = ui.diagnostic.sources,
+                        secureSessions = ui.diagnostic.secureSessions,
+                        onRefresh = vm::refreshDiagnostic,
+                        onClearSession = vm::clearSecureSession,
+                        onClearAllSessions = vm::clearAllSessions,
+                        onDismiss = { diagnosticVisible = false },
                     )
                 }
                 ujingVisible -> {
@@ -360,8 +378,40 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenFusion = { fusionVisible = true },
                         onOpenLibrary = { libraryVisible = true },
                         onOpenServices = { servicesVisible = true },
+                        onOpenDiagnostics = { diagnosticVisible = true },
+                        onOpenEncryptedBackup = { mode, text ->
+                            pendingEncryptedText = text
+                            encryptedBackupMode = mode
+                        },
                     )
                 }
+            }
+            val encMode = encryptedBackupMode
+            if (encMode != null) {
+                EncryptedBackupDialog(
+                    mode = encMode,
+                    onDismiss = { encryptedBackupMode = null },
+                    onSubmit = { password ->
+                        if (encMode == "export") {
+                            val text = vm.exportEncryptedBackup(password)
+                            encryptedBackupMode = null
+                            // 通过 Android 系统分享发送加密文本，避免内容落入公共剪贴板
+                            val context = LocalContext.current
+                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                putExtra(android.content.Intent.EXTRA_SUBJECT, "江农helper加密备份-${java.time.LocalDate.now()}")
+                            }
+                            runCatching { context.startActivity(android.content.Intent.createChooser(intent, "保存加密备份")) }
+                                .onFailure { vm.notify("无法调起分享，请重试导出") }
+                        } else {
+                            val ok = vm.importEncryptedBackup(pendingEncryptedText.orEmpty(), password)
+                            pendingEncryptedText = null
+                            encryptedBackupMode = null
+                            if (ok) vm.notify("加密备份已导入")
+                        }
+                    },
+                )
             }
         }
     }
@@ -389,6 +439,8 @@ private fun MainScaffold(
     onOpenFusion: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenServices: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenEncryptedBackup: (String, String?) -> Unit,
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -453,6 +505,7 @@ private fun MainScaffold(
                     syncing = ui.syncing,
                     onSync = vm::sync,
                     onLogin = vm::openLogin,
+                    onSetTargetCredits = vm::setTargetCredits,
                 )
                 MainTab.LIFE -> LifeScreen(
                     state = state,
@@ -502,7 +555,15 @@ private fun MainScaffold(
                     onImportZip = vm::importBackupZip,
                     onNotify = vm::notify,
                     onOpenBackup = onOpenBackup,
+                    onOpenDiagnostics = onOpenDiagnostics,
+                    onOpenEncryptedBackup = onOpenEncryptedBackup,
                     onSetAccent = vm::setAccent,
+                    onSaveCustomServices = vm::saveCustomServices,
+                    onResetCustomServices = vm::resetCustomServices,
+                    onSetAlertKind = vm::setAlertKind,
+                    onSetQuietHours = vm::setQuietHours,
+                    onSetClassBeforeMinutes = vm::setClassBeforeMinutes,
+                    onSetBackupReminderDays = vm::setBackupReminderDays,
                     onMoveNavTab = vm::moveNavTab,
                     onResetNavOrder = vm::resetNavOrder,
                     onCheckUpdate = vm::checkUpdate,

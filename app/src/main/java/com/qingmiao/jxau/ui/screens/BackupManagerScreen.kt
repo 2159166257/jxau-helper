@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,11 +52,13 @@ fun BackupManagerScreen(
     onCreate: () -> Unit,
     onRestore: (BackupSnapshot) -> Unit,
     onDelete: (BackupSnapshot) -> Unit,
+    restoreDiff: (BackupSnapshot) -> String = { "" },
     onDismiss: () -> Unit,
 ) {
     var refresh by remember { mutableIntStateOf(0) }
     val snapshots = remember(refresh) { loadBackups() }
     var pendingRestore by remember { mutableStateOf<BackupSnapshot?>(null) }
+    val diffText = remember(pendingRestore) { pendingRestore?.let(restoreDiff).orEmpty() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageHero("备份管理", "自动保留最近 3 份每日/同步快照；恢复前会再保留一份保护快照", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
@@ -91,6 +94,64 @@ fun BackupManagerScreen(
     }
     val pending = pendingRestore
     if (pending != null) {
-        AlertDialog(onDismissRequest = { pendingRestore = null }, title = { Text("恢复到此快照？") }, text = { Text("将用 ${DateUtils.formatTimestampFull(pending.createdAt)} 的「${backupTriggerLabel(pending.trigger)}」覆盖当前数据。恢复前会自动保留当前状态到「恢复前保护」快照。") }, confirmButton = { TextButton(onClick = { onRestore(pending); pendingRestore = null; refresh++; onDismiss() }) { Text("恢复", fontWeight = FontWeight.Bold) } }, dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("取消") } })
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("恢复到此快照？") },
+            text = {
+                Column {
+                    Text("将用 ${DateUtils.formatTimestampFull(pending.createdAt)} 的「${backupTriggerLabel(pending.trigger)}」覆盖当前数据。恢复前会自动保留当前状态到「恢复前保护」快照。")
+                    if (diffText.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("数据差异", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(diffText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { onRestore(pending); pendingRestore = null; refresh++; onDismiss() }) { Text("恢复", fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("取消") } },
+        )
     }
+}
+
+/** 口令加密备份导出/导入对话框：口令至少 6 位，错误口令不会破坏现有数据。 */
+@Composable
+fun EncryptedBackupDialog(
+    mode: String,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val isExport = mode == "export"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isExport) "导出加密备份" else "导入加密备份") },
+        text = {
+            Column {
+                Text(if (isExport) "用口令加密当前数据（PBKDF2 + AES-256-GCM），请妥善保存口令，遗失后无法找回。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(value = password, onValueChange = { password = it; error = null }, label = { Text("备份口令") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                if (isExport) {
+                    OutlinedTextField(value = confirm, onValueChange = { confirm = it; error = null }, label = { Text("确认口令") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    password.length < 6 -> error = "口令至少 6 位"
+                    isExport && password != confirm -> error = "两次输入的口令不一致"
+                    else -> onSubmit(password)
+                }
+            }) { Text("确定", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }

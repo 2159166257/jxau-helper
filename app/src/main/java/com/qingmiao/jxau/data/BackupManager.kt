@@ -4,9 +4,15 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 
 data class BackupSnapshot(
     val id: String,
@@ -93,6 +99,9 @@ class BackupStore(context: Context) {
         PersistedState.fromJson(File(dir, snapshot.fileName).readText(Charsets.UTF_8))
     }.getOrNull()
 
+    /** 最近一次备份的时间戳；无备份时返回 0。 */
+    fun lastCreatedAt(): Long = list().maxOfOrNull { it.createdAt } ?: 0L
+
     @Synchronized
     fun delete(snapshot: BackupSnapshot) {
         runCatching { File(dir, snapshot.fileName).delete() }
@@ -113,4 +122,55 @@ fun backupTriggerLabel(trigger: String): String = when (trigger) {
     "before-restore" -> "恢复前保护"
     "import" -> "导入前保护"
     else -> trigger
+}
+
+/**
+ * 口令加密备份：PBKDF2WithHmacSHA256（120,000 轮）+ AES-256-GCM，
+ * 头部为固定魔数 "JXAUENC1" + 16 字节随机盐 + 12 字节随机 IV + 密文。
+ */
+object EncryptedBackup {
+    private const val MAGIC = "JXAUENC1"
+    private const val PBKDF2_ITERATIONS = 120_000
+    private const val KEY_BITS = 256
+    private const val GCM_TAG_BITS = 128
+    private const val SALT_BYTES = 16
+    private const val IV_BYTES = 12
+
+    fun encrypt(plain: String, password: String): String {
+        require(password.length >= 6) { "口令至少 6 位" }
+        val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
+        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, deriveKey(password, salt), GCMParameterSpec(GCM_TAG_BITS, iv))
+        val cipherText = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        val packed = ByteArray(MAGIC.length + salt.size + iv.size + cipherText.size)
+        System.arraycopy(MAGIC.toByteArray(Charsets.US_ASCII), 0, packed, 0, MAGIC.length)
+        System.arraycopy(salt, 0, packed, MAGIC.length, salt.size)
+        System.arraycopy(iv, 0, packed, MAGIC.length + salt.size, iv.size)
+        System.arraycopy(cipherText, 0, packed, MAGIC.length + salt.size + iv.size, cipherText.size)
+        return java.util.Base64.getEncoder().encodeToString(packed)
+    }
+
+    /** 返回 null 表示口令错误或数据损坏；抛异常表示格式不符合加密备份。 */
+    fun decrypt(encoded: String, password: String): String? {
+        val packed = runCatching { java.util.Base64.getDecoder().decode(encoded) }.getOrNull()
+            ?: error("加密备份文件已损坏")
+        if (packed.size <= MAGIC.length + SALT_BYTES + IV_BYTES + 16) error("加密备份文件已损坏")
+        val magic = String(packed.copyOfRange(0, MAGIC.length), Charsets.US_ASCII)
+        if (magic != MAGIC) error("这不是口令加密备份文件")
+        val salt = packed.copyOfRange(MAGIC.length, MAGIC.length + SALT_BYTES)
+        val iv = packed.copyOfRange(MAGIC.length + SALT_BYTES, MAGIC.length + SALT_BYTES + IV_BYTES)
+        val cipherText = packed.copyOfRange(MAGIC.length + SALT_BYTES + IV_BYTES, packed.size)
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, deriveKey(password, salt), GCMParameterSpec(GCM_TAG_BITS, iv))
+            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
+        val spec = PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_BITS)
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+    }
 }
