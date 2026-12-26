@@ -71,11 +71,14 @@ object BackgroundScheduler {
 class DailyBackupWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val context = applicationContext
+        val status = SyncStatusStore(context)
         return try {
             val state = LocalStore(context).load() ?: return Result.success()
             BackupStore(context).create(state, "daily", BuildConfig.VERSION_NAME)
+            status.recordSuccess(SyncStatusStore.SOURCE_BACKUP, "每日自动备份")
             Result.success()
         } catch (e: Exception) {
+            status.recordFailure(SyncStatusStore.SOURCE_BACKUP, "每日自动备份", e.toUserMessage())
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
@@ -96,6 +99,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         if (credential.username.isBlank()) return Result.success()
 
         val repo = CampusRepository(context)
+        val status = SyncStatusStore(context)
         var current = state
         var refreshed = false
         var sessionExpired = false
@@ -103,27 +107,44 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             val outcome = repo.refresh(state)
             current = outcome.state
             refreshed = true
+            status.recordSuccess(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW))
         } catch (e: JxauApiException) {
             sessionExpired = e.sessionExpired
+            status.recordFailure(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW), e.toUserMessage())
         } catch (_: Exception) {
             // 网络等临时失败：保留旧数据，仍然评估本地提醒。
+            status.recordFailure(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW), "网络或解析失败，已保留旧数据")
         }
 
-        val works: List<XxtWork> = withContext(Dispatchers.IO) {
+        val xxtCookies = XxtSecureStore(context).load()
+        val xxtResult: kotlin.Result<List<XxtWork>> = withContext(Dispatchers.IO) {
             val cookies = XxtSecureStore(context).load()
-            if (cookies.isNullOrBlank()) emptyList()
-            else runCatching { XuexitongApi(cookies).fetchWorks() }.getOrNull() ?: emptyList()
+            if (cookies.isNullOrBlank()) kotlin.Result.success(emptyList())
+            else kotlin.runCatching { XuexitongApi(cookies).fetchWorks() }
         }
+        val works = xxtResult.getOrDefault(emptyList())
+        val xxtLabel = SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_XXT)
+        if (xxtCookies.isNullOrBlank()) status.recordSuccess(SyncStatusStore.SOURCE_XXT, xxtLabel)
+        else xxtResult.fold(
+            onSuccess = { status.recordSuccess(SyncStatusStore.SOURCE_XXT, xxtLabel) },
+            onFailure = { status.recordFailure(SyncStatusStore.SOURCE_XXT, xxtLabel, it.toUserMessage()) },
+        )
 
-        val alerts = AlertEvaluator.evaluate(current, works, System.currentTimeMillis()).toMutableList()
-        if (refreshed) alerts += AlertEvaluator.gradeAlerts(state.grades, current.grades)
+        val now = System.currentTimeMillis()
+        val lastBackupAt = BackupStore(context).list().maxOfOrNull { it.createdAt } ?: 0L
+        val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai"))
+        val alerts = AlertEvaluator.evaluate(
+            current, works, zonedNow.toLocalDate(), zonedNow.toLocalTime(), now, lastBackupAt,
+        ).toMutableList()
+        if (refreshed) alerts.addAll(AlertEvaluator.gradeAlerts(state.grades, current.grades))
         if (sessionExpired) {
             alerts += CampusAlert(
                 id = "session:expired", kind = "session", title = "教务登录已过期",
                 body = "后台同步已暂停，请打开江农helper 重新登录教务账号", route = "mine", priority = 2,
             )
         }
-        NotificationCenter(context).postAlerts(alerts)
+        NotificationCenter(context).postAlerts(alerts, now, current.settings)
+        status.recordSuccess(SyncStatusStore.SOURCE_ALERTS, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_ALERTS))
         BackgroundScheduler.refreshWidget(context)
         return Result.success()
     }

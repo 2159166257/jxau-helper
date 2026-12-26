@@ -88,6 +88,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.BuildConfig
 import com.qingmiao.jxau.data.DateUtils
+import com.qingmiao.jxau.data.ALERT_KIND_LABELS
+import com.qingmiao.jxau.data.CampusServiceEntry
+import com.qingmiao.jxau.data.DEFAULT_ALERT_KINDS
 import com.qingmiao.jxau.data.PeriodTime
 import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.UpdateUiState
@@ -98,15 +101,15 @@ import com.qingmiao.jxau.ui.theme.QmD
 import com.qingmiao.jxau.ui.theme.QmMono
 import java.time.LocalDate
 
-private data class CampusService(val name: String, val description: String, val url: String, val icon: ImageVector, val tint: Color)
+private data class CampusService(val name: String, val description: String, val url: String, val icon: ImageVector, val tint: Color, val iconKey: String, val tintKey: String)
 
 private val campusServices = listOf(
-    CampusService("教务系统", "课表 · 成绩 · 选课", "https://jwgl.jxau.edu.cn/", Icons.Rounded.School, Color(0xFF1E9E6A)),
-    CampusService("教务处", "通知公告 · 教学安排", "https://jwc.jxau.edu.cn/", Icons.Rounded.Campaign, Color(0xFFD99A2B)),
-    CampusService("学校官网", "江农新闻 · 学校概况", "https://www.jxau.edu.cn/", Icons.Rounded.Public, Color(0xFF4C8FD9)),
-    CampusService("融合门户", "办事大厅 · 智慧江农", "https://portal.jxau.edu.cn/", Icons.Rounded.Apps, Color(0xFF8A72D6)),
-CampusService("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4)),
-CampusService("图书馆", "借阅 · 座位预约 · 电子资源", "https://lib.jxau.edu.cn/", Icons.Rounded.School, Color(0xFF2D8F6B)),
+    CampusService("教务系统", "课表 · 成绩 · 选课", "https://jwgl.jxau.edu.cn/", Icons.Rounded.School, Color(0xFF1E9E6A), "school", "accent"),
+    CampusService("教务处", "通知公告 · 教学安排", "https://jwc.jxau.edu.cn/", Icons.Rounded.Campaign, Color(0xFFD99A2B), "menu", "blue"),
+    CampusService("学校官网", "江农新闻 · 学校概况", "https://www.jxau.edu.cn/", Icons.Rounded.Public, Color(0xFF4C8FD9), "language", "green"),
+    CampusService("融合门户", "办事大厅 · 智慧江农", "https://portal.jxau.edu.cn/", Icons.Rounded.Apps, Color(0xFF8A72D6), "dashboard", "orange"),
+    CampusService("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4), "vpn", "gold"),
+    CampusService("图书馆", "借阅 · 座位预约 · 电子资源", "https://lib.jxau.edu.cn/", Icons.Rounded.School, Color(0xFF2D8F6B), "book", "pink"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,7 +132,15 @@ fun MineScreen(
     onImportZip: (ByteArray) -> Boolean,
     onNotify: (String) -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenEncryptedBackup: (String, String?) -> Unit,
     onSetAccent: (String) -> Unit,
+    onSaveCustomServices: (List<CampusServiceEntry>) -> Unit = {},
+    onResetCustomServices: () -> Unit = {},
+    onSetAlertKind: (String, Boolean) -> Unit = { _, _ -> },
+    onSetQuietHours: (Int, Int) -> Unit = { _, _ -> },
+    onSetClassBeforeMinutes: (Int) -> Unit = {},
+    onSetBackupReminderDays: (Int) -> Unit = {},
     onMoveNavTab: (Int, Int) -> Unit,
     onResetNavOrder: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -147,6 +158,7 @@ fun MineScreen(
     val currentWeek = DateUtils.currentWeek(state.settings, state.semester.currentWeek)
     var showPeriods by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+    var showServiceEditor by rememberSaveable { mutableStateOf(false) }
     var editingPeriod by remember { mutableStateOf<Int?>(null) }
     var updateUrl by rememberSaveable(state.settings.updateManifestUrl) { mutableStateOf(state.settings.updateManifestUrl) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -168,7 +180,11 @@ fun MineScreen(
             val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
             if (bytes == null) onNotify("读取备份文件失败")
             else if (bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) onImportZip(bytes)
-            else onImport(String(bytes, Charsets.UTF_8))
+            else {
+                val text = String(bytes, Charsets.UTF_8).trim()
+                if (com.qingmiao.jxau.data.EncryptedBackup.isEncrypted(text)) onOpenEncryptedBackup("import", text)
+                else onImport(text)
+            }
         }
     }
     val zipExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -404,8 +420,38 @@ fun MineScreen(
                                 Text("自动备份管理", fontSize = 12.5.sp)
                             }
                         }
+                        Spacer(Modifier.height(9.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { onOpenEncryptedBackup("export", null) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(44.dp),
+                            ) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("口令加密导出", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenDiagnostics,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(44.dp),
+                            ) {
+                                Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("同步诊断 / 凭据", fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
+            }
+            item(key = "alert_settings") {
+                AlertSettingsCard(
+                    state = state,
+                    onSetAlertKind = onSetAlertKind,
+                    onSetQuietHours = onSetQuietHours,
+                    onSetClassBeforeMinutes = onSetClassBeforeMinutes,
+                    onSetBackupReminderDays = onSetBackupReminderDays,
+                )
             }
             item(key = "update") {
                 QmCard(modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
@@ -503,7 +549,12 @@ fun MineScreen(
             }
             item(key = "services_header") {
                 Box(Modifier.padding(horizontal = 20.dp).padding(top = 2.dp)) {
-                    SectionHeader("校园服务", subtitle = "常用官方入口，一屏直达")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            SectionHeader("校园服务", subtitle = "常用官方入口，可自定义")
+                        }
+                        TextButton(onClick = { showServiceEditor = true }) { Text("编辑") }
+                    }
                 }
             }
             item(key = "services_grid") {
@@ -511,11 +562,13 @@ fun MineScreen(
                     modifier = Modifier.padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    campusServices.chunked(2).forEach { row ->
+                    state.settings.effectiveServices.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { service ->
                                 ServiceTile(
-                                    service = service,
+                                    service = campusServices.firstOrNull { it.name == service.name }?.let {
+                                        CampusService(service.name, service.description, service.url, it.icon, it.tint, service.iconKey, service.tintKey)
+                                    } ?: CampusService(service.name, service.description, service.url, Icons.Rounded.Public, QmD.accent(), service.iconKey, service.tintKey),
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         runCatching { uriHandler.openUri(service.url) }
@@ -664,6 +717,21 @@ fun MineScreen(
                 ) { Text(if (state.isDemo) "退出演示" else "清除并退出", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { showLogoutConfirm = false }) { Text("取消") } },
+        )
+    }
+
+    if (showServiceEditor) {
+        CustomServicesDialog(
+            current = state.settings.effectiveServices,
+            onDismiss = { showServiceEditor = false },
+            onSave = { entries ->
+                onSaveCustomServices(entries)
+                showServiceEditor = false
+            },
+            onReset = {
+                onResetCustomServices()
+                showServiceEditor = false
+            },
         )
     }
 }
@@ -886,3 +954,170 @@ private fun PeriodEditDialog(index: Int, initial: PeriodTime, onDismiss: () -> U
 }
 
 private fun formatTime(minutes: Int): String = String.format(java.util.Locale.US, "%02d:%02d", minutes / 60, minutes % 60)
+
+@Composable
+private fun CustomServicesDialog(
+    current: List<CampusServiceEntry>,
+    onDismiss: () -> Unit,
+    onSave: (List<CampusServiceEntry>) -> Unit,
+    onReset: () -> Unit,
+) {
+    var entries by rememberSaveable { mutableStateOf(current.map { Triple(it.name, it.description, it.url) }) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑校园服务入口") },
+        text = {
+            Column {
+                Text("名称、说明与 HTTPS 网址；最多 20 项，留空名称可删除该行。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                entries.forEachIndexed { index, (name, desc, url) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            OutlinedTextField(value = name, onValueChange = { v -> entries = entries.toMutableList().also { it[index] = it[index].copy(first = v.take(24)) } }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(4.dp))
+                            OutlinedTextField(value = desc, onValueChange = { v -> entries = entries.toMutableList().also { it[index] = it[index].copy(second = v.take(40)) } }, label = { Text("说明") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(4.dp))
+                            OutlinedTextField(value = url, onValueChange = { v -> entries = entries.toMutableList().also { it[index] = it[index].copy(third = v.take(200)) } }, label = { Text("网址") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(onClick = { entries = entries.toMutableList().also { it.removeAt(index) } }) { Text("删") }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                }
+                TextButton(onClick = { if (entries.size < 20) entries = entries + Triple("", "", "https://") }) { Text("+ 添加入口") }
+                if (error != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cleaned = entries.filter { it.first.isNotBlank() }.map { (name, desc, url) ->
+                    val matched = campusServices.firstOrNull { it.name == name.trim() }
+                    CampusServiceEntry(
+                        name = name.trim(),
+                        description = desc.trim(),
+                        url = url.trim(),
+                        iconKey = matched?.iconKey ?: "language",
+                        tintKey = matched?.tintKey ?: "accent",
+                    )
+                }
+                val bad = cleaned.firstOrNull { !it.url.startsWith("https://") }
+                when {
+                    bad != null -> error = "「${bad.name}」网址需以 https:// 开头"
+                    cleaned.isEmpty() -> error = "至少保留一个入口"
+                    else -> onSave(cleaned)
+                }
+            }) { Text("保存") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReset) { Text("恢复默认") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun AlertSettingsCard(
+    state: PersistedState,
+    onSetAlertKind: (String, Boolean) -> Unit,
+    onSetQuietHours: (Int, Int) -> Unit,
+    onSetClassBeforeMinutes: (Int) -> Unit,
+    onSetBackupReminderDays: (Int) -> Unit,
+) {
+    val s = state.settings
+    val enabled = remember(s.alertKinds) { s.alertKinds.toSet() }
+    var quietStart by rememberSaveable(s.quietStartHour) { mutableStateOf(formatTime(s.quietStartHour * 60)) }
+    var quietEnd by rememberSaveable(s.quietEndHour) { mutableStateOf(formatTime(s.quietEndHour * 60)) }
+    var quietError by remember { mutableStateOf<String?>(null) }
+    QmCard(modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+        Column {
+            Text("提醒设置", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
+            Text("按类型开关提醒，并设置免打扰时段与提醒提前量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            DEFAULT_ALERT_KINDS.forEach { kind ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(ALERT_KIND_LABELS[kind] ?: kind, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = kind in enabled, onCheckedChange = { onSetAlertKind(kind, it) })
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Text("免打扰时段", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = quietStart,
+                    onValueChange = { quietStart = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5); quietError = null },
+                    label = { Text("开始") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = quietEnd,
+                    onValueChange = { quietEnd = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5); quietError = null },
+                    label = { Text("结束") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (quietError != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(quietError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = {
+                val a = DateUtils.parseMinutes(quietStart)
+                val b = DateUtils.parseMinutes(quietEnd)
+                when {
+                    a == null || b == null -> quietError = "时间格式应为 HH:mm"
+                    a / 60 == b / 60 -> quietError = "开始与结束小时不能相同"
+                    else -> {
+                        quietError = null
+                        onSetQuietHours(a / 60, b / 60)
+                    }
+                }
+            }) { Text("保存免打扰时段") }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            StepperRow("上课前提醒", "${s.classBeforeMinutes} 分钟", 0, 60, 5) { onSetClassBeforeMinutes(it) }
+            StepperRow("备份过期提醒", if (s.backupReminderDays <= 0) "关闭" else "${s.backupReminderDays} 天", 0, 30, 1) { onSetBackupReminderDays(it) }
+        }
+    }
+}
+
+@Composable
+private fun StepperRow(label: String, value: String, min: Int, max: Int, step: Int, onChange: (Int) -> Unit) {
+    var current by rememberSaveable(label, value) { mutableStateOf(value) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(current, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OutlinedButton(
+            onClick = {
+                val n = (value.filter { it.isDigit() }.toIntOrNull() ?: min) - step
+                onChange(n.coerceIn(min, max))
+            },
+            modifier = Modifier.size(36.dp),
+            contentPadding = PaddingValues(0.dp),
+            shape = CircleShape,
+        ) { Text("−") }
+        Spacer(Modifier.width(6.dp))
+        OutlinedButton(
+            onClick = {
+                val n = (value.filter { it.isDigit() }.toIntOrNull() ?: min) + step
+                onChange(n.coerceIn(min, max))
+            },
+            modifier = Modifier.size(36.dp),
+            contentPadding = PaddingValues(0.dp),
+            shape = CircleShape,
+        ) { Text("+") }
+    }
+}

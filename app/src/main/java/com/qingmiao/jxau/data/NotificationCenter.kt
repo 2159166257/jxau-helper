@@ -31,8 +31,12 @@ class NotificationCenter(private val context: Context) {
         manager.createNotificationChannel(sync)
     }
 
-    /** 返回实际发出的通知条数（无权限、重复提醒会被跳过）。 */
-    fun postAlerts(alerts: List<CampusAlert>, now: Long = System.currentTimeMillis()): Int {
+    /** 返回实际发出的通知条数（无权限、重复提醒、免打扰时段会被跳过）。 */
+    fun postAlerts(
+        alerts: List<CampusAlert>,
+        now: Long = System.currentTimeMillis(),
+        settings: AppSettings = AppSettings(),
+    ): Int {
         if (alerts.isEmpty()) return 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -40,12 +44,21 @@ class NotificationCenter(private val context: Context) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return 0
         ensureChannels()
+        val zoned = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai"))
+        val hour = zoned.hour
+        val start = settings.quietStartHour
+        val end = settings.quietEndHour
+        val inQuiet = if (start < 0 || end < 0 || start == end) false else {
+            if (start < end) hour in start until end else hour >= start || hour < end
+        }
         var posted = 0
         val editor = prefs.edit()
         for (alert in alerts.distinctBy { it.id }.take(MAX_PER_RUN)) {
+            if (alert.kind !in settings.alertKinds) continue
+            if (inQuiet && alert.kind != "session") continue
             val key = "seen_" + alert.id
             val last = prefs.getLong(key, 0L)
-            if (last > 0L && now - last < DEDUPE_WINDOW_MS) continue
+            if (last > 0L && now - last < AlertEvaluator.DEDUPE_WINDOW_MS) continue
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(EXTRA_ROUTE, alert.route)
@@ -81,6 +94,5 @@ class NotificationCenter(private val context: Context) {
         const val CHANNEL_SYNC = "jxau_sync"
         const val EXTRA_ROUTE = "jxau_route"
         private const val MAX_PER_RUN = 6
-        private const val DEDUPE_WINDOW_MS = 20L * 60 * 60 * 1000
     }
 }

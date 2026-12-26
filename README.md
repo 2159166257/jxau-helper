@@ -4,8 +4,17 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.9.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.6 MB）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.10.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.6 MB）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.10.0：提醒设置、学业进度、口令加密备份与同步诊断
+
+`versionCode 20 / versionName 2.10.0`。沿用与 v2.5.1–v2.9.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **提醒设置**：「我的」中可按 9 类提醒独立开关，设置免打扰时段、上课前提醒分钟数与备份过期提醒天数。
+- **学业进度**：成绩页新增已获学分、GPA 与毕业目标学分进度条，目标学分可自行保存。
+- **数据安全**：支持 PBKDF2 + AES-256-GCM 口令加密导出与导入；导入前展示与本地数据的差异确认。
+- **同步诊断 / 凭据**：集中查看教务、学习通、U净登录态与各同步源成功/失败时间，可单独清除 suspensions，便于排查同步问题。
 
 ## v2.9.0：方案 D「清透仪器舱」全站 UI 革新
 

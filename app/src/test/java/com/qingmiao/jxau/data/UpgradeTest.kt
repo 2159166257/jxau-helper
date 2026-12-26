@@ -32,6 +32,7 @@ class UpgradeTest {
         countdowns: List<CountdownEvent> = emptyList(),
         readings: List<ElectricityReading> = emptyList(),
         threshold: Double = 10.0,
+        settings: AppSettings = AppSettings(semesterStartDate = "2026-09-07", totalWeeks = 20),
     ) = PersistedState(
         courses = courses,
         todos = todos,
@@ -39,7 +40,7 @@ class UpgradeTest {
         countdowns = countdowns,
         electricityReadings = readings,
         lifeSettings = LifeSettings(lowBalanceThreshold = threshold),
-        settings = AppSettings(semesterStartDate = "2026-09-07", totalWeeks = 20),
+        settings = settings,
     )
 
     private fun grade(name: String, score: String, credits: Double, semester: String = "2025-2026-1") =
@@ -362,5 +363,47 @@ class UpgradeTest {
     fun energyLookup_usesUpstreamGetQueryContract() {
         assertEquals("/getWechatUserByPass?phone=13800138000&password=x", JxauEnergyApi.userLookupPath("13800138000"))
         assertTrue(JxauEnergyApi.DEFAULT_BASE.startsWith("http://jxnd.czrxdzonline.cn/"))
+    }
+
+    // ---------- v2.9.0 提醒设置与学业进度 ----------
+
+    @Test
+    fun alertSettings_roundTripAndQuietHours() {
+        val s = AppSettings(
+            alertKinds = listOf("todo", "exam"),
+            quietStartHour = 22,
+            quietEndHour = 7,
+            classBeforeMinutes = 15,
+            backupReminderDays = 7,
+            targetCredits = 160.0,
+            customServices = listOf(CampusServiceEntry("测试", "说明", "https://example.com/")),
+        )
+        val restored = AppSettings.fromJson(s.toJson())
+        assertEquals(listOf("todo", "exam"), restored.alertKinds)
+        assertEquals(22, restored.quietStartHour)
+        assertEquals(7, restored.quietEndHour)
+        assertEquals(15, restored.classBeforeMinutes)
+        assertEquals(7, restored.backupReminderDays)
+        assertEquals(160.0, restored.targetCredits, 1e-9)
+        assertEquals(1, restored.customServices.size)
+        assertEquals("https://example.com/", restored.customServices.first().url)
+        assertTrue(restored.effectiveServices == restored.customServices)
+    }
+
+    @Test
+    fun academicProgress_usesCreditsAndGpa() {
+        val s = state(
+            settings = AppSettings(targetCredits = 100.0, semesterStartDate = "2026-09-07", totalWeeks = 20),
+        ).copy(grades = listOf(
+            grade("高数", "90", 4.0),
+            grade("英语", "80", 3.0),
+            grade("体育", "优秀", 1.0),
+        ))
+        val p = AlertEvaluator.academicProgress(s)
+        assertEquals(8.0, p.earnedCredits, 1e-9)
+        assertEquals(2, p.gradedCourses)
+        assertEquals((4.0 * 4.0 + 3.0 * 3.0) / 7.0, p.gpa, 1e-9)
+        assertEquals(8, p.progress)
+        assertEquals(100.0, p.targetCredits, 1e-9)
     }
 }

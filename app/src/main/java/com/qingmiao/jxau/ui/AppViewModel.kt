@@ -10,8 +10,10 @@ import com.qingmiao.jxau.BuildConfig
 import com.qingmiao.jxau.data.BackupSnapshot
 import com.qingmiao.jxau.data.AppSettings
 import com.qingmiao.jxau.data.CampusRepository
+import com.qingmiao.jxau.data.CampusServiceEntry
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
+import com.qingmiao.jxau.data.EncryptedBackup
 import com.qingmiao.jxau.data.JxauApiException
 import com.qingmiao.jxau.data.LedgerEntry
 import com.qingmiao.jxau.data.LedgerType
@@ -19,7 +21,9 @@ import com.qingmiao.jxau.data.LifeSettings
 import com.qingmiao.jxau.data.FriendTimetable
 import com.qingmiao.jxau.data.PeriodTime
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.SecureStore
 import com.qingmiao.jxau.data.SharePayload
+import com.qingmiao.jxau.data.SyncStatusStore
 import com.qingmiao.jxau.data.TodoItem
 import com.qingmiao.jxau.data.UpdateManager
 import com.qingmiao.jxau.data.UpdateUiState
@@ -80,6 +84,12 @@ data class UiState(
     val power: PowerUi = PowerUi(),
     val xxt: XxtUi = XxtUi(),
     val classrooms: ClassroomUi = ClassroomUi(),
+    val diagnostic: DiagnosticUi = DiagnosticUi(),
+)
+
+data class DiagnosticUi(
+    val sources: List<com.qingmiao.jxau.data.SyncSourceStatus> = emptyList(),
+    val secureSessions: Map<String, Boolean> = emptyMap(),
 )
 
 data class ClassroomUi(
@@ -153,6 +163,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var xxtApi: XuexitongApi? = null
     private val classroomApi = ClassroomApi()
     private var ujingSession: UJingSession? = null
+    private val statusStore = SyncStatusStore(application)
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
@@ -177,6 +188,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         val savedXxt = xxtStore.load()
         if (!savedXxt.isNullOrBlank()) { xxtApi = XuexitongApi(savedXxt); _ui.update { it.copy(xxt = it.xxt.copy(loggedIn = true)) }; xxtRefresh() }
+        _ui.update { it.copy(diagnostic = it.diagnostic.copy(sources = statusStore.snapshot(SyncStatusStore.DEFAULT_LABELS))) }
+        refreshSecureSessionFlags()
+    }
+
+    fun refreshDiagnostic() {
+        _ui.update { it.copy(diagnostic = it.diagnostic.copy(sources = statusStore.snapshot(SyncStatusStore.DEFAULT_LABELS))) }
+        refreshSecureSessionFlags()
+    }
+
+    private fun refreshSecureSessionFlags() {
+        val flags = mapOf(
+            "教务" to (!SecureStore(getApplication()).getSecret().isNullOrBlank()),
+            "学习通" to (!xxtStore.load().isNullOrBlank()),
+            "U净" to (ujingStore.load() != null),
+        )
+        _ui.update { it.copy(diagnostic = it.diagnostic.copy(secureSessions = flags)) }
     }
 
     fun consumeNotice() = _ui.update { it.copy(notice = null) }
@@ -259,6 +286,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 val expired = e is JxauApiException && e.sessionExpired
+                statusStore.recordFailure(
+                    SyncStatusStore.SOURCE_JW,
+                    SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW),
+                    e.toUserMessage(),
+                )
                 _ui.update {
                     it.copy(
                         syncing = false,
@@ -267,7 +299,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         notice = if (expired) null else "同步失败：${e.toUserMessage()}",
                     )
                 }
+                refreshDiagnostic()
+                return@launch
             }
+            statusStore.recordSuccess(
+                SyncStatusStore.SOURCE_JW,
+                SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW),
+            )
+            refreshDiagnostic()
         }
     }
 
@@ -426,8 +465,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createManualBackup() {
         val state = _ui.value.persisted
-        val snap = repo.createBackup(state, "manual")
-        _ui.update { it.copy(notice = if (snap != null) "已创建手动快照" else "快照创建失败") }
+        val snap = runCatching { repo.createBackup(state, "manual") }.getOrElse {
+            statusStore.recordFailure(SyncStatusStore.SOURCE_BACKUP, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_BACKUP), it.toUserMessage())
+            refreshDiagnostic()
+            _ui.update { s -> s.copy(notice = "快照创建失败：${it.toUserMessage()}") }
+            return
+        }
+        runCatching { statusStore.recordSuccess(SyncStatusStore.SOURCE_BACKUP, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_BACKUP)) }
+        refreshDiagnostic()
+        _ui.update { it.copy(notice = if (snap != null) "已创建手动快照" else "今日已有自动快照，如需另存请使用「导出 JSON / zip」") }
     }
 
     fun restoreBackup(snapshot: BackupSnapshot) {
@@ -452,6 +498,93 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         repo.deleteBackup(snapshot)
         _ui.update { it.copy(notice = "已删除快照") }
     }
+
+    /** 恢复前展示当前与快照之间的条数差异，避免误覆盖。 */
+    fun restoreDiff(snapshot: BackupSnapshot): String {
+        val target = repo.readBackup(snapshot) ?: return "快照文件无法读取"
+        val current = _ui.value.persisted
+        fun line(label: String, now: Int, then: Int): String? {
+            val delta = then - now
+            return if (delta == 0) null else "$label ${if (delta > 0) "+" else ""}$delta（当前 $now → 快照 $then）"
+        }
+        val lines = listOfNotNull(
+            line("课程", current.courses.size, target.courses.size),
+            line("成绩", current.grades.size, target.grades.size),
+            line("账单", current.ledgerEntries.size, target.ledgerEntries.size),
+            line("待办", current.todos.size, target.todos.size),
+            line("好友课表", current.friends.size, target.friends.size),
+            line("倒计时", current.countdowns.size, target.countdowns.size),
+        )
+        return if (lines.isEmpty()) "当前数据与快照各分类条数一致，但内容可能不同" else lines.joinToString("\n")
+    }
+
+    fun exportEncryptedBackup(password: String): String = EncryptedBackup.encrypt(exportBackup(), password)
+
+    /** 导入口令加密备份；错误口令返回 false，不触碰当前数据。 */
+    fun importEncryptedBackup(text: String, password: String): Boolean {
+        val plain = runCatching { EncryptedBackup.decrypt(text, password) }.getOrNull()
+        if (plain == null) {
+            notify("备份口令错误或加密文件已损坏，未导入")
+            return false
+        }
+        return importBackup(plain)
+    }
+
+    /** 统一清除某个凭证门面：教务、学习通、U净；同时清理对应的内存会话。 */
+    fun clearSecureSession(key: String) {
+        when (key) {
+            "教务" -> {
+                SecureStore(getApplication()).clear()
+                _ui.update { it.copy(hasSession = false) }
+            }
+            "学习通" -> {
+                xxtStore.clear()
+                xxtApi = null
+                _ui.update { it.copy(xxt = XxtUi()) }
+            }
+            "U净" -> {
+                ujingStore.clear()
+                ujingSession = null
+                _ui.update { it.copy(ujing = UJingUi()) }
+            }
+            else -> return
+        }
+        refreshSecureSessionFlags()
+        notify("已清除「$key」本机登录凭据")
+    }
+
+    fun clearAllSessions() {
+        clearSecureSession("教务")
+        clearSecureSession("学习通")
+        clearSecureSession("U净")
+    }
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        _ui.update { state ->
+            val settings = transform(state.persisted.settings)
+            val persisted = state.persisted.copy(settings = settings)
+            repo.save(persisted)
+            state.copy(persisted = persisted)
+        }
+    }
+
+    fun setAlertKind(kind: String, enabled: Boolean) = updateSettings { s ->
+        val set = s.alertKinds.toMutableSet()
+        if (enabled) set += kind else set -= kind
+        s.copy(alertKinds = com.qingmiao.jxau.data.DEFAULT_ALERT_KINDS.filter { it in set })
+    }
+
+    fun setQuietHours(start: Int, end: Int) = updateSettings { it.copy(quietStartHour = start, quietEndHour = end) }
+
+    fun setClassBeforeMinutes(minutes: Int) = updateSettings { it.copy(classBeforeMinutes = minutes.coerceIn(0, 60)) }
+
+    fun setBackupReminderDays(days: Int) = updateSettings { it.copy(backupReminderDays = days.coerceIn(0, 30)) }
+
+    fun setTargetCredits(credits: Double) = updateSettings { it.copy(targetCredits = credits.coerceIn(0.0, 500.0)) }
+
+    fun saveCustomServices(entries: List<CampusServiceEntry>) = updateSettings { it.copy(customServices = entries.take(20)) }
+
+    fun resetCustomServices() = updateSettings { it.copy(customServices = emptyList()) }
 
     fun checkUpdate() {
         viewModelScope.launch { performUpdateCheck(manual = true) }
@@ -1075,6 +1208,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun logout() {
         repo.clearAll()
         NotificationCenter(getApplication()).clearAll()
+        statusStore.clear()
+        xxtApi = null
+        ujingSession = null
         _ui.value = UiState(loaded = true, onboarding = true)
     }
 

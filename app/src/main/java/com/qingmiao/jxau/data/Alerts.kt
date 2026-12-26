@@ -1,9 +1,12 @@
 package com.qingmiao.jxau.data
 
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** 一条可展示、可点击跳转的提醒；前台首页面板与后台通知共用同一套判定逻辑。 */
 data class CampusAlert(
@@ -17,21 +20,107 @@ data class CampusAlert(
 
 /**
  * 纯 Kotlin 提醒判定，便于单元测试：
- * 待办逾期/今日到期、7 天内考试、7 天内倒计时事件、学习通 24 小时内截止作业、电费低余额。
+ * 待办逾期/今日到期、7 天内考试、7 天内倒计时事件、学习通 24 小时内截止作业、电费低余额、
+ * 上课前提醒、备份过期提醒；支持按类型过滤与免打扰时段，并按 20 小时去重。
  */
 object AlertEvaluator {
     private val SHANGHAI: ZoneId = ZoneId.of("Asia/Shanghai")
+    const val DEDUPE_WINDOW_MS = 20L * 60 * 60 * 1000
 
     fun evaluate(
         state: PersistedState,
         works: List<XxtWork> = emptyList(),
         now: Long = System.currentTimeMillis(),
     ): List<CampusAlert> {
-        val today = java.time.Instant.ofEpochMilli(now).atZone(SHANGHAI).toLocalDate()
-        return evaluate(state, works, today)
+        val zoned = java.time.Instant.ofEpochMilli(now).atZone(SHANGHAI)
+        return evaluate(state, works, zoned.toLocalDate(), zoned.toLocalTime(), now)
     }
 
-    fun evaluate(state: PersistedState, works: List<XxtWork>, today: LocalDate): List<CampusAlert> {
+    /** 纯日期重载，保留给单测与前台面板使用。 */
+    fun evaluate(state: PersistedState, works: List<XxtWork>, today: LocalDate): List<CampusAlert> =
+        evaluate(state, works, today, LocalTime.NOON, System.currentTimeMillis())
+
+    /** 完整判定：课程上课前提醒 + 既有规则 + 备份过期，再按设置过滤。
+     * @param lastBackupAt 最近一次备份时间戳（毫秒）；0 表示尚无备份，Long.MAX_VALUE 表示刚备份过（单测可用）。
+     */
+    fun evaluate(
+        state: PersistedState,
+        works: List<XxtWork>,
+        today: LocalDate,
+        time: LocalTime,
+        now: Long = System.currentTimeMillis(),
+        lastBackupAt: Long = 0L,
+    ): List<CampusAlert> {
+        val alerts = mutableListOf<CampusAlert>()
+        val settings = state.settings
+
+        val before = settings.classBeforeMinutes
+        if (before > 0) {
+            val currentMinutes = time.hour * 60 + time.minute
+            val week = DateUtils.currentWeek(settings, state.semester.currentWeek, today)
+            val dayOfWeek = today.dayOfWeek.value
+            val targetDay = today.plusDays(1)
+            val targetWeek = if (dayOfWeek == 7) week + 1 else week
+            state.courses.filter { it.activeIn(week) && it.day == dayOfWeek && it.start in 1..12 }.forEach { course ->
+                val start = settings.periodTimes.getOrNull(course.start - 1)?.let { DateUtils.parseMinutes(it.start) } ?: return@forEach
+                val diff = start - currentMinutes
+                if (diff in 1..before) {
+                    val room = course.room.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
+                    alerts += CampusAlert(
+                        id = "class:${course.id}:$today:${course.start}",
+                        kind = "class",
+                        title = "$diff 分钟后上课",
+                        body = "${course.name} · 第 ${course.start} 节${room}",
+                        route = "timetable",
+                        priority = 5,
+                    )
+                }
+            }
+            // 当天深夜提前提醒次日早课（仅当目标日仍在学期周数内）。
+            if (currentMinutes >= 22 * 60 && targetWeek <= settings.totalWeeks) {
+                state.courses.filter { it.activeIn(targetWeek) && it.day == targetDay.dayOfWeek.value && it.start in 1..12 }.forEach { course ->
+                    val start = settings.periodTimes.getOrNull(course.start - 1)?.let { DateUtils.parseMinutes(it.start) } ?: return@forEach
+                    val diff = (24 * 60 - currentMinutes) + start
+                    if (diff in 1..before) {
+                        val room = course.room.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
+                        alerts += CampusAlert(
+                            id = "class:${course.id}:$targetDay:${course.start}",
+                            kind = "class",
+                            title = "明天 $diff 分钟后上课",
+                            body = "${course.name} · 第 ${course.start} 节${room}",
+                            route = "timetable",
+                            priority = 5,
+                        )
+                    }
+                }
+            }
+        }
+
+        val backupDays = settings.backupReminderDays
+        if (backupDays > 0) {
+            val days = if (lastBackupAt <= 0L || lastBackupAt == Long.MAX_VALUE) Int.MAX_VALUE else ChronoUnit.DAYS.between(
+                java.time.Instant.ofEpochMilli(lastBackupAt).atZone(SHANGHAI).toLocalDate(), today,
+            ).toInt()
+            if (days >= backupDays) {
+                alerts += CampusAlert(
+                    id = "backup:stale:$today",
+                    kind = "backup",
+                    title = "数据备份已过期",
+                    body = if (lastBackupAt <= 0L) "尚无自动或手动备份，建议在「我的」导出一份" else "最近一次备份距今 $days 天，建议打开 App 或手动创建快照",
+                    route = "backup",
+                    priority = 1,
+                )
+            }
+        }
+        alerts += legacyAlerts(state, works, today)
+        return filterAndSort(alerts, settings, time)
+    }
+
+    private fun legacyAlerts(
+        state: PersistedState,
+        works: List<XxtWork>,
+        today: LocalDate,
+    ): List<CampusAlert> {
         val alerts = mutableListOf<CampusAlert>()
 
         state.todos.filter { !it.done && it.dueDate.isNotBlank() }.forEach { todo ->
@@ -106,6 +195,23 @@ object AlertEvaluator {
         return alerts.sortedWith(compareByDescending<CampusAlert> { it.priority }.thenBy { it.id })
     }
 
+    /** 按提醒类型开关、免打扰时段与基础优先级排序过滤。 */
+    private fun filterAndSort(
+        alerts: List<CampusAlert>,
+        settings: AppSettings,
+        time: LocalTime,
+    ): List<CampusAlert> {
+        val start = settings.quietStartHour
+        val end = settings.quietEndHour
+        val inQuiet = if (start < 0 || end < 0 || start == end) false else {
+            if (start < end) time.hour in start until end else time.hour >= start || time.hour < end
+        }
+        return alerts
+            .filter { it.kind in settings.alertKinds }
+            .filter { !inQuiet || it.kind == "session" }
+            .sortedWith(compareByDescending<CampusAlert> { it.priority }.thenBy { it.id })
+    }
+
     private fun gradeKey(g: GradeRecord): String =
         listOf(g.courseName.trim(), g.semester.trim(), g.scoreText.trim()).joinToString("|")
 
@@ -120,4 +226,25 @@ object AlertEvaluator {
             )
         }
     }
+
+    /** 学业进度：按成绩记录计算已获学分、平均绩点与距目标学分进度。 */
+    fun academicProgress(state: PersistedState): AcademicProgress {
+        val stats = computeGradeStats(state.grades)
+        val target = state.settings.targetCredits
+        return AcademicProgress(
+            earnedCredits = stats.earnedCredits,
+            gpa = stats.gpa4 ?: 0.0,
+            gradedCourses = stats.numericCourses,
+            targetCredits = target,
+            progress = if (target > 0.0) (stats.earnedCredits / target * 100.0).roundToInt().coerceIn(0, 100) else 0,
+        )
+    }
 }
+
+data class AcademicProgress(
+    val earnedCredits: Double = 0.0,
+    val gpa: Double = 0.0,
+    val gradedCourses: Int = 0,
+    val targetCredits: Double = 0.0,
+    val progress: Int = 0,
+)

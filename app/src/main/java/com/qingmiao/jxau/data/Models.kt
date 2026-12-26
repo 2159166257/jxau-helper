@@ -287,6 +287,55 @@ val DEFAULT_PERIOD_TIMES = listOf(
 val DEFAULT_NAV_ORDER = listOf("home", "timetable", "grades", "life", "mine")
 val ACCENT_NAMES = listOf("green", "orange", "gold", "blue", "pink")
 
+/** 提醒类型开关的默认值与展示名；与 CampusAlert.kind 一一对应。 */
+val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup")
+val ALERT_KIND_LABELS = mapOf(
+    "todo" to "待办",
+    "exam" to "考试",
+    "countdown" to "倒计时",
+    "xxt" to "学习通作业",
+    "electricity" to "电费余额",
+    "grade" to "成绩更新",
+    "class" to "上课前提醒",
+    "session" to "登录过期",
+    "backup" to "备份过期",
+)
+
+/** 可编辑的校园服务入口；iconKey 用于 MineScreen 映射图标，tintKey 映射色板。 */
+data class CampusServiceEntry(
+    val name: String = "",
+    val description: String = "",
+    val url: String = "",
+    val iconKey: String = "language",
+    val tintKey: String = "accent",
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("name", name)
+        .put("description", description)
+        .put("url", url)
+        .put("iconKey", iconKey)
+        .put("tintKey", tintKey)
+
+    companion object {
+        fun fromJson(o: JSONObject): CampusServiceEntry = CampusServiceEntry(
+            name = o.optString("name"),
+            description = o.optString("description"),
+            url = o.optString("url"),
+            iconKey = o.optString("iconKey", "language"),
+            tintKey = o.optString("tintKey", "accent"),
+        )
+    }
+}
+
+val DEFAULT_CAMPUS_SERVICES = listOf(
+    CampusServiceEntry("教务系统", "选课、课表与成绩查询", "https://jwgl.jxau.edu.cn/", "school", "accent"),
+    CampusServiceEntry("教务处", "通知公告与教学安排", "https://jwc.jxau.edu.cn/", "menu", "blue"),
+    CampusServiceEntry("学校官网", "校园新闻与官方信息", "https://www.jxau.edu.cn/", "language", "green"),
+    CampusServiceEntry("融合门户", "统一身份认证与校内应用", "https://portal.jxau.edu.cn/", "dashboard", "orange"),
+    CampusServiceEntry("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", "vpn", "gold"),
+    CampusServiceEntry("图书馆", "馆藏检索与借阅服务", "https://lib.jxau.edu.cn/", "book", "pink"),
+)
+
 /** 官方更新源：公开 GitHub Releases API（仓库已更名为 jxau-helper）。 */
 const val DEFAULT_UPDATE_MANIFEST_URL = "https://api.github.com/repos/2159166257/jxau-helper/releases/latest"
 
@@ -302,9 +351,19 @@ data class AppSettings(
     val semesterStartDate: String = "",
     val totalWeeks: Int = 20,
     val periodTimes: List<PeriodTime> = DEFAULT_PERIOD_TIMES,
+    val alertKinds: List<String> = DEFAULT_ALERT_KINDS,
+    val quietStartHour: Int = -1,
+    val quietEndHour: Int = -1,
+    val classBeforeMinutes: Int = 10,
+    val backupReminderDays: Int = 3,
+    val targetCredits: Double = 0.0,
+    val customServices: List<CampusServiceEntry> = emptyList(),
 ) {
     /** 老版本默认关闭自动检查；未显式设置过开关的老用户按新默认开启，用户手动关闭后保持关闭。 */
     val autoUpdateEnabled: Boolean get() = if (autoUpdateConfigured) autoUpdateCheck else true
+
+    /** 用户未自定义时返回官方默认 6 项入口。 */
+    val effectiveServices: List<CampusServiceEntry> get() = customServices.ifEmpty { DEFAULT_CAMPUS_SERVICES }
 
     fun toJson(): JSONObject = JSONObject()
         .put("darkMode", darkMode)
@@ -318,6 +377,13 @@ data class AppSettings(
         .put("semesterStartDate", semesterStartDate)
         .put("totalWeeks", totalWeeks)
         .put("periodTimes", JSONArray().also { a -> periodTimes.forEach { a.put(it.toJson()) } })
+        .put("alertKinds", JSONArray(alertKinds))
+        .put("quietStartHour", quietStartHour)
+        .put("quietEndHour", quietEndHour)
+        .put("classBeforeMinutes", classBeforeMinutes)
+        .put("backupReminderDays", backupReminderDays)
+        .put("targetCredits", targetCredits)
+        .put("customServices", JSONArray().also { a -> customServices.forEach { a.put(it.toJson()) } })
 
     companion object {
         fun fromJson(o: JSONObject?): AppSettings {
@@ -329,6 +395,16 @@ data class AppSettings(
             val nav = mutableListOf<String>()
             o?.optJSONArray("navOrder")?.let { a -> for (i in 0 until a.length()) nav += a.optString(i) }
             val validNav = if (nav.size == DEFAULT_NAV_ORDER.size && nav.containsAll(DEFAULT_NAV_ORDER)) nav else DEFAULT_NAV_ORDER
+            val kinds = mutableListOf<String>()
+            o?.optJSONArray("alertKinds")?.let { a -> for (i in 0 until a.length()) kinds += a.optString(i) }
+            val validKinds = if (kinds.isEmpty()) DEFAULT_ALERT_KINDS else kinds.filter { it in DEFAULT_ALERT_KINDS }
+            val services = mutableListOf<CampusServiceEntry>()
+            o?.optJSONArray("customServices")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val entry = CampusServiceEntry.fromJson(a.optJSONObject(i) ?: continue)
+                    if (entry.name.isNotBlank() && entry.url.startsWith("http", ignoreCase = true)) services += entry
+                }
+            }
             return AppSettings(
                 darkMode = o?.optString("darkMode", "system")?.takeIf { it in setOf("system", "light", "dark") } ?: "system",
                 accentName = o?.optString("accentName", "green")?.takeIf { it in ACCENT_NAMES } ?: "green",
@@ -341,6 +417,13 @@ data class AppSettings(
                 semesterStartDate = o?.optString("semesterStartDate").orEmpty(),
                 totalWeeks = o?.optInt("totalWeeks", 20)?.coerceIn(1, 30) ?: 20,
                 periodTimes = periods.take(12),
+                alertKinds = validKinds,
+                quietStartHour = o?.optInt("quietStartHour", -1)?.let { if (it in -1..23) it else -1 } ?: -1,
+                quietEndHour = o?.optInt("quietEndHour", -1)?.let { if (it in -1..23) it else -1 } ?: -1,
+                classBeforeMinutes = o?.optInt("classBeforeMinutes", 10)?.coerceIn(0, 60) ?: 10,
+                backupReminderDays = o?.optInt("backupReminderDays", 3)?.coerceIn(0, 30) ?: 3,
+                targetCredits = runCatching { o?.optDouble("targetCredits", 0.0) ?: 0.0 }.getOrDefault(0.0).coerceIn(0.0, 500.0),
+                customServices = services.take(20),
             )
         }
     }
