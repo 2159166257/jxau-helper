@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
-import com.qingmiao.jxau.ui.theme.QmBrand
 
 @Composable
 fun LoginScreen(

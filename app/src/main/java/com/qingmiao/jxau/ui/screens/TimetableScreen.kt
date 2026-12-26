@@ -9,21 +9,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -32,6 +30,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,9 +57,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.Course
@@ -71,11 +68,31 @@ import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.InfoRow
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
-import com.qingmiao.jxau.ui.theme.QmBrand
+import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.QmMono
 import com.qingmiao.jxau.ui.theme.courseColor
-import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private const val SLOT_DONE = 0
+private const val SLOT_NEXT = 1
+private const val SLOT_NORMAL = 2
+
+private data class DaySlot(
+    val course: Course,
+    val startText: String,
+    val endText: String,
+    val startMinute: Int?,
+    val endMinute: Int?,
+    val status: Int,
+    val minutesUntil: Int? = null,
+)
+
+/**
+ * 方案 D「清透仪器舱」课表：
+ * 标题 + 周一至周日日期条 + 按时间顺序展开的课程时间流。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimetableScreen(
@@ -91,81 +108,178 @@ fun TimetableScreen(
     val totalWeeks = state.settings.totalWeeks.coerceAtLeast(1)
     val currentWeek = DateUtils.currentWeek(state.settings, state.semester.currentWeek)
     val week = (selectedWeek ?: currentWeek).coerceIn(1, totalWeeks)
-    val today = LocalDate.now()
-    val listState = rememberLazyListState()
+    val now = remember { LocalDateTime.now() }
+    val today = now.toLocalDate()
+    val nowMinute = now.hour * 60 + now.minute
+    val weekStart = DateUtils.dateFor(state.settings, week, 0)
+    val weekEnd = weekStart?.plusDays(6)
+    val weekChipState = rememberLazyListState()
     var detailCourse by remember { mutableStateOf<Course?>(null) }
     var pendingDelete by remember { mutableStateOf<Course?>(null) }
+    var selectedDay by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(week, totalWeeks) {
-        listState.animateScrollToItem((week - 3).coerceAtLeast(0).coerceAtMost(totalWeeks - 1))
+        weekChipState.animateScrollToItem((week - 3).coerceAtLeast(0).coerceAtMost(totalWeeks - 1))
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val days = remember(state.courses, state.settings, week, nowMinute, today) {
+        (1..7).map { day ->
+            val date = DateUtils.dateFor(state.settings, week, day - 1)
+            val isToday = date == today
+            val items = state.courses
+                .filter { it.day == day && it.activeIn(week) && it.start in 1..12 && it.end in it.start..12 }
+                .sortedWith(compareBy<Course> { it.start }.thenBy { it.end }.thenBy { it.name })
+                .map { course ->
+                    val startText = state.settings.periodTimes.getOrNull(course.start - 1)?.start.orEmpty()
+                    val endText = state.settings.periodTimes.getOrNull(course.end - 1)?.end.orEmpty()
+                    val startMinute = DateUtils.parseMinutes(startText)
+                    val endMinute = DateUtils.parseMinutes(endText)
+                    val status = when {
+                        !isToday || startMinute == null || endMinute == null -> SLOT_NORMAL
+                        nowMinute > endMinute -> SLOT_DONE
+                        nowMinute >= startMinute -> SLOT_NEXT
+                        else -> SLOT_NORMAL
+                    }
+                    val minutesUntil = if (isToday && startMinute != null && nowMinute < startMinute) startMinute - nowMinute else null
+                    DaySlot(course, startText, endText, startMinute, endMinute, status, minutesUntil)
+                }
+            val next = items.firstOrNull { it.status == SLOT_NEXT }
+                ?: items.firstOrNull { it.status == SLOT_NORMAL && it.minutesUntil != null }
+            Triple(day, date, items.map { if (it === next) it.copy(status = SLOT_NEXT) else it })
+        }
+    }
+    val visibleDays = if (selectedDay == null) days else days.filter { it.first == selectedDay }
+    val totalToday = days.firstOrNull { it.second == today }?.third?.size ?: 0
+
+    Box(Modifier.fillMaxSize().background(QmD.paper())) {
         Column(Modifier.fillMaxSize()) {
             PageHero(
-                title = "课表",
-                subtitle = "${state.semester.termName.ifBlank { "当前学期" }} · 第 $currentWeek 周",
+                title = "课程时间表",
+                subtitle = if (weekStart != null && weekEnd != null) {
+                    "WEEK $week / ${weekStart.format(DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.US))} — ${weekEnd.format(DateTimeFormatter.ofPattern("MM.dd", Locale.US))}"
+                } else {
+                    "${state.semester.termName.ifBlank { "当前学期" }} · 第 $week 周"
+                },
                 trailing = {
-                    HeroIconButton(Icons.Rounded.Refresh, "同步教务数据", onSync, enabled = !syncing)
-                    Spacer(Modifier.width(8.dp))
-                    HeroIconButton(Icons.Rounded.Add, "添加课程", onAddCourse)
+                    HeroIconButton(Icons.Rounded.Tune, "同步教务数据", onSync, enabled = !syncing)
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = onAddCourse,
+                        shape = RoundedCornerShape(11.dp),
+                        color = QmD.accentBg(),
+                        contentColor = QmD.accent(),
+                        border = BorderStroke(1.dp, QmD.accentLine()),
+                        modifier = Modifier.height(34.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("课程", fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
+                        }
+                    }
                 },
             )
 
+            // 周次条
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { onSelectWeek(week - 1) }, enabled = week > 1) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一周")
+                IconButton(onClick = { onSelectWeek(week - 1) }, enabled = week > 1, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一周", tint = QmD.ink(), modifier = Modifier.size(18.dp))
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("第 $week 周", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
                     Text(
-                        dateRangeLabel(state, week),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "WEEK $week / $totalWeeks",
+                        color = QmD.ink(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = QmMono,
                     )
-                }
-                if (week != currentWeek) {
-                    Surface(
-                        onClick = { onSelectWeek(null) },
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.height(32.dp),
-                    ) {
-                        Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                            Text("回到本周", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
+                    if (week != currentWeek) {
+                        Text(
+                            "回到本周 $currentWeek",
+                            color = QmD.accent(),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { onSelectWeek(null) }.padding(vertical = 2.dp),
+                        )
+                    } else {
+                        Text(
+                            if (totalToday > 0) "今日 $totalToday 节课" else "今日无课",
+                            color = QmD.sub(),
+                            fontSize = 10.sp,
+                            fontFamily = QmMono,
+                        )
                     }
-                    Spacer(Modifier.width(4.dp))
-                } else {
-                    Spacer(Modifier.width(48.dp))
                 }
-                IconButton(onClick = { onSelectWeek(week + 1) }, enabled = week < totalWeeks) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一周")
+                IconButton(onClick = { onSelectWeek(week + 1) }, enabled = week < totalWeeks, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一周", tint = QmD.ink(), modifier = Modifier.size(18.dp))
                 }
             }
 
             LazyRow(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                state = weekChipState,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 items(totalWeeks) { index ->
                     val w = index + 1
-                    WeekChip(
-                        week = w,
-                        selected = w == week,
-                        isCurrent = w == currentWeek,
-                        onClick = { onSelectWeek(w) },
-                    )
+                    WeekChip(week = w, selected = w == week, isCurrent = w == currentWeek) { onSelectWeek(w) }
                 }
             }
 
-            WeekdayHeader(state = state, week = week, today = today)
+            // 周一至周日日期条
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = QmD.borderSoft(),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                    days.forEach { (day, date, items) ->
+                        val isToday = date == today
+                        val isSelected = selectedDay == day
+                        Surface(
+                            onClick = { selectedDay = if (isSelected) null else day },
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (isSelected || isToday) QmD.card() else Color.Transparent,
+                            contentColor = if (isSelected) QmD.accent() else if (isToday) QmD.ink() else QmD.sub(),
+                            modifier = Modifier.weight(1f).height(54.dp),
+                        ) {
+                            Column(
+                                Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    DateUtils.weekdayShort(day).uppercase(Locale.US),
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = QmMono,
+                                    color = if (isSelected) QmD.accent() else QmD.faint(),
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    date?.dayOfMonth?.toString() ?: "·",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = QmMono,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Box(
+                                    Modifier.size(4.dp).clip(CircleShape).background(
+                                        if (items.isEmpty()) Color.Transparent
+                                        else if (isSelected || isToday) QmD.accent() else QmD.faint().copy(alpha = 0.5f)
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             if (state.courses.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -178,18 +292,59 @@ fun TimetableScreen(
                     )
                 }
             } else {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    TimetableGrid(
-                        state = state,
-                        week = week,
-                        onCourseClick = { detailCourse = it },
-                    )
-                    Spacer(Modifier.height(20.dp))
+                    items(visibleDays, key = { "day_${it.first}" }) { (day, date, items) ->
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "${DateUtils.weekdayFull(day)} · ${date?.monthValue ?: ""}/${date?.dayOfMonth ?: ""}",
+                                    color = QmD.ink(),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "${items.size} 节",
+                                    color = QmD.faint(),
+                                    fontSize = 10.sp,
+                                    fontFamily = QmMono,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                if (date == today) {
+                                    Pill("TODAY", QmD.okBg(), QmD.ok(), fontSize = 9)
+                                }
+                            }
+                            if (items.isEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(15.dp),
+                                    color = QmD.card(),
+                                    border = BorderStroke(1.dp, QmD.borderSoft()),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        "暂无课程 · 自由安排",
+                                        color = QmD.faint(),
+                                        fontSize = 11.sp,
+                                        fontFamily = QmMono,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items.forEach { slot ->
+                                        TimelineSlot(slot = slot) { detailCourse = slot.course }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -202,8 +357,8 @@ fun TimetableScreen(
         ModalBottomSheet(
             onDismissRequest = { detailCourse = null },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = QmD.card(),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -214,28 +369,21 @@ fun TimetableScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier
-                            .width(6.dp)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(palette.accent),
+                        Modifier.width(5.dp).height(46.dp).clip(RoundedCornerShape(50)).background(palette.accent),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(detail.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(detail.name, color = QmD.ink(), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(3.dp))
-                        Text(detail.weeksLabel(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(detail.weeksLabel(), color = QmD.sub(), fontSize = 11.sp)
                     }
-                    Spacer(Modifier.width(8.dp))
                     Pill(
                         if (detail.source == Course.SOURCE_JW) "教务同步" else "手动添加",
-                        if (detail.source == Course.SOURCE_JW) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                        if (detail.source == Course.SOURCE_JW) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        QmD.accentBg(), QmD.accent(),
                     )
                 }
-                Spacer(Modifier.height(16.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = QmD.border())
                 val periodStart = state.settings.periodTimes.getOrNull(detail.start - 1)?.start.orEmpty()
                 val periodEnd = state.settings.periodTimes.getOrNull(detail.end - 1)?.end.orEmpty()
                 InfoRow("上课时间", "${DateUtils.weekdayFull(detail.day)} 第 ${detail.start}-${detail.end} 节${if (periodStart.isNotBlank()) "  $periodStart-$periodEnd" else ""}")
@@ -248,40 +396,29 @@ fun TimetableScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "此课程由教务系统同步。编辑或删除只影响本机显示，重新同步后会以教务数据为准。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp,
+                        color = QmD.sub(), fontSize = 10.5.sp, lineHeight = 16.sp,
                     )
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = {
-                            detailCourse = null
-                            onEditCourse(detail)
-                        },
-                        shape = RoundedCornerShape(15.dp),
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        onClick = { detailCourse = null; onEditCourse(detail) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(46.dp),
                     ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("编辑课程")
+                        Text("编辑课程", fontSize = 13.sp)
                     }
                     Button(
-                        onClick = {
-                            detailCourse = null
-                            pendingDelete = detail
-                        },
-                        shape = RoundedCornerShape(15.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        ),
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        onClick = { detailCourse = null; pendingDelete = detail },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = QmD.dangerBg(), contentColor = QmD.danger()),
+                        modifier = Modifier.weight(1f).height(46.dp),
                     ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("删除课程")
+                        Text("删除课程", fontSize = 13.sp)
                     }
                 }
             }
@@ -292,26 +429,137 @@ fun TimetableScreen(
     if (deleting != null) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            icon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("删除这门课程？") },
+            icon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = QmD.danger()) },
+            title = { Text("删除这门课程？", color = QmD.ink()) },
             text = {
                 Text(
                     "《${deleting.name}》将从本机课表中移除。" +
                         if (deleting.source == Course.SOURCE_JW) "该课程来自教务同步，重新同步后可能再次出现。" else "此操作只影响本机手动课表。",
+                    color = QmD.sub(),
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteCourse(deleting)
-                        pendingDelete = null
-                    },
-                ) { Text("删除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { onDeleteCourse(deleting); pendingDelete = null }) {
+                    Text("删除", color = QmD.danger(), fontWeight = FontWeight.Bold)
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
-            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消", color = QmD.sub()) } },
+            containerColor = QmD.card(),
         )
+    }
+}
+
+@Composable
+private fun TimelineSlot(slot: DaySlot, onClick: () -> Unit) {
+    val palette = courseColor(slot.course.colorIndex)
+    val done = slot.status == SLOT_DONE
+    val next = slot.status == SLOT_NEXT
+    Row(
+        modifier = Modifier.fillMaxWidth().alpha(if (done) 0.62f else 1f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.width(44.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(
+                slot.startText.ifBlank { "--:--" },
+                color = if (next) QmD.accent() else QmD.ink(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = QmMono,
+            )
+            Text(
+                slot.endText,
+                color = QmD.faint(),
+                fontSize = 9.sp,
+                fontFamily = QmMono,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(15.dp),
+            color = QmD.card(),
+            border = BorderStroke(
+                if (next) 1.5.dp else 1.dp,
+                if (next) QmD.accent() else QmD.border(),
+            ),
+            modifier = Modifier.weight(1f),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp)) {
+                Box(
+                    Modifier.width(5.dp).height(34.dp).clip(RoundedCornerShape(50)).background(palette.accent),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        slot.course.name,
+                        color = QmD.ink(),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = listOfNotNull(
+                        slot.course.room.ifBlank { null },
+                        slot.course.teacher.ifBlank { null },
+                        "第 ${slot.course.start}-${slot.course.end} 节",
+                    ).joinToString(" · ")
+                    Text(
+                        meta,
+                        color = QmD.sub(),
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                val badge = when {
+                    done -> "DONE" to (QmD.borderSoft() to QmD.faint())
+                    next -> {
+                        val label = slot.minutesUntil?.let { "${it}m 后" } ?: "进行中"
+                        label to (QmD.accent() to Color.White)
+                    }
+                    else -> "第 ${slot.course.start} 节" to (QmD.borderSoft() to QmD.sub())
+                }
+                Surface(shape = RoundedCornerShape(50), color = badge.second.first, contentColor = badge.second.second) {
+                    Text(
+                        badge.first,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = QmMono,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekChip(week: Int, selected: Boolean, isCurrent: Boolean, onClick: () -> Unit) {
+    val container = if (selected) QmD.ink() else QmD.card()
+    val content = if (selected) QmD.card() else QmD.sub()
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(11.dp),
+        color = container,
+        contentColor = content,
+        border = BorderStroke(
+            if (isCurrent && !selected) 1.5.dp else 1.dp,
+            if (isCurrent && !selected) QmD.accent() else QmD.border(),
+        ),
+        modifier = Modifier.height(34.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("$week", fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
+            if (isCurrent) {
+                Spacer(Modifier.width(4.dp))
+                Box(Modifier.size(5.dp).clip(CircleShape).background(if (selected) QmD.AccentSoft else QmD.accent()))
+            }
+        }
     }
 }
 
@@ -322,176 +570,3 @@ private fun dateRangeLabel(state: PersistedState, week: Int): String {
 }
 
 private fun formatCredit(value: Double): String = if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
-
-@Composable
-private fun WeekChip(week: Int, selected: Boolean, isCurrent: Boolean, onClick: () -> Unit) {
-    val container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-    val content = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(13.dp),
-        color = container,
-        contentColor = content,
-        border = BorderStroke(
-            if (isCurrent && !selected) 1.5.dp else 0.5.dp,
-            if (isCurrent && !selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.32f),
-        ),
-        modifier = Modifier.height(38.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("$week", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            if (isCurrent) {
-                Spacer(Modifier.width(3.dp))
-                Box(
-                    Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) QmBrand.Gold else MaterialTheme.colorScheme.primary),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeekdayHeader(state: PersistedState, week: Int, today: LocalDate) {
-    val timeColWidth = 34.dp
-    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val monday = DateUtils.dateFor(state.settings, week, 0)
-            Box(Modifier.width(timeColWidth), contentAlignment = Alignment.Center) {
-                if (monday != null) {
-                    Text("${monday.monthValue}月", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                }
-            }
-            (0..6).forEach { index ->
-                val date = DateUtils.dateFor(state.settings, week, index)
-                val isToday = date != null && date == today
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        DateUtils.weekdayShort(index + 1),
-                        fontSize = 11.sp,
-                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            date?.dayOfMonth?.toString() ?: "·",
-                            fontSize = 11.sp,
-                            color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), thickness = 0.8.dp)
-    }
-}
-
-@Composable
-private fun TimetableGrid(state: PersistedState, week: Int, onCourseClick: (Course) -> Unit) {
-    val rowHeight: Dp = 66.dp
-    val timeColWidth: Dp = 34.dp
-    val periods = state.settings.periodTimes
-    val totalHeight = rowHeight * 12
-
-    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(totalHeight + 10.dp)) {
-        Column(Modifier.fillMaxSize()) {
-            repeat(12) { index ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(rowHeight),
-                ) {
-                    Column(
-                        modifier = Modifier.width(timeColWidth).fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("${index + 1}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            periods.getOrNull(index)?.start ?: "",
-                            fontSize = 8.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            maxLines = 1,
-                        )
-                    }
-                    Box(Modifier.weight(1f).height(1.dp).padding(top = 0.dp)) {}
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), thickness = 0.6.dp)
-            }
-        }
-
-        Row(Modifier.fillMaxSize().padding(start = timeColWidth)) {
-            (1..7).forEach { day ->
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (day >= 6) {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.outline.copy(alpha = 0.045f)))
-                    }
-                    state.courses
-                        .filter { it.day == day && it.start in 1..12 && it.end in it.start..12 }
-                        .sortedWith(compareBy<Course> { it.activeIn(week) }.thenBy { it.start }.thenBy { it.end })
-                        .forEach { course ->
-                            val active = course.activeIn(week)
-                            val palette = courseColor(course.colorIndex)
-                            val topOffset = rowHeight * (course.start - 1) + 1.5.dp
-                            val blockHeight = rowHeight * (course.end - course.start + 1) - 3.dp
-                            Surface(
-                                shape = RoundedCornerShape(9.dp),
-                                color = palette.background,
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = if (active) 0.35f else 0.2f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 1.5.dp)
-                                    .offset(y = topOffset)
-                                    .height(blockHeight)
-                                    .alpha(if (active) 1f else 0.3f)
-                                    .clickable { onCourseClick(course) },
-                            ) {
-                                Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 5.dp)) {
-                                    Text(
-                                        course.name,
-                                        color = palette.foreground,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = if (course.end - course.start + 1 >= 3) 6 else 4,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (course.room.isNotBlank()) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            "@${course.room}",
-                                            color = palette.foreground.copy(alpha = 0.78f),
-                                            fontSize = 8.5.sp,
-                                            lineHeight = 10.5.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                }
-            }
-        }
-    }
-}

@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 江农helper 自适应图标前景：JN 字母标（安全区内）。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 江农helper：白色圆角方标 + 极简黑色新芽。 -->
-    <path android:pathData="M16,16 H92 A0,0 0 0 1 92,92 H16 A0,0 0 0 1 16,16 Z" android:fillColor="#FFFFFF" />
-    <path android:pathData="M22,22 H86 A0,0 0 0 1 86,86 H22 A0,0 0 0 1 22,22 Z" android:fillColor="#00000000" android:strokeColor="#111111" android:strokeWidth="1.6" android:strokeAlpha="0.28" />
-    <path android:pathData="M53,80 C53,68 53,57 54,42" android:fillColor="#00000000" android:strokeColor="#111111" android:strokeWidth="4.6" android:strokeLineCap="round" />
-    <path android:pathData="M54,42 C58,42 60,40 60,37 C52,37 50,39 50,46 C51,43 52,42 54,42 Z" android:fillColor="#111111" />
-    <path android:pathData="M54,56 C43,56 35,49 33,37 C45,36 53,44 54,56 Z" android:fillColor="#111111" />
-    <path android:pathData="M55,47 C57,34 65,26 78,27 C77,40 69,47 55,47 Z" android:fillColor="#111111" />
-    <path android:pathData="M66,62 A5,5 0 1,0 66,72 A5,5 0 1,0 66,62 Z" android:fillColor="#111111" />
+    <!-- J · 江西（白） -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42.5,69.05 Q40.23,69.05 38.33,68.61 Q36.8,67.73 35.27,66.84 Q33.98,65.51 32.94,63.71 L37.66,60.16 Q38.18,61.15 38.78,61.88 Q39.47,62.35 40.16,62.81 Q40.86,63.05 41.56,63.05 Q42.7,63.05 43.57,62.7 Q44.15,62.01 44.74,61.33 Q45.03,60.03 45.03,58.13 L45.03,39.45 L52.01,39.45 L52.01,58.68 Q52.01,60.58 51.67,62.31 Q51,63.89 50.32,65.46 Q49.28,66.71 47.88,67.65 Q46.47,68.59 44.68,69.05 Z" />
+    <!-- N · 农大（电光靛蓝） -->
+    <path
+        android:fillColor="#818CF8"
+        android:pathData="M59.07,68.51 L59.07,39.45 L66.17,39.45 L73.38,53.38 L76.23,59.81 L76.43,59.81 Q76.24,58.28 76.04,56.54 Q75.82,54.6 75.6,52.67 Q75.49,50.83 75.49,49.09 L75.49,39.45 L82.12,39.45 L82.12,68.51 L75.02,68.51 L67.84,54.51 L65,48.15 L64.8,48.15 Q64.96,49.76 65.15,51.51 Q65.37,53.4 65.59,55.28 Q65.7,57.11 65.7,58.87 Z" />
+    <!-- 种子点 -->
+    <path
+        android:fillColor="#818CF8"
+        android:pathData="M77.56,33.1 A3.9,3.9 0 1,0 85.36,33.1 A3.9,3.9 0 1,0 77.56,33.1 Z" />
 </vector>

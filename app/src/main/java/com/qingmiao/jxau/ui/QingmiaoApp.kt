@@ -3,16 +3,30 @@ package com.qingmiao.jxau.ui
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,11 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -50,6 +67,7 @@ import com.qingmiao.jxau.ui.screens.BackupManagerScreen
 import com.qingmiao.jxau.ui.screens.ExamsScreen
 import com.qingmiao.jxau.ui.screens.GradesScreen
 import com.qingmiao.jxau.ui.screens.FriendsScreen
+import com.qingmiao.jxau.ui.screens.ServicesScreen
 import com.qingmiao.jxau.ui.screens.UJingScreen
 import com.qingmiao.jxau.ui.screens.ParcelsScreen
 import com.qingmiao.jxau.ui.screens.ElectricityScreen
@@ -68,6 +86,7 @@ import com.qingmiao.jxau.ui.screens.MineScreen
 import com.qingmiao.jxau.ui.screens.TimetableScreen
 import com.qingmiao.jxau.ui.screens.WelcomeScreen
 import com.qingmiao.jxau.ui.theme.QingmiaoTheme
+import com.qingmiao.jxau.ui.theme.QmD
 
 enum class MainTab(val id: String, val label: String) {
     HOME("home", "首页"),
@@ -102,7 +121,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightStatusBars = !darkTheme
             controller.isAppearanceLightNavigationBars = !darkTheme
         }
 
@@ -132,6 +151,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var gqekVisible by rememberSaveable { mutableStateOf(false) }
             var fusionVisible by rememberSaveable { mutableStateOf(false) }
             var libraryVisible by rememberSaveable { mutableStateOf(false) }
+            var servicesVisible by rememberSaveable { mutableStateOf(false) }
 
             // 通知、桌面小组件、长按快捷方式通过 Intent extra 指定目标页面。
             LaunchedEffect(route) {
@@ -150,6 +170,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "countdown" -> countdownVisible = true
                     "backup" -> backupVisible = true
                     "library" -> libraryVisible = true
+                    "services" -> servicesVisible = true
                 }
                 onRouteConsumed()
             }
@@ -280,6 +301,36 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onAddTodo = { vm.saveTodo(it) },
                     )
                 }
+                servicesVisible -> {
+                    BackHandler { servicesVisible = false }
+                    ServicesScreen(
+                        state = ui.persisted,
+                        onBack = { servicesVisible = false },
+                        onNavigate = { key ->
+                            servicesVisible = false
+                            when (key) {
+                                "grades" -> tabName = MainTab.GRADES.name
+                                "exams" -> tabName = MainTab.EXAMS.name
+                                "timetable" -> tabName = MainTab.TIMETABLE.name
+                                "life" -> tabName = MainTab.LIFE.name
+                                "mine" -> tabName = MainTab.MINE.name
+                                "classroom" -> classroomVisible = true
+                                "xxt" -> xxtVisible = true
+                                "library" -> libraryVisible = true
+                                "gqek" -> gqekVisible = true
+                                "friends" -> friendsVisible = true
+                                "electricity" -> electricityVisible = true
+                                "ujing" -> ujingVisible = true
+                                "huishui" -> huishuiVisible = true
+                                "parcels" -> parcelsVisible = true
+                                "countdown" -> countdownVisible = true
+                                "smartxg" -> smartXgVisible = true
+                                "fusion" -> fusionVisible = true
+                                "backup" -> backupVisible = true
+                            }
+                        },
+                    )
+                }
                 else -> {
                     BackHandler(enabled = tab != MainTab.HOME) { tabName = MainTab.HOME.name }
                     MainScaffold(
@@ -308,6 +359,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenGqek = { gqekVisible = true },
                         onOpenFusion = { fusionVisible = true },
                         onOpenLibrary = { libraryVisible = true },
+                        onOpenServices = { servicesVisible = true },
                     )
                 }
             }
@@ -336,6 +388,7 @@ private fun MainScaffold(
     onOpenGqek: () -> Unit,
     onOpenFusion: () -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenServices: () -> Unit,
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -350,28 +403,11 @@ private fun MainScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
-            ) {
-                val bottomTabs = ui.persisted.settings.navOrder.mapNotNull { id -> MainTab.entries.firstOrNull { it.id == id } }
-                bottomTabs.forEach { item ->
-                    val selected = tab == item
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { onSelectTab(item) },
-                        icon = { Icon(tabIcon(item), contentDescription = item.label) },
-                        label = { Text(item.label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    )
-                }
-            }
+            DockBar(
+                tab = tab,
+                onSelectTab = onSelectTab,
+                onOpenServices = onOpenServices,
+            )
         },
     ) { innerPadding ->
         Box(
@@ -385,6 +421,7 @@ private fun MainScaffold(
                     state = state,
                     syncing = ui.syncing,
                     xxtWorks = ui.xxt.works,
+                    energy = ui.power.energy,
                     onSync = vm::sync,
                     onOpenTimetable = { onSelectTab(MainTab.TIMETABLE) },
                     onOpenGrades = { onSelectTab(MainTab.GRADES) },
@@ -396,6 +433,10 @@ private fun MainScaffold(
                     onOpenXxt = onOpenXxt,
                     onOpenElectricity = onOpenElectricity,
                     onOpenLibrary = onOpenLibrary,
+                    onOpenUJing = onOpenUJing,
+                    onOpenParcels = onOpenParcels,
+                    onOpenServices = onOpenServices,
+                    onOpenClassroom = onOpenClassroom,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
                     state = state,
@@ -477,6 +518,96 @@ private fun MainScaffold(
                     },
                     update = ui.update,
                 )
+            }
+        }
+    }
+}
+
+private data class DockEntry(val tab: MainTab?, val label: String, val icon: ImageVector)
+
+/**
+ * 方案 D 悬浮 Dock：首页 / 课表 / 服务 / 我的 + 命令按钮。
+ */
+@Composable
+private fun DockBar(
+    tab: MainTab,
+    onSelectTab: (MainTab) -> Unit,
+    onOpenServices: () -> Unit,
+) {
+    val entries = listOf(
+        DockEntry(MainTab.HOME, "首页", Icons.Rounded.GridView),
+        DockEntry(MainTab.TIMETABLE, "课表", Icons.Rounded.CalendarMonth),
+        DockEntry(null, "服务", Icons.Rounded.Layers),
+        DockEntry(MainTab.MINE, "我的", Icons.Rounded.Person),
+    )
+    val servicesActive = tab == MainTab.LIFE || tab == MainTab.EXAMS
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = QmD.card().copy(alpha = 0.95f),
+        shadowElevation = 10.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, QmD.border()),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+        ) {
+            entries.forEach { entry ->
+                val selected = if (entry.tab != null) tab == entry.tab else servicesActive
+                val onClick: () -> Unit = if (entry.tab != null) {
+                    { onSelectTab(entry.tab) }
+                } else {
+                    onOpenServices
+                }
+                Box(
+                    modifier = Modifier
+                        .size(width = 52.dp, height = 46.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) QmD.ink() else Color.Transparent)
+                        .clickable(onClick = onClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            entry.icon,
+                            contentDescription = entry.label,
+                            tint = if (selected) QmD.card() else QmD.sub(),
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            entry.label,
+                            color = if (selected) QmD.card() else QmD.sub(),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (selected) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 3.dp)
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(QmD.accent()),
+                        )
+                    }
+                }
+            }
+            Box(Modifier.width(1.dp).height(26.dp).background(QmD.border()))
+            Surface(
+                onClick = onOpenServices,
+                shape = RoundedCornerShape(14.dp),
+                color = QmD.accentBg(),
+                border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Terminal, contentDescription = "打开服务广场", tint = QmD.accent(), modifier = Modifier.size(19.dp))
+                }
             }
         }
     }

@@ -4,8 +4,21 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.8.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.6 MB）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.9.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.6 MB）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.9.0：方案 D「清透仪器舱」全站 UI 革新
+
+`versionCode 19 / versionName 2.9.0`。沿用与 v2.5.1–v2.8.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **全局视觉**：纸白底 `#FAFBFD` + 靛蓝主强调 `#4F46E5` + 细描边卡片 + 等宽数字，统一 `PageHero` / `QmCard` / `SectionHeader` / `Pill` 组件，深色模式同步适配。
+- **课表时间流**：按天分栏的时间流视图，当前周高亮、节次落位与时间线区分空档，支持周次切换、手动调课与 `.ics` 导出。
+- **学业仪表**：GPA 4.0/5.0 概览、学期趋势折线、成绩分布条与可展开成绩明细。
+- **底部 Dock 与服务广场**：4 个主 Tab（首页/课表/服务/我的）+ 命令入口，服务广场集中承载成绩、考试、生活、空教室、图书馆与工具箱入口。
+- **验证**：76 项 JVM 单测、`lintDebug` 与开启 R8 + 资源压缩的 `assembleRelease` 全部通过。
+
+<details>
+<summary>上一版本 v2.8.0：图书馆馆藏检索与找书助手、真实教务数据修复</summary>
 
 ## v2.8.0：图书馆馆藏检索与找书助手、真实教务数据修复
 
@@ -20,6 +33,8 @@
   - 考试全角冒号（`9：00-11：00`）与「晚上/下午」时段正确转换为 24 小时制（`晚上7：00` → `19:00`），卡片左侧已显示日期/星期，时间行仅显示时段；
   - 未排考试（`KsSj=null`、`Ksday=未定`）归入独立「时间待定」分组，**不再误显示为 00:00 开考**；考试「已结束」统一按结束时间判断。
 - **测试与验证**：新增 `RealDataFixesTest`（5 项）与 `LibraryContractTest`（MockWebServer 契约测试 5 项），合计 **76 项 JVM 单测全部通过**，`lintDebug` 与开启 R8 + 资源压缩的 `assembleRelease` 均通过；图书馆接口另用真实网络请求核对字段与无复本边界。
+
+</details>
 
 <details>
 <summary>上一版本 v2.7.0：空教室楼栋收藏与周次校验、契约测试、R8 与 SDK 36</summary>

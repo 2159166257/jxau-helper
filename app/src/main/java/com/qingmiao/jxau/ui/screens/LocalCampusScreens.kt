@@ -1,6 +1,8 @@
 package com.qingmiao.jxau.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +29,8 @@ import com.qingmiao.jxau.ui.PowerUi
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
-import com.qingmiao.jxau.ui.theme.heroBrush
+import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.QmMono
 import java.util.Locale
 
 private fun yuan(v: Double) = String.format(Locale.CHINA, "¥%.2f", v)
@@ -109,23 +112,21 @@ fun ElectricityScreen(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageHero("宿舍电费", "完美校园智能水电自动查询 · 趋势与低余额提醒", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
-            Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
-                Box(Modifier.background(heroBrush()).padding(20.dp)) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.onPrimary); Spacer(Modifier.width(6.dp)); Text(if (usingKwh) "剩余电量" else "当前记录余额", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall) }
-                        Text(meter?.let { "${"%.2f".format(it.remainingKwh)} 度" } ?: trend.latest?.let { if (usingKwh) "${"%.2f".format(it.balance)} 度" else yuan(it.balance) } ?: "尚未查询", color = MaterialTheme.colorScheme.onPrimary, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 3.dp))
-                        val remainValue = meter?.remainingKwh ?: trend.latest?.balance
-                        if (remainValue != null && remainValue <= threshold) Text("低余额提醒：已达到 ${"%.2f".format(threshold)} ${if (usingKwh) "度" else "元"} 阈值，请及时通过完美校园官方渠道充值", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
-                        else if (remainValue != null) Text("高于提醒阈值 ${"%.2f".format(threshold)} ${if (usingKwh) "度" else "元"}", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .76f), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
-                        Spacer(Modifier.height(13.dp)); HorizontalDivider(color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .18f)); Spacer(Modifier.height(11.dp))
-                        Row(Modifier.fillMaxWidth()) {
-                            val weekAvg = meter?.weekUse?.takeIf { it.isNotEmpty() }?.map { it.kwh }?.average()
-                            val daily = meter?.todayUse?.takeIf { it > 0 } ?: weekAvg ?: trend.averageDaily
-                            StatMini(if (usingKwh) "今日/日均用电" else "日均用电", daily?.let { "${"%.2f".format(it)} ${if (usingKwh) "度" else "元"}" } ?: "待积累", Modifier.weight(1f))
-                            val est = if (daily != null && daily > 0 && remainValue != null) remainValue / daily else trend.estimatedDaysLeft
-                            StatMini("预计可用", est?.let { "约 ${"%.1f".format(it)} 天" } ?: "待积累", Modifier.weight(1f))
-                            StatMini("记录次数", "${state.electricityReadings.size} 次", Modifier.weight(1f))
-                        }
+            Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(), color = QmD.card(), border = BorderStroke(1.dp, QmD.border())) {
+                Column(Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Bolt, null, tint = QmD.accent(), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("POWER · ${if (usingKwh) "剩余电量" else "当前记录余额"}", color = QmD.sub(), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono) }
+                    Text(meter?.let { "${"%.2f".format(it.remainingKwh)} 度" } ?: trend.latest?.let { if (usingKwh) "${"%.2f".format(it.balance)} 度" else yuan(it.balance) } ?: "尚未查询", color = QmD.ink(), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = QmMono, modifier = Modifier.padding(top = 3.dp))
+                    val remainValue = meter?.remainingKwh ?: trend.latest?.balance
+                    if (remainValue != null && remainValue <= threshold) Text("低余额提醒：已达到 ${"%.2f".format(threshold)} ${if (usingKwh) "度" else "元"} 阈值，请及时通过完美校园官方渠道充值", color = QmD.danger(), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                    else if (remainValue != null) Text("高于提醒阈值 ${"%.2f".format(threshold)} ${if (usingKwh) "度" else "元"}", color = QmD.sub(), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                    Spacer(Modifier.height(13.dp)); HorizontalDivider(color = QmD.borderSoft()); Spacer(Modifier.height(11.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        val weekAvg = meter?.weekUse?.takeIf { it.isNotEmpty() }?.map { it.kwh }?.average()
+                        val daily = meter?.todayUse?.takeIf { it > 0 } ?: weekAvg ?: trend.averageDaily
+                        StatMini(if (usingKwh) "今日/日均用电" else "日均用电", daily?.let { "${"%.2f".format(it)} ${if (usingKwh) "度" else "元"}" } ?: "待积累", Modifier.weight(1f))
+                        val est = if (daily != null && daily > 0 && remainValue != null) remainValue / daily else trend.estimatedDaysLeft
+                        StatMini("预计可用", est?.let { "约 ${"%.1f".format(it)} 天" } ?: "待积累", Modifier.weight(1f))
+                        StatMini("记录次数", "${state.electricityReadings.size} 次", Modifier.weight(1f))
                     }
                 }
             }
@@ -242,7 +243,7 @@ fun ElectricityScreen(
 }
 
 @Composable private fun StatMini(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { Text(value, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(label, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .68f), fontSize = 10.5.sp, modifier = Modifier.padding(top = 2.dp)) }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { Text(value, color = QmD.ink(), fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = QmMono); Text(label, color = QmD.sub(), fontSize = 10.5.sp, modifier = Modifier.padding(top = 2.dp)) }
 }
 
 private fun ColorScheme.goldSoft() = secondaryContainer

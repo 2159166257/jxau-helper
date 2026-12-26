@@ -4,7 +4,7 @@
         android:shortcutId="timetable"
         android:enabled="true"
         android:exported="true"
-        android:icon="@drawable/ic_launcher_foreground"
+        android:icon="@drawable/ic_shortcut"
         android:shortcutShortLabel="@string/shortcut_timetable"
         android:shortcutLongLabel="@string/shortcut_timetable">
         <intent
@@ -18,7 +18,7 @@
         android:shortcutId="classroom"
         android:enabled="true"
         android:exported="true"
-        android:icon="@drawable/ic_launcher_foreground"
+        android:icon="@drawable/ic_shortcut"
         android:shortcutShortLabel="@string/shortcut_classroom"
         android:shortcutLongLabel="@string/shortcut_classroom">
         <intent
@@ -32,7 +32,7 @@
         android:shortcutId="xxt"
         android:enabled="true"
         android:exported="true"
-        android:icon="@drawable/ic_launcher_foreground"
+        android:icon="@drawable/ic_shortcut"
         android:shortcutShortLabel="@string/shortcut_xxt"
         android:shortcutLongLabel="@string/shortcut_xxt">
         <intent

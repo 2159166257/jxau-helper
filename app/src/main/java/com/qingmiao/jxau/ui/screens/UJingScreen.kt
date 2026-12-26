@@ -1,5 +1,6 @@
 package com.qingmiao.jxau.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,10 +42,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.ui.UJingUi
+import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
-import com.qingmiao.jxau.ui.theme.heroBrush
+import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.QmMono
 import java.util.Locale
 
 private fun money(fen: Int) = String.format(Locale.CHINA, "¥%.2f", fen / 100.0)
@@ -93,17 +96,15 @@ fun UJingScreen(
             return@Column
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
-            Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
-                Box(Modifier.background(heroBrush()).padding(20.dp)) {
-                    Column {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text("U净账户余额", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f), fontSize = 12.sp); Text(money(state.balanceFen), color = MaterialTheme.colorScheme.onPrimary, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold) }
-                            IconButton(onClick = onRefresh, enabled = !state.busy) { if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Refresh, "刷新 U净数据", tint = MaterialTheme.colorScheme.onPrimary) }
-                        }
-                        Text("${state.college} · 主体 ${state.subjectId} · 赠送余额 ${money(state.giftFen)}", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .7f), fontSize = 11.sp)
-                        Spacer(Modifier.height(10.dp))
-                        Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .13f)) { Text(state.runningText.ifBlank { "当前没有进行中的订单" }, color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(11.dp)) }
+            Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(), color = QmD.card(), border = BorderStroke(1.dp, QmD.border())) {
+                Column(Modifier.padding(20.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("UJING · 账户余额", color = QmD.sub(), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono); Text(money(state.balanceFen), color = QmD.ink(), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = QmMono) }
+                        HeroIconButton(Icons.Rounded.Refresh, "刷新 U净数据", onClick = onRefresh, enabled = !state.busy)
                     }
+                    Text("${state.college} · 主体 ${state.subjectId} · 赠送余额 ${money(state.giftFen)}", color = QmD.sub(), fontSize = 11.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Surface(shape = RoundedCornerShape(13.dp), color = QmD.borderSoft()) { Text(state.runningText.ifBlank { "当前没有进行中的订单" }, color = QmD.sub(), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(11.dp)) }
                 }
             }
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }

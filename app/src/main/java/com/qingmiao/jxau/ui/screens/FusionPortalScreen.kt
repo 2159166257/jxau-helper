@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
 
 /**
@@ -40,7 +41,7 @@ fun FusionPortalScreen(onDismiss: () -> Unit) {
             val w = web
             if (w != null && w.canGoBack()) w.goBack() else onDismiss()
         }, trailing = {
-            IconButton(onClick = { web?.reload() }) { Icon(Icons.Rounded.Refresh, "刷新官方门户", tint = Color.White) }
+            HeroIconButton(Icons.Rounded.Refresh, "刷新官方门户", onClick = { web?.reload() })
         })
         if (progress in 1..99) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         AndroidView(

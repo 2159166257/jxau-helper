@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,8 +94,8 @@ import com.qingmiao.jxau.data.UpdateUiState
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
-import com.qingmiao.jxau.ui.theme.QmBrand
-import com.qingmiao.jxau.ui.theme.heroBrush
+import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.QmMono
 import java.time.LocalDate
 
 private data class CampusService(val name: String, val description: String, val url: String, val icon: ImageVector, val tint: Color)
@@ -323,7 +324,7 @@ fun MineScreen(
                         Text("强调色", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(9.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            listOf("green" to ("松绿" to Color(0xFF356B59)), "orange" to ("陶土橙" to Color(0xFF9C6049)), "gold" to ("麦金" to Color(0xFF866E3C)), "blue" to ("远山蓝" to Color(0xFF4B6F83)), "pink" to ("雾粉" to Color(0xFF8D5F70))).forEach { (key, pair) ->
+                            listOf("green" to ("靛蓝" to Color(0xFF4F46E5)), "orange" to ("琥珀橙" to Color(0xFFB45309)), "gold" to ("麦金" to Color(0xFFA16207)), "blue" to ("远山蓝" to Color(0xFF1D4ED8)), "pink" to ("樱粉" to Color(0xFFBE185D))).forEach { (key, pair) ->
                                 val selected = state.settings.accentName == key
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onSetAccent(key) }) {
                                     Surface(shape = CircleShape, color = pair.second, border = BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent), modifier = Modifier.size(38.dp)) {
@@ -681,32 +682,33 @@ private fun ProfileCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(heroBrush())
+            .clip(RoundedCornerShape(20.dp))
+            .background(QmD.card())
+            .border(1.dp, QmD.border(), RoundedCornerShape(20.dp))
             .padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f), contentColor = Color.White, modifier = Modifier.size(58.dp)) {
+            Surface(shape = CircleShape, color = QmD.accentBg(), contentColor = QmD.accent(), modifier = Modifier.size(58.dp)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(initial, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(initial, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
                 }
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(profile.displayName, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(profile.displayName, color = QmD.ink(), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (state.isDemo) QmBrand.Gold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.15f),
+                        color = if (state.isDemo) QmD.warnBg() else QmD.okBg(),
                     ) {
                         Text(
                             when {
                                 state.isDemo -> "演示模式"
-                                hasSession -> "已连接教务"
-                                else -> "待登录教务"
+                                hasSession -> "● 已连接教务"
+                                else -> "待登录"
                             },
-                            color = if (state.isDemo) QmBrand.Gold else Color.White,
+                            color = if (state.isDemo) QmD.warn() else QmD.ok(),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -716,12 +718,12 @@ private fun ProfileCard(
                 Spacer(Modifier.height(4.dp))
                 val line = listOf(profile.studentId, profile.className).filter { it.isNotBlank() }.joinToString(" · ")
                 if (line.isNotBlank()) {
-                    Text(line, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line, color = QmD.sub(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val sub = listOf(profile.college, profile.major).filter { it.isNotBlank() }.distinct().joinToString(" · ")
                 if (sub.isNotBlank() && sub != profile.className) {
                     Spacer(Modifier.height(2.dp))
-                    Text(sub, color = Color.White.copy(alpha = 0.62f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sub, color = QmD.faint(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -730,11 +732,11 @@ private fun ProfileCard(
             onClick = if (state.isDemo || !hasSession) onLogin else onSync,
             enabled = !syncing,
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = QmBrand.DeepGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = QmD.accent(), contentColor = Color.White),
             modifier = Modifier.fillMaxWidth().height(46.dp),
         ) {
             if (syncing) {
-                CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = QmBrand.DeepGreen)
+                CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = Color.White)
                 Spacer(Modifier.width(8.dp))
                 Text("正在同步教务数据…", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             } else {
@@ -765,7 +767,7 @@ private fun ProfileCard(
                 state.lastSyncAt > 0 -> "最近同步 ${DateUtils.formatTimestampFull(state.lastSyncAt)} · 共 ${state.courses.size} 条课程、${state.grades.size} 条成绩、${state.exams.size} 场考试"
                 else -> "登录后自动同步当前学期课表、成绩与考试安排"
             },
-            color = Color.White.copy(alpha = 0.68f),
+            color = QmD.sub(),
             fontSize = 10.5.sp,
             lineHeight = 15.sp,
         )

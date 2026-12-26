@@ -2,6 +2,7 @@ package com.qingmiao.jxau.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,9 +107,9 @@ import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
 import com.qingmiao.jxau.ui.theme.LocalQmDark
-import com.qingmiao.jxau.ui.theme.QmBrand
+import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.QmMono
 import com.qingmiao.jxau.ui.theme.courseColor
-import com.qingmiao.jxau.ui.theme.heroBrush
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -404,18 +405,19 @@ private fun BudgetSummaryCard(summary: LifeSummary, onEditBudget: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(heroBrush())
+            .clip(RoundedCornerShape(20.dp))
+            .background(QmD.card())
+            .border(1.dp, QmD.border(), RoundedCornerShape(20.dp))
             .padding(horizontal = 18.dp, vertical = 17.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("生活费概览", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text("BUDGET · 生活费概览", color = QmD.sub(), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
             Spacer(Modifier.weight(1f))
             Surface(
                 onClick = onEditBudget,
                 shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.15f),
-                contentColor = Color.White,
+                color = QmD.accentBg(),
+                contentColor = QmD.accent(),
             ) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(12.dp))
@@ -425,41 +427,42 @@ private fun BudgetSummaryCard(summary: LifeSummary, onEditBudget: () -> Unit) {
             }
         }
         Spacer(Modifier.height(9.dp))
-        Text(if (summary.overBudget) "已超出预算" else "本月可用余额", color = QmBrand.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(if (summary.overBudget) "已超出预算" else "本月可用余额", color = QmD.sub(), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
         Text(
             formatMoney(summary.remaining),
-            color = if (summary.overBudget) Color(0xFFFFB4AB) else Color.White,
+            color = if (summary.overBudget) QmD.danger() else QmD.ink(),
             fontSize = 38.sp,
             fontWeight = FontWeight.Bold,
+            fontFamily = QmMono,
             letterSpacing = (-0.6).sp,
         )
         Spacer(Modifier.height(12.dp))
         Box(
-            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(QmD.borderSoft()),
         ) {
             if (summary.budgetProgress > 0f) {
                 Box(
                     Modifier
-                        .fillMaxWidth(summary.budgetProgress)
+                        .fillMaxWidth(summary.budgetProgress.coerceAtMost(1f))
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(if (summary.overBudget) Color(0xFFFF8A80) else QmBrand.Gold),
+                        .background(if (summary.overBudget) QmD.danger() else QmD.accent()),
                 )
             }
         }
         Spacer(Modifier.height(7.dp))
         Row(Modifier.fillMaxWidth()) {
-            Text("已支出 ${formatMoney(summary.monthExpense)}", color = Color.White.copy(alpha = 0.76f), fontSize = 11.sp)
+            Text("已支出 ${formatMoney(summary.monthExpense)}", color = QmD.sub(), fontSize = 11.sp)
             Spacer(Modifier.weight(1f))
             Text(
                 if (summary.budget > 0.0) "预算使用 ${(summary.budgetProgress * 100).toInt()}%" else "尚未设置月预算",
-                color = Color.White.copy(alpha = 0.76f),
+                color = QmD.sub(),
                 fontSize = 11.sp,
             )
         }
         Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+        HorizontalDivider(color = QmD.borderSoft())
         Spacer(Modifier.height(11.dp))
         Row(Modifier.fillMaxWidth()) {
             BudgetStat(Modifier.weight(1f), "本月收入", formatMoney(summary.monthIncome))
@@ -472,9 +475,9 @@ private fun BudgetSummaryCard(summary: LifeSummary, onEditBudget: () -> Unit) {
 @Composable
 private fun BudgetStat(modifier: Modifier, label: String, value: String) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(value, color = QmD.ink(), fontSize = 14.5.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono, maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 10.5.sp)
+        Text(label, color = QmD.sub(), fontSize = 10.5.sp)
     }
 }
 
@@ -739,7 +742,7 @@ private fun TodoProgressCard(summary: TodoSummary) {
                 )
             } else if (summary.pending == 0) {
                 Spacer(Modifier.height(9.dp))
-                Text("清单已经全部完成，今天也很棒。", color = QmBrand.SuccessGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                Text("清单已经全部完成，今天也很棒。", color = QmD.ok(), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

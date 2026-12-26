@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,14 +18,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.R
 import com.qingmiao.jxau.ui.theme.QmBrand
+import com.qingmiao.jxau.ui.theme.QmD
 import com.qingmiao.jxau.ui.theme.heroBrush
 
 @Composable
@@ -50,15 +50,15 @@ fun BrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
         painter = painterResource(R.drawable.ic_logo),
         contentDescription = "江农helper",
         contentScale = ContentScale.Crop,
-        modifier = modifier.size(size).clip(CircleShape),
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * 115f / 512f)),
     )
 }
 
 @Composable
 fun QmCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(16.dp),
-    color: Color = MaterialTheme.colorScheme.surface,
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    color: Color = QmD.card(),
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -70,7 +70,7 @@ fun QmCard(
         color = color,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)),
+        border = BorderStroke(1.dp, QmD.border()),
     ) {
         Box(Modifier.padding(contentPadding)) { content() }
     }
@@ -89,15 +89,15 @@ fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+            Text(title, style = MaterialTheme.typography.titleLarge, color = QmD.ink())
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = QmD.sub())
             }
         }
         if (action != null && onAction != null) {
             TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                Text(action, style = MaterialTheme.typography.labelLarge)
+                Text(action, style = MaterialTheme.typography.labelLarge, color = QmD.accent())
             }
         }
     }
@@ -115,13 +115,16 @@ fun Pill(
         Text(
             text = text,
             fontSize = fontSize.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
         )
     }
 }
 
+/**
+ * 方案 D 顶栏：冷调纸白底、石墨黑标题、浅边框方形返回钮 + 可插 trailing 图标钮。
+ */
 @Composable
 fun PageHero(
     title: String,
@@ -129,32 +132,50 @@ fun PageHero(
     onBack: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
-            .background(heroBrush())
+            .background(QmD.paper())
             .statusBarsPadding()
-            .padding(start = if (onBack != null) 8.dp else 20.dp, end = 12.dp, top = 10.dp, bottom = 18.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = Color.White,
-                    )
+                Surface(
+                    onClick = onBack,
+                    shape = RoundedCornerShape(11.dp),
+                    color = QmD.card(),
+                    border = BorderStroke(1.dp, QmD.border()),
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "返回",
+                            tint = QmD.ink(),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
                 }
+                Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    title,
+                    color = QmD.ink(),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (!subtitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         subtitle,
-                        color = Color.White.copy(alpha = 0.78f),
-                        style = MaterialTheme.typography.bodySmall,
+                        color = QmD.sub(),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -165,18 +186,25 @@ fun PageHero(
     }
 }
 
+/** 方案 D 方形图标按钮：白底浅边框，石墨黑图标。 */
 @Composable
 fun HeroIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, enabled: Boolean = true) {
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = CircleShape,
-        color = Color.White.copy(alpha = 0.14f),
-        contentColor = Color.White,
-        modifier = Modifier.size(40.dp),
+        shape = RoundedCornerShape(11.dp),
+        color = QmD.card(),
+        contentColor = QmD.ink(),
+        border = BorderStroke(1.dp, QmD.border()),
+        modifier = Modifier.size(34.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = Color.White.copy(alpha = if (enabled) 1f else 0.45f), modifier = Modifier.size(21.dp))
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = QmD.ink().copy(alpha = if (enabled) 1f else 0.35f),
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -187,13 +215,13 @@ fun InfoRow(label: String, value: String, modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Text(
             label,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = QmD.sub(),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.width(76.dp),
         )
         Text(
             value,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = QmD.ink(),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
@@ -214,34 +242,34 @@ fun EmptyState(
         modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(76.dp)) {
+        Surface(shape = RoundedCornerShape(22.dp), color = QmD.accentBg(), modifier = Modifier.size(68.dp)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                Icon(icon, contentDescription = null, tint = QmD.accent(), modifier = Modifier.size(30.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = QmD.ink())
         Spacer(Modifier.height(6.dp))
         Text(
             description,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = QmD.sub(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             lineHeight = 21.sp,
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(14.dp))
-            TextButton(onClick = onAction) { Text(actionLabel) }
+            TextButton(onClick = onAction) { Text(actionLabel, color = QmD.accent()) }
         }
     }
 }
 
 @Composable
 fun GoldBadge(text: String, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(50), color = QmBrand.Gold.copy(alpha = 0.2f), modifier = modifier) {
+    Surface(shape = RoundedCornerShape(50), color = QmD.accentBg(), modifier = modifier) {
         Text(
             text,
-            color = QmBrand.Gold,
+            color = QmD.accent(),
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

@@ -1,6 +1,7 @@
 package com.qingmiao.jxau.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,8 +48,8 @@ import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
-import com.qingmiao.jxau.ui.theme.QmBrand
-import com.qingmiao.jxau.ui.theme.heroBrush
+import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.QmMono
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -164,17 +165,18 @@ private fun NextExamBanner(exam: ExamRecord, daysLeft: Long, modifier: Modifier 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(heroBrush())
+            .clip(RoundedCornerShape(20.dp))
+            .background(QmD.card())
+            .border(1.dp, QmD.border(), RoundedCornerShape(20.dp))
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("下一场考试", color = QmBrand.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("NEXT EXAM · 下一场考试", color = QmD.sub(), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
             Spacer(Modifier.height(5.dp))
             Text(
                 exam.name,
-                color = Color.White,
+                color = QmD.ink(),
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -184,7 +186,7 @@ private fun NextExamBanner(exam: ExamRecord, daysLeft: Long, modifier: Modifier 
             Spacer(Modifier.height(5.dp))
             Text(
                 examTimeLabel(exam) + if (exam.room.isNotBlank()) " · ${exam.room}" else "",
-                color = Color.White.copy(alpha = 0.78f),
+                color = QmD.sub(),
                 fontSize = 12.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -192,19 +194,20 @@ private fun NextExamBanner(exam: ExamRecord, daysLeft: Long, modifier: Modifier 
             )
         }
         Spacer(Modifier.width(12.dp))
-        Surface(shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = 0.15f), contentColor = Color.White) {
+        Surface(shape = RoundedCornerShape(14.dp), color = QmD.accentBg(), contentColor = QmD.accent()) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     if (daysLeft == 0L) "今天" else "$daysLeft",
-                    color = if (daysLeft == 0L) QmBrand.Gold else Color.White,
+                    color = if (daysLeft == 0L) QmD.danger() else QmD.accent(),
                     fontSize = if (daysLeft == 0L) 20.sp else 30.sp,
                     fontWeight = FontWeight.Bold,
+                    fontFamily = QmMono,
                     maxLines = 1,
                 )
-                Text(if (daysLeft == 0L) "开考" else "天后", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp)
+                Text(if (daysLeft == 0L) "开考" else "天后", color = QmD.sub(), fontSize = 11.sp)
             }
         }
     }
