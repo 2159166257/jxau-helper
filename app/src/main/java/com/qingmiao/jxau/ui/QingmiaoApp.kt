@@ -136,6 +136,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             }
 
             val uriHandler = LocalUriHandler.current
+            val appContext = LocalContext.current
             var tabName by rememberSaveable { mutableStateOf(MainTab.HOME.name) }
             val tab = runCatching { MainTab.valueOf(tabName) }.getOrDefault(MainTab.HOME)
             var editorVisible by rememberSaveable { mutableStateOf(false) }

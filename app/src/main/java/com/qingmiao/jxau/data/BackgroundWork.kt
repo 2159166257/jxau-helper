@@ -132,8 +132,11 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
 
         val now = System.currentTimeMillis()
         val lastBackupAt = BackupStore(context).list().maxOfOrNull { it.createdAt } ?: 0L
-        val alerts = AlertEvaluator.evaluate(current, works, now, lastBackupAt = lastBackupAt).toMutableList()
-        if (refreshed) alerts += AlertEvaluator.gradeAlerts(state.grades, current.grades)
+        val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai"))
+        val alerts = AlertEvaluator.evaluate(
+            current, works, zonedNow.toLocalDate(), zonedNow.toLocalTime(), now, lastBackupAt,
+        ).toMutableList()
+        if (refreshed) alerts.addAll(AlertEvaluator.gradeAlerts(state.grades, current.grades))
         if (sessionExpired) {
             alerts += CampusAlert(
                 id = "session:expired", kind = "session", title = "教务登录已过期",

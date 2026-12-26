@@ -239,7 +239,7 @@ object AlertEvaluator {
             progress = if (target > 0.0) (stats.earnedCredits / target * 100.0).roundToInt().coerceIn(0, 100) else 0,
         )
     }
-}()
+}
 
 data class AcademicProgress(
     val earnedCredits: Double = 0.0,
