@@ -13,8 +13,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "2.11.0"
+        versionCode = 22
+        versionName = "2.12.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -62,6 +62,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
+    implementation(files("libs/zxing-core-3.5.3.jar"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.work:work-runtime-ktx:2.10.1")

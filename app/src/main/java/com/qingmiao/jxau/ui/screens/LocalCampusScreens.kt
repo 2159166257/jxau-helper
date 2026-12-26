@@ -3,6 +3,7 @@ package com.qingmiao.jxau.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +25,11 @@ import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.computeElectricityTrend
+import com.qingmiao.jxau.data.ExpressQueryHelper
+import com.qingmiao.jxau.data.JXAU_PARCEL_PRESETS
+import com.qingmiao.jxau.data.ParcelParser
+import com.qingmiao.jxau.ui.components.BarcodeImage
+import com.google.zxing.BarcodeFormat
 import com.qingmiao.jxau.data.WanxiaoRoom
 import com.qingmiao.jxau.data.EnergyRoom
 import com.qingmiao.jxau.ui.PowerUi
@@ -38,34 +45,73 @@ private fun yuan(v: Double) = String.format(Locale.CHINA, "¥%.2f", v)
 @Composable
 fun ParcelsScreen(state: PersistedState, onAdd: (String) -> Boolean, onToggle: (String) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
     var raw by remember { mutableStateOf("") }
+    var stationFilter by remember { mutableStateOf("") }
+    var codeForBarcode by remember { mutableStateOf<String?>(null) }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val pending = state.parcels.filterNot { it.picked }
+        .filter { stationFilter.isBlank() || it.station.contains(stationFilter, ignoreCase = true) }
     val picked = state.parcels.filter { it.picked }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PageHero("取件助手", "粘贴快递短信，本地解析取件码 · 待取 ${pending.size} 件", onBack = onDismiss)
+        PageHero("取件助手", "支持一次粘贴多条短信批量识别 · 驿站导航与取件码条码 · 待取 ${state.parcels.count { !it.picked }} 件", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
             QmCard(Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Inventory2, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text("粘贴取件短信", style = MaterialTheme.typography.titleMedium) }
                     Spacer(Modifier.height(9.dp))
-                    OutlinedTextField(value = raw, onValueChange = { raw = it.take(2000) }, label = { Text("短信内容") }, placeholder = { Text("例如：【菜鸟驿站】您的包裹已到…凭取件码 3-2-1024 到2号货架领取") }, minLines = 3, maxLines = 5, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = raw, onValueChange = { raw = it.take(6000) }, label = { Text("短信内容（支持一次粘贴多条）") }, placeholder = { Text("例如：【菜鸟驿站】您的包裹已到南区驿站，凭取件码 3-2-1024 领取") }, minLines = 3, maxLines = 7, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { if (onAdd(raw)) raw = "" }, enabled = raw.isNotBlank(), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(47.dp)) { Text("解析并添加待取件", fontWeight = FontWeight.Bold) }
-                    Text("短信只在本机解析与保存，不上传、不读取其他短信；姓名、手机号不会写入结构化的取件字段。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 9.dp), lineHeight = 17.sp)
+                    Button(onClick = { if (onAdd(raw)) raw = "" }, enabled = raw.isNotBlank(), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(47.dp)) { Text("批量解析并添加待取件", fontWeight = FontWeight.Bold) }
+                    val rh = state.settings.parcelReminderHours
+                    Text("短信只在本机解析与保存，不上传、不读取其他短信；同时提取运单号方便查物流。" + if (rh > 0) "超过 ${rh} 小时未取将推送提醒（可在「我的 → 提醒管理」调整）。" else "超时未取提醒当前已关闭。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 9.dp), lineHeight = 17.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("常用驿站直达导航", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().padding(top = 7.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                FilterChip(selected = stationFilter.isBlank(), onClick = { stationFilter = "" }, label = { Text("全部 (${state.parcels.count { !it.picked }})", fontSize = 11.sp) })
+                JXAU_PARCEL_PRESETS.forEach { preset ->
+                    val shortLabel = preset.name.take(5)
+                    FilterChip(selected = stationFilter == shortLabel, onClick = { stationFilter = if (stationFilter == shortLabel) "" else shortLabel }, label = { Text(shortLabel, fontSize = 11.sp) })
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                JXAU_PARCEL_PRESETS.forEach { preset ->
+                    AssistChip(onClick = { runCatching { uriHandler.openUri(ExpressQueryHelper.mapSearchUrl(preset.name)) } }, label = { Text("导航 · ${preset.name}", fontSize = 11.sp) })
                 }
             }
             Spacer(Modifier.height(15.dp))
             Text("待取件", style = MaterialTheme.typography.titleMedium)
             if (pending.isEmpty()) QmCard(Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("还没有待取件。把驿站短信粘贴到上方即可自动识别驿站、取件码和货架号。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             pending.forEach { p ->
-                QmCard(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(14.dp)) {
+                val trackNo = p.trackingNo.ifBlank { ParcelParser.findTrackingNo(p.rawText) }
+                QmCard(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(14.dp), onClick = { codeForBarcode = if (codeForBarcode == p.id) null else p.id }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) { Text(p.pickupCode, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary); if (p.shelf.isNotBlank()) { Spacer(Modifier.width(7.dp)); Pill(p.shelf, MaterialTheme.colorScheme.goldSoft(), MaterialTheme.colorScheme.onSecondaryContainer) } }
+                            Row(verticalAlignment = Alignment.CenterVertically) { Text(p.pickupCode, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, fontFamily = QmMono); if (p.shelf.isNotBlank()) { Spacer(Modifier.width(7.dp)); Pill(p.shelf, MaterialTheme.colorScheme.goldSoft(), MaterialTheme.colorScheme.onSecondaryContainer) } }
                             Text(p.station.ifBlank { "驿站待确认" } + if (p.carrier.isNotBlank()) " · ${p.carrier}" else "", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 3.dp))
-                            Text("添加于 ${DateUtils.formatTimestamp(p.createdAt)} · 请以驿站实际货架为准", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                            Text("添加于 ${DateUtils.formatTimestamp(p.createdAt)} · 点卡片展开取件码条码", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                            if (trackNo.isNotBlank()) Text("运单号：$trackNo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = QmMono, modifier = Modifier.padding(top = 2.dp))
                         }
+                        IconButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(p.pickupCode)) }) { Icon(Icons.Rounded.ContentCopy, "复制取件码", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         IconButton(onClick = { onToggle(p.id) }) { Icon(Icons.Rounded.CheckCircle, "标记已取件", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = { onDelete(p.id) }) { Icon(Icons.Rounded.Delete, "删除取件信息", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    if (codeForBarcode == p.id) {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                BarcodeImage(content = p.pickupCode.filter { it.isLetterOrDigit() }, format = BarcodeFormat.CODE_128, height = 90.dp, modifier = Modifier.fillMaxWidth())
+                                Text("取件码数字条码 · ${p.pickupCode}（部分驿站扫码枪支持识别，或报取件码取件）", fontSize = 10.sp, color = androidx.compose.ui.graphics.Color.DarkGray, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (p.station.isNotBlank()) TextButton(onClick = { runCatching { uriHandler.openUri(ExpressQueryHelper.mapSearchUrl(p.station)) } }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) { Text("地图导航", fontSize = 12.sp) }
+                        if (trackNo.isNotBlank()) {
+                            TextButton(onClick = { runCatching { uriHandler.openUri(ExpressQueryHelper.kuaidi100Url(p.carrier.ifBlank { ExpressQueryHelper.guessCarrier(trackNo) }, trackNo)) } }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) { Text("查物流", fontSize = 12.sp) }
+                            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(trackNo)) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) { Text("复制运单", fontSize = 12.sp) }
+                        }
                     }
                 }
             }

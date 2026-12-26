@@ -29,6 +29,9 @@ import com.qingmiao.jxau.data.TodoItem
 import com.qingmiao.jxau.data.UpdateManager
 import com.qingmiao.jxau.data.UpdateUiState
 import com.qingmiao.jxau.data.UJingApi
+import com.qingmiao.jxau.data.UJingProtocol
+import com.qingmiao.jxau.data.UJingScanResult
+import com.qingmiao.jxau.data.UJingStore
 import com.qingmiao.jxau.data.UJingDeviceType
 import com.qingmiao.jxau.data.UJingProgram
 import com.qingmiao.jxau.data.UJingSecureStore
@@ -153,6 +156,10 @@ data class UJingUi(
     val selectedTypeId: Int? = null,
     val programs: List<UJingProgram> = emptyList(),
     val history: List<UJingOrder> = emptyList(),
+    val runningOrders: List<UJingOrder> = emptyList(),
+    val stores: List<UJingStore> = emptyList(),
+    val scanResult: UJingScanResult? = null,
+    val confirmingCancelId: String? = null,
     val runningText: String = "",
     val message: String? = null,
 )
@@ -887,41 +894,60 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         try {
             val snapshot = withContext(Dispatchers.IO) {
                 val bal = ujingApi.balance(session.token, session.subjectId)
-                val orders = ujingApi.history(session.token)
-                val running = ujingApi.running(session.token)
-                var storeId = ""; var storeName = ""
-                // 从最近的洗衣机记录取得真实 deviceId，再用设备程序接口反查店铺
-                val recent = ujingApi.devicePrograms(session.token, orders.firstOrNull { it.deviceId.isNotBlank() }?.deviceId ?: "")
-                if (recent.optString("storeId").isNotBlank()) { storeId = recent.optString("storeId"); storeName = recent.optString("storeName") }
+                val orders = runCatching { ujingApi.history(session.token) }.getOrDefault(emptyList())
+                val runList = runCatching { ujingApi.runningOrders(session.token) }.getOrDefault(emptyList())
+                val stores = runCatching { ujingApi.nearbyStores(session.token) }.getOrDefault(emptyList())
+                val prev = _ui.value.ujing
+                var storeId = prev.storeId
+                var storeName = prev.storeName
+                if (storeId.isBlank()) {
+                    val recent = runCatching { ujingApi.devicePrograms(session.token, orders.firstOrNull { it.deviceId.isNotBlank() }?.deviceId ?: "") }.getOrNull()
+                    if (recent != null && recent.optString("storeId").isNotBlank()) {
+                        storeId = recent.optString("storeId")
+                        storeName = recent.optString("storeName")
+                    }
+                }
+                if (storeId.isBlank()) {
+                    val jxauStore = stores.firstOrNull { it.name.contains("江农") || it.name.contains("江西农业大学") } ?: stores.firstOrNull()
+                    if (jxauStore != null) { storeId = jxauStore.id; storeName = jxauStore.name }
+                }
                 var types = listOf<UJingDeviceType>()
                 var programs = listOf<UJingProgram>()
                 var selected: Int? = null
                 if (storeId.isNotBlank()) {
-                    val info = ujingApi.storeInfo(session.token, storeId)
-                    val arr = info.optJSONArray("deviceTags")
-                    if (arr != null) types = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { UJingDeviceType(it.optInt("deviceTypeId"), it.optString("deviceTypeName"), it.optInt("totalNum"), it.optInt("idleNum")) } }
-                    selected = types.firstOrNull { it.id == 9 }?.id ?: types.firstOrNull()?.id
-                    if (selected != null) programs = ujingApi.storePrograms(session.token, storeId, selected)
+                    types = runCatching { ujingApi.storeDeviceTypes(session.token, storeId) }.getOrDefault(emptyList())
+                    selected = types.firstOrNull { it.id == prev.selectedTypeId }?.id ?: types.firstOrNull { it.id == 9 }?.id ?: types.firstOrNull()?.id
+                    if (selected != null) programs = runCatching { ujingApi.storePrograms(session.token, storeId, selected) }.getOrDefault(emptyList())
                 }
-                Triple(bal, orders, running) to Triple("$storeId|$storeName", types, selected to programs)
+                Quad(bal, orders, runList, stores) to (("$storeId|$storeName") to Triple(types, selected to programs, true))
             }
-            val bal = snapshot.first.first; val orders = snapshot.first.second; val running = snapshot.first.third
+            val bal = snapshot.first.first; val orders = snapshot.first.second; val runList = snapshot.first.third
+            val stores = snapshot.first.fourth
             val storeParts = snapshot.second.first.split("|", limit = 2)
-            val runningText = if (running != null) "${running.optString("storeName")} · ${running.optString("deviceTypeName")} ${running.optString("deviceNo")} · ${running.optString("statusRemark")}（剩余 ${running.optInt("remainTime")} 分钟）" else "当前没有进行中的洗衣或烘干订单"
+            val runningText = if (runList.isNotEmpty()) {
+                runList.joinToString("；") { o ->
+                    val rem = UJingProtocol.formatRemain(o.remainSeconds, o.workMinutes)
+                    "${o.storeName} · ${o.deviceName} ${o.deviceNo} · ${o.statusLabel}" + (if (rem.isNotBlank()) "（剩余 $rem）" else "") + (if (o.paused) "【已暂停】" else "")
+                }
+            } else "当前没有进行中的洗衣或烘干订单"
             _ui.update { state ->
                 state.copy(ujing = state.ujing.copy(
                     busy = false, loggedIn = true, nickname = session.nickname.ifBlank { state.ujing.nickname }, college = session.college.ifBlank { state.ujing.college },
                     subjectId = session.subjectId, subjectName = bal.optString("serviceSubjectName"), balanceFen = bal.optInt("rechargeBalance") + bal.optInt("giftBalance") + bal.optInt("channelBalance"), giftFen = bal.optInt("giftBalance"),
-                    history = orders, runningText = runningText, storeId = storeParts.getOrElse(0) { "" }, storeName = storeParts.getOrElse(1) { "" },
-                    deviceTypes = snapshot.second.second, selectedTypeId = snapshot.second.third.first, programs = snapshot.second.third.second, message = null,
+                    history = orders, runningOrders = runList, runningText = runningText, stores = stores,
+                    storeId = storeParts.getOrElse(0) { "" }, storeName = storeParts.getOrElse(1) { "" },
+                    deviceTypes = snapshot.second.second.first, selectedTypeId = snapshot.second.second.second.first, programs = snapshot.second.second.second.second,
+                    message = state.ujing.message?.takeIf { it.startsWith("订单") },
                 ))
             }
         } catch (e: Exception) {
-            val expired = e.message?.contains("401") == true || e.message?.contains("登录") == true
+            val expired = (e as? com.qingmiao.jxau.data.UJingApiException)?.isAuthError == true || e.message?.contains("登录已失效") == true
             _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = "U净数据刷新失败：${e.message?.take(100) ?: "网络异常"}")) }
             if (expired) ujingLogout()
         }
     }
+
+    private class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     fun ujingSelectType(typeId: Int) {
         val s = ujingSession ?: return
@@ -938,6 +964,86 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun ujingSelectStore(storeId: String) {
+        val s = ujingSession ?: return
+        val st = _ui.value.ujing.stores.firstOrNull { it.id == storeId } ?: return
+        if (_ui.value.ujing.busy) return
+        _ui.update { it.copy(ujing = it.ujing.copy(storeId = st.id, storeName = st.name, busy = true, deviceTypes = emptyList(), programs = emptyList(), message = null)) }
+        viewModelScope.launch {
+            try {
+                val (types, programs, selected) = withContext(Dispatchers.IO) {
+                    val t = ujingApi.storeDeviceTypes(s.token, st.id)
+                    val sel = t.firstOrNull { it.id == 9 }?.id ?: t.firstOrNull()?.id
+                    val p = if (sel != null) ujingApi.storePrograms(s.token, st.id, sel) else emptyList()
+                    Triple(t, p, sel)
+                }
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, deviceTypes = types, programs = programs, selectedTypeId = selected)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = "读取门店失败：${e.message?.take(100) ?: "网络异常"}")) }
+            }
+        }
+    }
+
+    fun ujingScanCode(code: String) {
+        val s = ujingSession ?: return
+        if (code.isBlank()) { _ui.update { it.copy(ujing = it.ujing.copy(message = "请粘贴二维码链接或机身编号")) }; return }
+        if (_ui.value.ujing.busy) return
+        _ui.update { it.copy(ujing = it.ujing.copy(busy = true, scanResult = null, message = null)) }
+        viewModelScope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { ujingApi.scanWasher(s.token, code) }
+                val extras = withContext(Dispatchers.IO) {
+                    val types = if (r.storeId.isNotBlank()) runCatching { ujingApi.storeDeviceTypes(s.token, r.storeId) }.getOrDefault(emptyList()) else emptyList()
+                    val programs = if (r.deviceId.isNotBlank()) {
+                        runCatching { ujingApi.parsePrograms(ujingApi.devicePrograms(s.token, r.deviceId), r.deviceTypeId) }.getOrDefault(emptyList())
+                    } else if (r.storeId.isNotBlank() && r.deviceTypeId > 0) {
+                        runCatching { ujingApi.storePrograms(s.token, r.storeId, r.deviceTypeId) }.getOrDefault(emptyList())
+                    } else emptyList()
+                    Pair(types, programs)
+                }
+                _ui.update { state ->
+                    val hasStore = r.storeId.isNotBlank() && extras.first.isNotEmpty()
+                    state.copy(ujing = state.ujing.copy(
+                        busy = false,
+                        scanResult = r,
+                        deviceTypes = if (hasStore) extras.first else state.ujing.deviceTypes,
+                        storeId = if (hasStore) r.storeId else state.ujing.storeId,
+                        storeName = if (r.storeName.isNotBlank()) r.storeName else state.ujing.storeName,
+                        selectedTypeId = if (hasStore && r.deviceTypeId > 0) r.deviceTypeId else state.ujing.selectedTypeId,
+                        programs = if (extras.second.isNotEmpty()) extras.second else state.ujing.programs,
+                        message = if (hasStore) "已识别机身，下方可直接查看对应机型与洗衣价格" else r.stateLabel,
+                    ))
+                }
+            } catch (e: Exception) {
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = "扫码查询失败：${e.message?.take(110) ?: "请检查链接或编号"}")) }
+            }
+        }
+    }
+
+    fun ujingClearScan() = _ui.update { it.copy(ujing = it.ujing.copy(scanResult = null, confirmingCancelId = null)) }
+
+    fun ujingRequestCancel(orderId: String) {
+        _ui.update { state ->
+            val next = if (state.ujing.confirmingCancelId == orderId) null else orderId
+            state.copy(ujing = state.ujing.copy(confirmingCancelId = next))
+        }
+    }
+
+    fun ujingConfirmCancel(orderId: String) {
+        val s = ujingSession ?: return
+        if (_ui.value.ujing.busy) return
+        _ui.update { it.copy(ujing = it.ujing.copy(busy = true, confirmingCancelId = null, message = null)) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { ujingApi.cancelOrder(s.token, orderId) }
+                refreshUJing(s)
+                _ui.update { it.copy(ujing = it.ujing.copy(message = "订单已取消，预付款将由 U净 原路退回")) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(ujing = it.ujing.copy(busy = false, message = "取消失败：${e.message?.take(110) ?: "设备可能已启动"}")) }
+            }
+        }
+    }
+
     fun ujingLogout() {
         ujingSession = null
         ujingStore.clear()
@@ -945,7 +1051,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addParcelsFromText(raw: String): Boolean {
-        val parsed = ParcelParser.parse(raw)
+        val parsed = ParcelParser.parseBatch(raw)
         if (parsed.isEmpty()) {
             _ui.update { it.copy(notice = "未识别到取件码，请确认短信中包含「取件码」或「凭取件码」") }
             return false
@@ -1190,9 +1296,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val cur = _ui.value
         if (cur.classrooms.loading) return
         if (cur.persisted.isDemo) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "当前是演示数据，请先登录真实教务账号")) }; return }
-        val session = repo.classroomSession(); if (session == null) { _ui.update { it.copy(showLogin = true, classrooms = it.classrooms.copy(error = "请先登录教务账号")) }; return }
         val sem = cur.persisted.semester
-        if (sem.currentXq.isBlank()) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "缺少当前学期信息，请先同步一次教务")) }; return }
         if (day !in 1..7 || start !in 1..12 || end !in start..12) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "请选择有效的星期和节次")) }; return }
 
         val totalWeeks = cur.persisted.settings.totalWeeks.coerceIn(1, ClassroomLogic.MAX_WEEKS)
@@ -1226,6 +1330,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             try {
+                val session = withContext(Dispatchers.IO) { runCatching { repo.classroomSession() }.getOrNull() }
+                if (session == null) {
+                    _ui.update { it.copy(showLogin = true, classrooms = it.classrooms.copy(loading = false, error = "教务会话已失效，请先登录教务账号")) }
+                    return@launch
+                }
                 val fetched = withContext(Dispatchers.IO) {
                     classroomApi.fetchRoomSlots(session.first, session.second, sem.currentXq, selectedBuildings)
                 }

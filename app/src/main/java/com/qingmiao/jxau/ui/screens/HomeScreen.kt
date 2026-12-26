@@ -119,6 +119,8 @@ fun HomeScreen(
     onOpenUJing: () -> Unit = {},
     onOpenParcels: () -> Unit = {},
     onOpenServices: () -> Unit = {},
+    onOpenCampusCard: () -> Unit = {},
+    onOpenCampusCode: () -> Unit = {},
     onOpenClassroom: () -> Unit = {},
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -243,6 +245,8 @@ fun HomeScreen(
                 onOpenLife = onOpenLife,
                 onOpenServices = onOpenServices,
                 onOpenMine = onOpenMine,
+                onOpenCampusCard = onOpenCampusCard,
+                onOpenCampusCode = onOpenCampusCode,
             )
         }
         item(key = "agenda") {
@@ -827,16 +831,18 @@ private fun QuickGrid(
     onOpenLife: () -> Unit,
     onOpenServices: () -> Unit,
     onOpenMine: () -> Unit,
+    onOpenCampusCard: () -> Unit = onOpenServices,
+    onOpenCampusCode: () -> Unit = onOpenServices,
 ) {
     val items = listOf(
         QuickItem("空教室", Icons.Rounded.School, "空闲查询", onOpenClassroom),
         QuickItem("图书馆", Icons.Rounded.AutoStories, "馆藏找书", onOpenLibrary),
         QuickItem("取件码", Icons.Rounded.LocalLaundryService, "${state.parcels.count { !it.picked }} 件待取", onOpenParcels),
-        QuickItem("U净洗衣", Icons.Rounded.LocalLaundryService, "只读设备", onOpenUJing),
+        QuickItem("U净洗衣", Icons.Rounded.LocalLaundryService, "空闲与扫码", onOpenUJing),
         QuickItem("作业", Icons.Rounded.Assignment, "${agenda.pendingWorks} 项待做", onOpenXxt),
         QuickItem("账本", Icons.Rounded.AccountBalanceWallet, "本月 ¥${String.format(Locale.US, "%.0f", monthExpense)}", onOpenLife),
-        QuickItem("校园卡", Icons.Rounded.CreditCard, "待接入", onOpenServices, comingSoon = true),
-        QuickItem("校园码", Icons.Rounded.QrCode2, "待接入", onOpenServices, comingSoon = true),
+        QuickItem("校园卡", Icons.Rounded.CreditCard, "一卡通入口", onOpenCampusCard),
+        QuickItem("校园码", Icons.Rounded.QrCode2, "官方码直达", onOpenCampusCode),
     )
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),

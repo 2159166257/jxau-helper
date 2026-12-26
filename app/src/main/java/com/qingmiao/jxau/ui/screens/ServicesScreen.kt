@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -96,9 +97,10 @@ private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = lis
     ServiceEntry("gqek", "赣青二课", "第二课堂学分学时", Icons.Rounded.School, "ACADEMIC", "只读"),
     ServiceEntry("friends", "好友课表", "分享码导入与共同空闲", Icons.Rounded.Group, "ACADEMIC", "${state.friends.size} 位"),
     ServiceEntry("electricity", "宿舍电费", "余额、用电趋势与提醒", Icons.Rounded.Bolt, "LIFE", "查询"),
-    ServiceEntry("ujing", "U净洗衣", "设备空闲与真实订单", Icons.Rounded.LocalLaundryService, "LIFE", "只读"),
+    ServiceEntry("ujing", "U净洗衣", "门店空闲 · 扫码查机", Icons.Rounded.LocalLaundryService, "LIFE", "实时"),
     ServiceEntry("huishui", "惠生活798", "饮水设备只读镜像", Icons.Rounded.LocalDrink, "LIFE", "只读"),
-    ServiceEntry("parcels", "取件助手", "短信解析取件码", Icons.Rounded.LocalShipping, "LIFE", "${state.parcels.count { !it.picked }} 件"),
+    ServiceEntry("parcels", "取件助手", "批量短信 · 导航与条码", Icons.Rounded.LocalShipping, "LIFE", "${state.parcels.count { !it.picked }} 件"),
+    ServiceEntry("campus_card", "校园卡与校园码", "一卡通入口与卡码条码", Icons.Rounded.QrCode2, "LIFE", "直达"),
     ServiceEntry("life", "账本与待办", "月度预算、记账与待办", Icons.Rounded.AccountBalanceWallet, "LIFE", "${state.todos.count { !it.done }} 条"),
     ServiceEntry("countdown", "考试倒计时", "四六级 / 考研 / 自定义", Icons.Rounded.EmojiEvents, "LIFE", "${state.countdowns.size} 个"),
     ServiceEntry("smartxg", "智慧学工", "请假记录与学工消息", Icons.Rounded.TaskAlt, "AFFAIRS", "只读"),

@@ -10,7 +10,7 @@
 - `versionName`：语义化版本号，例如 `2.6.0`；
 - 更新 README 顶部版本说明与校验值、`CHANGELOG.md` 与 `docs/RELEASE.md` 的版本记录。
 
-v2.8.0 对应 `versionCode 18 / versionName 2.8.0`（上一版 v2.7.0 为 `versionCode 17`）。
+当前最新版为 v2.12.0（`versionCode 22 / versionName 2.12.0`；上一版 v2.11.0 为 `versionCode 21`）。
 
 ## 2. 签名证书
 

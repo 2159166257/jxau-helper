@@ -74,6 +74,7 @@ import com.qingmiao.jxau.ui.screens.FriendsScreen
 import com.qingmiao.jxau.ui.screens.ServicesScreen
 import com.qingmiao.jxau.ui.screens.UJingScreen
 import com.qingmiao.jxau.ui.screens.ParcelsScreen
+import com.qingmiao.jxau.ui.screens.CampusCardScreen
 import com.qingmiao.jxau.ui.screens.ElectricityScreen
 import com.qingmiao.jxau.ui.screens.CountdownScreen
 import com.qingmiao.jxau.ui.screens.XuexitongScreen
@@ -155,6 +156,9 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var smartXgVisible by rememberSaveable { mutableStateOf(false) }
             var gqekVisible by rememberSaveable { mutableStateOf(false) }
             var fusionVisible by rememberSaveable { mutableStateOf(false) }
+            var fusionInitialUrl by rememberSaveable { mutableStateOf("https://portal.jxau.edu.cn/") }
+            var campusCardVisible by rememberSaveable { mutableStateOf(false) }
+            var campusCardTab by rememberSaveable { mutableStateOf(0) }
             var libraryVisible by rememberSaveable { mutableStateOf(false) }
             var servicesVisible by rememberSaveable { mutableStateOf(false) }
             var diagnosticVisible by rememberSaveable { mutableStateOf(false) }
@@ -184,6 +188,8 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "xxt" -> xxtVisible = true
                     "classrooms" -> classroomVisible = true
                     "parcels" -> parcelsVisible = true
+                    "ujing" -> ujingVisible = true
+                    "campus_card" -> campusCardVisible = true
                     "electricity" -> electricityVisible = true
                     "countdown" -> countdownVisible = true
                     "backup" -> backupVisible = true
@@ -298,6 +304,11 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onRefresh = vm::ujingRefresh,
                         onSelectType = vm::ujingSelectType,
                         onLogout = vm::ujingLogout,
+                        onSelectStore = vm::ujingSelectStore,
+                        onScanCode = vm::ujingScanCode,
+                        onClearScan = vm::ujingClearScan,
+                        onRequestCancel = vm::ujingRequestCancel,
+                        onConfirmCancel = vm::ujingConfirmCancel,
                         onDismiss = { ujingVisible = false },
                     )
                 }
@@ -343,9 +354,19 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     BackHandler { gqekVisible = false }
                     GqekScreen(onDismiss = { gqekVisible = false })
                 }
+                campusCardVisible -> {
+                    BackHandler { campusCardVisible = false }
+                    CampusCardScreen(
+                        state = ui.persisted,
+                        initialTab = campusCardTab,
+                        onOpenOfficialWeb = { url -> campusCardVisible = false; fusionInitialUrl = url; fusionVisible = true },
+                        onDismiss = { campusCardVisible = false },
+                        onNotify = vm::notify,
+                    )
+                }
                 fusionVisible -> {
                     BackHandler { fusionVisible = false }
-                    FusionPortalScreen(onDismiss = { fusionVisible = false })
+                    FusionPortalScreen(onDismiss = { fusionVisible = false }, initialUrl = fusionInitialUrl)
                 }
                 libraryVisible -> {
                     BackHandler { libraryVisible = false }
@@ -378,7 +399,9 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                                 "parcels" -> parcelsVisible = true
                                 "countdown" -> countdownVisible = true
                                 "smartxg" -> smartXgVisible = true
-                                "fusion" -> fusionVisible = true
+                                "fusion" -> { fusionInitialUrl = "https://portal.jxau.edu.cn/"; fusionVisible = true }
+                                "campus_card" -> { campusCardTab = 1; campusCardVisible = true }
+                                "campus_code" -> { campusCardTab = 0; campusCardVisible = true }
                                 "backup" -> backupVisible = true
                             }
                         },
@@ -410,9 +433,11 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenHuishui = { huishuiVisible = true },
                         onOpenSmartXg = { smartXgVisible = true },
                         onOpenGqek = { gqekVisible = true },
-                        onOpenFusion = { fusionVisible = true },
+                        onOpenFusion = { fusionInitialUrl = "https://portal.jxau.edu.cn/"; fusionVisible = true },
                         onOpenLibrary = { libraryVisible = true },
                         onOpenServices = { servicesVisible = true },
+                        onOpenCampusCard = { campusCardTab = 1; campusCardVisible = true },
+                        onOpenCampusCode = { campusCardTab = 0; campusCardVisible = true },
                         onOpenDiagnostics = { diagnosticVisible = true },
                         onOpenPrivacy = { privacyVisible = true },
                         onSyncCalendar = {
@@ -494,6 +519,8 @@ private fun MainScaffold(
     onOpenFusion: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenServices: () -> Unit,
+    onOpenCampusCard: () -> Unit = onOpenServices,
+    onOpenCampusCode: () -> Unit = onOpenServices,
     onOpenDiagnostics: () -> Unit,
     onOpenPrivacy: () -> Unit = {},
     onSyncCalendar: () -> Unit = {},
@@ -545,6 +572,8 @@ private fun MainScaffold(
                     onOpenUJing = onOpenUJing,
                     onOpenParcels = onOpenParcels,
                     onOpenServices = onOpenServices,
+                    onOpenCampusCard = onOpenCampusCard,
+                    onOpenCampusCode = onOpenCampusCode,
                     onOpenClassroom = onOpenClassroom,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
@@ -623,6 +652,7 @@ private fun MainScaffold(
                     onSetQuietHours = vm::setQuietHours,
                     onSetClassBeforeMinutes = vm::setClassBeforeMinutes,
                     onSetBackupReminderDays = vm::setBackupReminderDays,
+                    onSetParcelReminderHours = { h -> vm.updateSettings { it.copy(parcelReminderHours = h) } },
                     onMoveNavTab = vm::moveNavTab,
                     onResetNavOrder = vm::resetNavOrder,
                     onCheckUpdate = vm::checkUpdate,

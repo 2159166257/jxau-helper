@@ -274,41 +274,47 @@ class ContractTest {
     // ---------------- 教室课表接口契约 ----------------
 
     @Test
-    fun classroomFetch_usesCookieNameInPathAndSkddFormAndDetectsHtmlLoginPage() = withServer { server ->
+    fun classroomFetch_usesUuidInPathAndIncludesEmptyLeafRoomsAndDetectsHtmlLoginPage() = withServer { server ->
+            val uuid = "12345678-1234-1234-1234-123456789012"
             server.enqueue(
                 json(
-                    """[{"text":"教一楼","children":[{"text":"教一楼101"}]},{"text":"实验楼301"}]"""
+                    """[{"text":"教一楼","children":[{"text":"教一楼101"},{"text":"教一楼102"}]},{"text":"实验楼301"}]"""
                 )
             )
+            server.enqueue(json("""[]"""))
             server.enqueue(
                 json("""{"Data":[{"Skdd":"教一楼101","XingQi":"1","SjdText":"1-2","SkZhou":"1-16周"}]}""")
             )
             server.enqueue(
-                json("""{"Data":[{"Skdd":"实验楼301","XingQi":"3","SjdText":"5-6","SkZhou":"2-16双周"}]}""")
+                json("""{"Data":[{"Skdd":"实验楼301","XingQi":"3","Sjd":"3","SkZhou":"2-16双周"}]}""")
             )
 
             val api = ClassroomApi(server.url("/").toString().trimEnd('/'))
-            val result = api.fetchRoomSlots("JSESSIONID", "JSESSIONID=abc123", "2026-2027-1")
+            val result = api.fetchRoomSlots(uuid, "ASP.NET_SessionId=abc123", "20261")
 
             assertTrue(result.treeNodes.contains("教一楼101"))
             assertTrue(result.treeNodes.contains("实验楼301"))
-            assertEquals(setOf("教一楼101", "实验楼301"), result.roomSlots.keys)
+            assertTrue(result.roomSlots.containsKey("教一楼102"))
+            assertTrue(result.roomSlots.getValue("教一楼102").isEmpty())
+            assertEquals(setOf("教一楼101", "教一楼102", "实验楼301"), result.roomSlots.keys)
+            assertEquals(ClassroomSlot(3, 5, 6, setOf(2, 4, 6, 8, 10, 12, 14, 16)), result.roomSlots.getValue("实验楼301").single())
 
             val treeReq = server.takeRequest(2, TimeUnit.SECONDS)!!
             assertEquals("POST", treeReq.method)
-            assertEquals("/PaikeManage/Enums/GetClassroomTree/JSESSIONID", treeReq.path?.substringBefore('?'))
-            assertEquals("JSESSIONID=abc123", treeReq.getHeader("Cookie"))
+            assertEquals("/PaikeManage/Enums/GetClassroomTree/$uuid", treeReq.path?.substringBefore('?'))
+            assertEquals("ASP.NET_SessionId=abc123", treeReq.getHeader("Cookie"))
             assertEquals("start=0&limit=3000", treeReq.bodyUtf8())
 
             val bodies = listOf(
                 server.takeRequest(2, TimeUnit.SECONDS)!!.bodyUtf8(),
                 server.takeRequest(2, TimeUnit.SECONDS)!!.bodyUtf8(),
+                server.takeRequest(2, TimeUnit.SECONDS)!!.bodyUtf8(),
             )
-            assertTrue(bodies.any { it.contains("skdd=%E6%95%99%E4%B8%80%E6%A5%BC101") && it.contains("xq=2026-2027-1") })
+            assertTrue(bodies.any { it.contains("skdd=%E6%95%99%E4%B8%80%E6%A5%BC101") && it.contains("xq=20261") })
             assertTrue(bodies.any { it.contains("skdd=%E5%AE%9E%E9%AA%8C%E6%A5%BC301") })
 
             server.enqueue(json("<html><body>login</body></html>"))
-            val expired = runCatching { api.classroomTree("JSESSIONID", "JSESSIONID=abc123") }.exceptionOrNull()
-            assertEquals("教务登录已过期，请重新登录", expired?.message)
+            val expired = runCatching { api.classroomTree(uuid, "ASP.NET_SessionId=abc123") }.exceptionOrNull()
+            assertEquals("教务接口返回网页而非数据（缺少参数或无权限）", expired?.message)
     }
 }

@@ -10,6 +10,7 @@
 | Jetpack Compose（UI、Foundation、Material 3、Material Icons Extended） | 原生声明式界面 | Apache-2.0 |
 | OkHttp 4.12.0 | 直连学校教务的 HTTPS 客户端 | Apache-2.0 |
 | Kotlin Coroutines | 异步网络与状态更新 | Apache-2.0 |
+| ZXing core 3.5.3（`app/libs/zxing-core-3.5.3.jar`，纯 Java 无 Android 组件） | 本地离线生成取件码 Code128 条码与校园链接二维码 | Apache-2.0 |
 
 ## 构建工具
 
@@ -23,6 +24,8 @@
 - **SchedR**（Alansmaolt，MIT）：参考其校园助手的信息架构、多周课表、成绩/考试专区、本地优先与备份思路。未复制其学校适配、U净、快递、学习通等业务源码。
 - **江西农业大学教务助手小程序 `sliently/jxau`**：作为旧版客户端路由与字段名的公开依据；本项目重新实现了网络层、解析器、加密存储与完整原生界面。
 - **江西农业大学教务管理信息系统**：课表、成绩、学期状态等数据的官方来源；本项目与学校无隶属关系，非官方应用。
+- **U净协议公开参考**：`baijuqi/ujing-mini`、`rz126/ujing-lite`、`DUT-Ujing` 等开源客户端与文档；用于核对凤凰平台网关请求头、HMAC-SHA256 验证码签名、取消订单与门店查询参数。下单支付仍跳转 U净 官方入口完成。
+- **教务协议公开参考**：`Sunse666/jxautools`（URL 路径内会话 UUID 与 Cookie 双重要求）、`wuzxax/HeXu-JXAU`（空教室查询免会话 UUID 实测结论）。
 
 ## 演示数据
 

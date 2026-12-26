@@ -112,7 +112,7 @@ object AlertEvaluator {
                 )
             }
         }
-        alerts += legacyAlerts(state, works, today)
+        alerts += legacyAlerts(state, works, today, now)
         return filterAndSort(alerts, settings, time)
     }
 
@@ -120,8 +120,10 @@ object AlertEvaluator {
         state: PersistedState,
         works: List<XxtWork>,
         today: LocalDate,
+        now: Long = System.currentTimeMillis(),
     ): List<CampusAlert> {
         val alerts = mutableListOf<CampusAlert>()
+        val settings = state.settings
 
         state.todos.filter { !it.done && it.dueDate.isNotBlank() }.forEach { todo ->
             val due = DateUtils.parseDate(todo.dueDate) ?: return@forEach
@@ -197,6 +199,21 @@ object AlertEvaluator {
                     id = "power:${reading.id}:${reading.recordedAt}", kind = "electricity", title = "电费余额偏低",
                     body = "${reading.note.ifBlank { "当前房间" }} 剩余 ${String.format(Locale.US, "%.2f", reading.balance)} $unit（提醒阈值 ${String.format(Locale.US, "%.2f", threshold)}）",
                     route = "electricity", priority = 2,
+                )
+            }
+        }
+
+        val remindMs = settings.parcelReminderHours.toLong() * 3_600_000L
+        if (remindMs > 0L) {
+            state.parcels.filter { !it.picked && now - it.createdAt >= remindMs }.forEach { p ->
+                val ageH = ((now - p.createdAt) / 3_600_000L).coerceAtLeast(1)
+                alerts += CampusAlert(
+                    id = "parcel:${p.id}:${p.createdAt / 3_600_000L}",
+                    kind = "parcel",
+                    title = "快递待取已超过 ${ageH} 小时",
+                    body = "取件码 ${p.pickupCode}" + (if (p.station.isNotBlank()) " · ${p.station}" else "") + "，记得及时去驿站取件",
+                    route = "parcels",
+                    priority = 3,
                 )
             }
         }

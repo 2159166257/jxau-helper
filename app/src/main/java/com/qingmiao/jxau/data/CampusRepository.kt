@@ -11,6 +11,16 @@ class CampusRepository(private val appContext: Context) {
     private var credential: Credential? = secure.getSecret()?.let { Credential.fromJson(it) }
     private var sessionPassword: String? = null
 
+    /** 解析并缓存教务会话 UUID 与合并后的 Cookie（兼容旧版未存 uuid 的凭据）。 */
+    private suspend fun ensureUuid(cred: Credential): Credential {
+        if (cred.uuid.isNotBlank()) return cred
+        val (u, mergedCookie) = api.ensureSession(cred.cookie, cred.uuid)
+        val updated = cred.copy(uuid = u, cookie = mergedCookie)
+        credential = updated
+        runCatching { secure.putSecret(updated.toJson().toString()) }
+        return updated
+    }
+
     fun load(): PersistedState? = store.load()
 
     fun save(state: PersistedState) {
@@ -31,8 +41,18 @@ class CampusRepository(private val appContext: Context) {
 
     fun savedUsername(): String = credential?.username.orEmpty()
 
-    /** 仅在本机复用已加密保存的教务会话，供空教室只读查询使用。 */
-    fun classroomSession(): Pair<String, String>? = credential?.let { it.cookieName to it.cookie }
+    /** 仅在本机复用已加密保存的教务会话，返回 (会话UUID, Cookie头) 供空教室只读查询使用。 */
+    suspend fun classroomSession(): Pair<String, String>? {
+        val cred = credential ?: return null
+        val ready = ensureUuid(cred)
+        return ready.uuid to ready.cookie
+    }
+
+    suspend fun classroomTerms(): List<TermOption> {
+        val cred = credential ?: return emptyList()
+        val ready = ensureUuid(cred)
+        return api.getTerms(ready.uuid, ready.cookie)
+    }
 
     fun enterDemo(): PersistedState {
         val demo = SampleData.build()
@@ -44,17 +64,22 @@ class CampusRepository(private val appContext: Context) {
         val id = studentId.trim()
         if (id.isBlank() || password.isBlank()) throw JxauApiException("请输入学号和密码")
         val login = api.login(id, password)
+        val resolvedLogin = if (login.uuid.isNotBlank()) login else {
+            val (u, merged) = api.ensureSession(login.cookie)
+            login.copy(uuid = u, cookie = merged)
+        }
         val newCredential = Credential(
             username = id,
-            cookie = login.cookie,
-            cookieName = login.cookieName,
+            cookie = resolvedLogin.cookie,
+            cookieName = resolvedLogin.cookieName,
             password = if (rememberPassword) password else "",
+            uuid = resolvedLogin.uuid,
         )
         credential = newCredential
         sessionPassword = password
         val saved = secure.putSecret(newCredential.toJson().toString())
         return fetchAll(
-            login, previous, id,
+            resolvedLogin, previous, id,
             extraWarnings = if (saved) emptyList() else listOf("登录凭据未能写入系统安全存储，本次会话关闭后可能需要重新登录"),
         )
     }
@@ -62,12 +87,13 @@ class CampusRepository(private val appContext: Context) {
     suspend fun refresh(current: PersistedState): SyncOutcome {
         val cred = credential ?: throw JxauApiException("请先登录教务账号")
         return try {
-            fetchAll(LoginResult(cred.cookie, cred.cookieName), current, cred.username)
+            val ready = ensureUuid(cred)
+            fetchAll(LoginResult(ready.cookie, ready.cookieName, ready.uuid), current, cred.username)
         } catch (e: JxauApiException) {
             val password = sessionPassword ?: credential?.password.orEmpty()
             if (e.sessionExpired && password.isNotBlank()) {
                 val login = api.login(cred.username, password)
-                val renewed = cred.copy(cookie = login.cookie, cookieName = login.cookieName)
+                val renewed = cred.copy(cookie = login.cookie, cookieName = login.cookieName, uuid = login.uuid)
                 credential = renewed
                 secure.putSecret(renewed.toJson().toString())
                 fetchAll(login, current, cred.username)
@@ -85,8 +111,14 @@ class CampusRepository(private val appContext: Context) {
     ): SyncOutcome {
         val status = SyncStatusStore(appContext)
         val jwLabel = SyncStatusStore.DEFAULT_LABELS[SyncStatusStore.SOURCE_JW].orEmpty()
+        val readyLogin = if (login.uuid.isNotBlank()) login else {
+            val (u, merged) = api.ensureSession(login.cookie, login.uuid)
+            login.copy(uuid = u, cookie = merged)
+        }
+        val effectiveUuid = readyLogin.uuid
+        val effectiveCookie = readyLogin.cookie
         val system = try {
-            api.getSystemInfo()
+            api.getSystemInfo(effectiveUuid, effectiveCookie)
         } catch (e: JxauApiException) {
             if (!e.sessionExpired) status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty(), upstreamChanged = e.message.orEmpty().contains("返回了网页"))
             throw e
@@ -96,7 +128,7 @@ class CampusRepository(private val appContext: Context) {
 
         // 课表是核心数据：上游结构变更或接口异常时回退上次缓存并告警，绝不清空已有课表。
         val courseMerge = try {
-            val remoteCourses = api.getTimetable(login.cookieName, login.cookie, system.currentXq)
+            val remoteCourses = api.getTimetable(effectiveUuid, effectiveCookie, system.currentXq)
             mergeCoursesSafely(previous, remoteCourses)
         } catch (e: JxauUpstreamException) {
             upstreamIssue = true
@@ -119,7 +151,7 @@ class CampusRepository(private val appContext: Context) {
         val courses = courseMerge.courses
 
         val profile = try {
-            api.getUserInfo(login.cookieName, login.cookie, username)
+            api.getUserInfo(effectiveUuid, effectiveCookie, username)
         } catch (e: JxauApiException) {
             if (e.sessionExpired) throw e
             warnings += "个人信息未取到，已使用学号显示"
@@ -127,7 +159,7 @@ class CampusRepository(private val appContext: Context) {
         }
 
         val grades = try {
-            api.getGrades(login.cookieName, login.cookie)
+            api.getGrades(effectiveUuid, effectiveCookie)
         } catch (e: JxauUpstreamException) {
             upstreamIssue = true
             warnings += "成绩上游疑似变更：${e.message}（已回退上次缓存）"
@@ -140,7 +172,7 @@ class CampusRepository(private val appContext: Context) {
         }
 
         val exams = try {
-            api.getExams(login.cookieName, login.cookie, system.currentXq)
+            api.getExams(effectiveUuid, effectiveCookie, system.currentXq)
         } catch (e: JxauUpstreamException) {
             upstreamIssue = true
             warnings += "考试安排上游疑似变更：${e.message}（已回退上次缓存）"

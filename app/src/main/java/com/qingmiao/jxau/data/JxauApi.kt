@@ -3,6 +3,7 @@ package com.qingmiao.jxau.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,7 +23,9 @@ open class JxauApiException(message: String, val sessionExpired: Boolean = false
 
 class JxauUpstreamException(message: String) : JxauApiException(message)
 
-data class LoginResult(val cookie: String, val cookieName: String)
+data class LoginResult(val cookie: String, val cookieName: String, val uuid: String = "")
+
+data class TermOption(val code: String, val label: String)
 
 private data class RawResponse(
     val code: Int,
@@ -54,20 +57,90 @@ class JxauApi(
         return builder.build()
     }
 
-    private fun exchange(method: String, url: HttpUrl, cookie: String? = null): RawResponse {
-        val request = Request.Builder()
+    private val sessionClient: OkHttpClient = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    private class HttpOut(val code: Int, val body: String, val setCookies: List<String>, val location: String?)
+
+    private fun rawHttp(method: String, url: HttpUrl, cookie: String? = null, referer: String = base, form: Map<String, String>? = null, follow: Boolean = false): HttpOut {
+        val reqBuilder = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
-            .header("Accept", "application/json, text/javascript, */*; q=0.01")
+            .header("Accept", if (form != null) "application/json, text/plain, */*" else "application/json, text/javascript, */*; q=0.01")
             .header("X-Requested-With", "XMLHttpRequest")
-            .header("Referer", base)
+            .header("Origin", base.trimEnd('/'))
+            .header("Referer", referer)
             .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
-            .apply { if (method == "POST") post(emptyBody) }
-            .build()
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            return RawResponse(response.code, body, response.headers("Set-Cookie"))
+        when {
+            method == "POST" && form != null -> {
+                val fb = FormBody.Builder()
+                form.forEach { (k, v) -> fb.add(k, v) }
+                reqBuilder.post(fb.build())
+            }
+            method == "POST" -> reqBuilder.post(emptyBody)
+            else -> reqBuilder.get()
         }
+        val httpClient = if (follow) client else sessionClient
+        httpClient.newCall(reqBuilder.build()).execute().use { response ->
+            return HttpOut(response.code, response.body?.string().orEmpty(), response.headers("Set-Cookie"), response.header("Location"))
+        }
+    }
+
+    private fun exchange(method: String, url: HttpUrl, cookie: String? = null): RawResponse {
+        val out = rawHttp(method, url, cookie, follow = true)
+        return RawResponse(out.code, out.body, out.setCookies)
+    }
+
+    /** 合并 Set-Cookie 到 Cookie 请求头（同名覆盖），处理登录响应同时下发多个 Cookie 的情况。 */
+    private fun mergeCookies(existing: String, setCookies: List<String>): String {
+        val map = LinkedHashMap<String, String>()
+        existing.split(';').map { it.trim() }.filter { it.contains('=') }.forEach { kv ->
+            val k = kv.substringBefore('=').trim(); if (k.isNotEmpty()) map[k] = kv
+        }
+        setCookies.forEach { raw ->
+            val kv = raw.substringBefore(';').trim()
+            if (kv.contains('=') && !kv.startsWith("=")) map[kv.substringBefore('=').trim()] = kv
+        }
+        return map.values.joinToString("; ")
+    }
+
+    fun extractUuid(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val m = Regex("""/Main/Index/([a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})""").find(text)
+            ?: Regex("""(?<![a-fA-F0-9-])([a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})(?![a-fA-F0-9-])""").find(text)
+        return m?.groupValues?.get(1)
+    }
+
+    /** 通过已持有的 ASP.NET_SessionId 拉取主页面，从跳转地址或页面链接中解析业务 UUID。 */
+    suspend fun resolveSessionUuid(cookie: String): String = withContext(Dispatchers.IO) {
+        val target = url("Main/Index")
+        var curUrl: HttpUrl = target
+        var cookieNow = cookie
+        var lastBody = ""
+        for (hop in 0 until 6) {
+            val out = rawHttp("GET", curUrl, cookieNow, referer = base, follow = false)
+            cookieNow = mergeCookies(cookieNow, out.setCookies)
+            lastBody = out.body
+            val fromLoc = out.location?.let { curUrl.resolve(it)?.toString() }?.let(::extractUuid)
+            val fromUrl = extractUuid(curUrl.toString())
+            val fromHtml = extractUuid(out.body)
+            val found = fromLoc ?: fromUrl ?: fromHtml
+            if (found != null) {
+                // 返回同时合并了跳转链路新 Cookie 的会话 Cookie 头与 uuid
+                return@withContext "$found|$cookieNow"
+            }
+            val loc = out.location
+            if (loc != null && out.code in listOf(301, 302, 303, 307, 308)) {
+                val next = curUrl.resolve(loc)
+                if (next == null || !next.host.contains("jxau.edu.cn")) break
+                curUrl = next
+                continue
+            }
+            break
+        }
+        throw JxauApiException("教务登录状态已失效，请重新登录", sessionExpired = lastBody.contains("登录") || true)
     }
 
     private fun parseObject(body: String, code: Int, action: String): JSONObject {
@@ -111,94 +184,174 @@ class JxauApi(
 
     suspend fun login(username: String, password: String): LoginResult = withContext(Dispatchers.IO) {
         val target = url("User/UserLoginForCline", query = mapOf("username" to username.trim(), "password" to password))
-        val response = exchange("POST", target)
-        val root = parseObject(response.body, response.code, "登录")
-        val success = root.optBoolean("success", false) || root.optBoolean("Result", false) || root.optBoolean("Success", false)
-        val pairs = response.setCookies.mapNotNull { raw ->
-            raw.substringBefore(';').trim().takeIf { it.contains('=') && !it.startsWith("=") }
-        }.distinct()
-        if (!success || pairs.isEmpty()) {
-            val rawMessage = pick(root, "Message", "message", "Msg")
-            val message = when {
-                rawMessage.isBlank() || rawMessage.equals("null", true) -> "登录未成功：请核对学号与密码，或稍后重试"
-                rawMessage.contains("密码") || rawMessage.contains("账号") || rawMessage.contains("用户") -> rawMessage
-                else -> rawMessage
+        val first = rawHttp("POST", target, follow = false)
+        val setCookies = first.setCookies
+        val bodyText = first.body.trim()
+        val isJson = bodyText.startsWith("{")
+        if (isJson) {
+            val root = runCatching { JSONObject(bodyText) }.getOrNull()
+            val success = root != null && (root.optBoolean("success", false) || root.optBoolean("Result", false) || root.optBoolean("Success", false))
+            if (!success) {
+                val rawMessage = root?.let { pick(it, "Message", "message", "Msg") }.orEmpty()
+                throw JxauApiException(rawMessage.ifBlank { "登录未成功：请核对学号与密码，或稍后重试" })
             }
-            throw JxauApiException(message)
+        } else if (first.code in listOf(401, 403)) {
+            throw JxauApiException("登录未成功：请核对学号与密码")
         }
-        LoginResult(cookie = pairs.joinToString("; "), cookieName = pairs.first().substringBefore('='))
+        var cookieStr = mergeCookies("", setCookies)
+        if (cookieStr.isBlank()) throw JxauApiException("登录响应未返回会话 Cookie，请稍后重试")
+
+        // 从登录跳转链（302 Location -> /Main/Index/{uuid}）或 HTML 里提取业务 UUID
+        var uuid: String? = extractUuid(first.location) ?: extractUuid(bodyText)
+        if (uuid == null) {
+            var cur = first.location?.let { target.resolve(it) } ?: url("Main/Index")
+            for (hop in 0 until 5) {
+                val out = rawHttp("GET", cur, cookieStr, referer = base, follow = false)
+                cookieStr = mergeCookies(cookieStr, out.setCookies)
+                uuid = extractUuid(out.location?.let { cur.resolve(it)?.toString() }) ?: extractUuid(cur.toString()) ?: extractUuid(out.body)
+                if (uuid != null) break
+                if (out.location != null && out.code in listOf(301, 302, 303, 307, 308)) {
+                    val next = cur.resolve(out.location)
+                    if (next == null || !next.host.contains("jxau.edu.cn")) break
+                    cur = next
+                } else break
+            }
+        }
+        val cookieName = cookieStr.substringBefore('=').trim()
+        LoginResult(cookie = cookieStr, cookieName = cookieName, uuid = uuid.orEmpty())
     }
 
-    suspend fun getSystemInfo(): SemesterInfo = withContext(Dispatchers.IO) {
-        val response = exchange("GET", base.toHttpUrl().newBuilder().addPathSegment("SystemService").addPathSegment("GetSystemXueqi").addPathSegment("").build())
+    /** 供已登录会话解析 UUID（含旧版本存储的 Credential 升级）。 */
+    suspend fun ensureSession(cookie: String, knownUuid: String = ""): Pair<String, String> {
+        if (knownUuid.isNotBlank()) return knownUuid to cookie
+        val resolved = resolveSessionUuid(cookie).split('|', limit = 2)
+        return resolved[0] to resolved.getOrElse(1) { cookie }
+    }
+
+    private fun sessionUrl(tail: String, uuid: String): HttpUrl = url(tail, pathArgs = listOf(uuid))
+
+    private fun sessionPost(tail: String, uuid: String, cookie: String, form: Map<String, String>, refererPage: String = tail, action: String): JSONObject {
+        val ref = "$base${refererPage.trim('/')}/$uuid"
+        val out = rawHttp("POST", sessionUrl(tail, uuid), cookie, referer = ref, form = form, follow = true)
+        val trimmed = out.body.trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+        if (trimmed.startsWith("<")) {
+            val expired = trimmed.contains("登录信息丢失") || trimmed.contains("请先登录") || trimmed.contains("登录超时") || trimmed.contains("请重新登录") || trimmed.contains("cas/login")
+            if (expired) throw JxauApiException("教务登录已过期，请重新登录", sessionExpired = true)
+            val perm = if (trimmed.contains("没有权限")) "接口缺少必需参数或无权限访问" else "教务返回网页而非数据"
+            throw JxauApiException("查询${action}失败：${perm}（HTTP ${out.code}）")
+        }
+        // 裸数组直接包装为 { Data: [...] } 交给统一解析
+        if (trimmed.startsWith("[")) {
+            return try { JSONObject().put("Result", true).put("Data", JSONArray(trimmed)) } catch (e: Exception) { throw JxauApiException("查询${action}失败：数据格式异常") }
+        }
+        return parseObject(out.body, out.code, action)
+    }
+
+    private fun fetchAllRows(tail: String, uuid: String, cookie: String, baseForm: Map<String, String>, pageSize: Int, refererPage: String = tail, action: String): JSONArray {
+        val collected = JSONArray()
+        val seenFirst = mutableSetOf<String>()
+        var start = 0
+        var page = 0
+        while (page < 20) {
+            val form = LinkedHashMap(baseForm).apply { put("start", start.toString()); put("limit", pageSize.toString()) }
+            val root = sessionPost(tail, uuid, cookie, form, refererPage, action)
+            if (action == "个人信息" && root.has("Data")) {
+                // 学籍接口 Result 实测为 false 但 Data 完整，跳过 requireOk
+            } else {
+                requireOk(root, action)
+            }
+            val rows = dataArray(root)
+            if (rows.length() == 0) break
+            val firstKey = rows.optJSONObject(0)?.toString().orEmpty()
+            if (page > 0 && firstKey.isNotEmpty() && firstKey in seenFirst) break
+            seenFirst += firstKey
+            for (i in 0 until rows.length()) collected.put(rows.opt(i))
+            if (rows.length() < pageSize) break
+            start += pageSize
+            page++
+        }
+        return collected
+    }
+
+    /** 拉取可选学期列表（第一项为当前学期）。 */
+    suspend fun getTerms(uuid: String, cookie: String): List<TermOption> = withContext(Dispatchers.IO) {
+        val arr = fetchAllRows("Common/BaseData/GetKsXq", uuid, cookie, emptyMap(), 50, "Main/Index", "学期信息")
+        val out = LinkedHashMap<String, String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val code = pick(o, "Key", "Value", "Xq", "DqXq")
+            val label = pick(o, "Value", "Text", "Name", "Key")
+            if (code.isNotBlank() && out[code] == null) out[code] = label.ifBlank { code }
+        }
+        if (out.isEmpty()) throw JxauApiException("教务未返回可用学期列表")
+        out.map { TermOption(it.key, it.value) }
+    }
+
+    suspend fun getSystemInfo(uuid: String = "", cookie: String = ""): SemesterInfo = withContext(Dispatchers.IO) {
+        if (uuid.isNotBlank() && cookie.isNotBlank()) {
+            try {
+                val terms = getTerms(uuid, cookie)
+                val first = terms.first()
+                val (academicYear, termLabel) = formatTermCode(first.code, first.label)
+                return@withContext SemesterInfo(
+                    academicYear = academicYear,
+                    termName = termLabel,
+                    currentWeek = 1,
+                    totalWeeks = 20,
+                    currentXq = first.code,
+                    planXq = first.code,
+                )
+            } catch (e: JxauApiException) {
+                if (e.sessionExpired) throw e
+            }
+        }
+        val response = exchange("GET", base.toHttpUrl().newBuilder().addPathSegment("SystemService").addPathSegment("GetSystemXueqi").build(), cookie.ifBlank { null })
         val root = parseObject(response.body, response.code, "学期信息")
         requireOk(root, "学期信息")
         val item = dataArray(root).optJSONObject(0) ?: throw JxauApiException("教务系统未返回当前学期信息")
         val week = pick(item, "SkZhou", "SKZHOU", "DqZhou").toIntOrNull()?.coerceIn(1, 30) ?: 1
         val term = pick(item, "DqXqqc", "DqXQMC", "Xqmc")
+        val xqCode = pick(item, "DqXq", "Xq")
         SemesterInfo(
             academicYear = term.substringBefore("学年").takeIf { it.contains("学年") }.orEmpty(),
-            termName = term.ifBlank { DateUtils.semesterLabel(pick(item, "DqXq")) },
+            termName = term.ifBlank { DateUtils.semesterLabel(xqCode) },
             currentWeek = week,
             totalWeeks = maxOf(20, week),
-            currentXq = pick(item, "DqXq", "Xq"),
+            currentXq = if (xqCode.length == 5 && xqCode.all(Char::isDigit)) xqCode else xqCode,
             planXq = pick(item, "DqpkXq", "DqPkXq"),
             schoolName = pick(item, "XxName").ifBlank { "江西农业大学" },
         )
     }
 
-    suspend fun getUserInfo(cookieName: String, cookie: String, studentId: String): StudentProfile = withContext(Dispatchers.IO) {
-        val target = url(
-            "XueJiManage/XueJiManage/GetUserInfo",
-            pathArgs = listOf(cookieName),
-            query = mapOf("Xh" to studentId.trim()),
-        )
-        val raw = exchange("POST", target, cookie)
-        val root = parseObject(raw.body, raw.code, "个人信息")
-        requireOk(root, "个人信息")
-        val item = dataArray(root).optJSONObject(0) ?: throw JxauApiException("未查询到个人信息")
+    suspend fun getUserInfo(uuid: String, cookie: String, studentId: String): StudentProfile = withContext(Dispatchers.IO) {
+        val rows = fetchAllRows("XueJiManage/XueJiManage/GetUserInfo", uuid, cookie, emptyMap(), 20, "XueJiManage/XueJiManage/Index", "个人信息")
+        val item = rows.optJSONObject(0) ?: throw JxauApiException("未查询到个人信息")
         StudentProfile(
             studentId = pick(item, "Xh", "XH", "StudentId").ifBlank { studentId.trim() },
             name = pick(item, "Xm", "XM", "Name"),
-            className = pick(item, "Bjmc", "BJMC", "ClassName"),
-            major = pick(item, "Zymc", "ZYMC", "Major"),
-            college = pick(item, "Yxmc", "YXMC", "Department", "College"),
+            className = pick(item, "Bjmc", "Bj", "BJMC", "ClassName"),
+            major = pick(item, "Zymc", "ZyMc", "ZYMC", "Major"),
+            college = pick(item, "Yxmc", "YxMc", "YXMC", "Department", "College"),
         )
     }
 
-    suspend fun getTimetable(cookieName: String, cookie: String, xq: String): List<Course> = withContext<List<Course>>(Dispatchers.IO) {
-        val target = url(
-            "PaikeManage/KebiaoInfo/GetStudentKebiaoByXq",
-            pathArgs = listOf(cookieName),
-            query = mapOf("xq" to xq),
-        )
-        val raw = exchange("POST", target, cookie)
-        val root = parseObject(raw.body, raw.code, "课表")
-        requireOk(root, "课表")
+    suspend fun getTimetable(uuid: String, cookie: String, xq: String): List<Course> = withContext<List<Course>>(Dispatchers.IO) {
+        val root = JSONObject().put("Data", fetchAllRows("PaikeManage/KebiaoInfo/GetStudentKebiaoByXq", uuid, cookie, mapOf("xq" to xq), 1000, "PaikeManage/KebiaoInfo/StudentKebiao", "课表"))
         val parsed = parseCourses(root)
         UpstreamDetector.detectCourses(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
         return@withContext parsed
     }
 
-    suspend fun getGrades(cookieName: String, cookie: String): List<GradeRecord> = withContext<List<GradeRecord>>(Dispatchers.IO) {
-        val target = url("CJManage/GetXsCjByXh", pathArgs = listOf(cookieName))
-        val raw = exchange("POST", target, cookie)
-        val root = parseObject(raw.body, raw.code, "成绩")
-        requireOk(root, "成绩")
+    suspend fun getGrades(uuid: String, cookie: String): List<GradeRecord> = withContext<List<GradeRecord>>(Dispatchers.IO) {
+        val root = JSONObject().put("Data", fetchAllRows("SystemManage/CJManage/GetXsCjByXh", uuid, cookie, emptyMap(), 100, "SystemManage/PersonalScoreLookFor/PersonalScoreLookFor", "成绩"))
         val parsed = parseGrades(root)
         UpstreamDetector.detectGrades(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
         return@withContext parsed
     }
 
-    suspend fun getExams(cookieName: String, cookie: String, xq: String): List<ExamRecord> = withContext<List<ExamRecord>>(Dispatchers.IO) {
-        val target = url(
-            "KaoShiAnPaiChaXunManage/GetKaoShiInfo_Student",
-            pathArgs = listOf(cookieName),
-            query = mapOf("xq" to xq, "start" to "0", "limit" to "1000"),
-        )
-        val raw = exchange("POST", target, cookie)
-        val root = parseObject(raw.body, raw.code, "考试安排")
-        requireOk(root, "考试安排")
+    suspend fun getExams(uuid: String, cookie: String, xq: String): List<ExamRecord> = withContext<List<ExamRecord>>(Dispatchers.IO) {
+        val rows = fetchAllRows("PaiKaoManage/KaoShiAnPaiChaXunManage/GetKaoShiInfo_Student", uuid, cookie, mapOf("Xq" to xq, "xq" to xq), 200, "PaiKaoManage/KaoShiAnPaiChaXunManage/Index", "考试安排")
+        val root = JSONObject().put("Data", rows)
         val parsed = parseExams(root)
         UpstreamDetector.detectExams(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
         return@withContext parsed
@@ -389,6 +542,34 @@ class JxauApi(
             return date.toString() + (if (timePart.isNotEmpty()) " $timePart" else "") + (if (suffix.isNotEmpty()) "（$suffix）" else "")
         }
 
+        /** 把教务学期码（如 20261、2025-20262、2026-2027-1）规范为学年与显示名。 */
+        fun formatTermCode(code: String, label: String = ""): Pair<String, String> {
+            val c = code.trim()
+            val m = Regex("""^(\d{4})(\d)$""").matchEntire(c)
+            if (m != null) {
+                val y1 = m.groupValues[1].toInt()
+                val termNum = m.groupValues[2].toInt()
+                val yearText = "$y1-${y1 + 1}"
+                return yearText to "${yearText}学年 第${termNum}学期"
+            }
+            val m2 = Regex("""^(\d{4})-(\d{4})-(\d)$""").matchEntire(c)
+            if (m2 != null) {
+                val yearText = "${m2.groupValues[1]}-${m2.groupValues[2]}"
+                return yearText to "${yearText}学年 第${m2.groupValues[3]}学期"
+            }
+            if (label.isNotBlank()) return label.substringBefore("学年").let { it to label }
+            return "" to c.ifBlank { "当前学期" }
+        }
+
+        /** 课程行节次：优先 SjdText/Jieci/Jc 区间，其次 Sjd 大节号（1..6 -> (s-1)*2+1..s*2）。 */
+        private fun coursePeriods(item: JSONObject): Pair<Int, Int>? {
+            val direct = parsePeriods(pick(item, "Jieci", "JieCi", "Jc", "Skjc", "SjdText"))
+            if (direct != null && direct.first != direct.second) return direct
+            val sjd = pick(item, "Sjd", "sjd").toIntOrNull()
+            if (sjd != null && sjd in 1..6) return (sjd - 1) * 2 + 1 to sjd * 2
+            return direct ?: parsePeriods(pick(item, "Jieci", "JieCi", "Jc", "Skjc", "SjdText"))
+        }
+
         fun parseCourses(root: JSONObject): List<Course> {
             val arr = dataArrayStatic(root)
             val out = LinkedHashMap<String, Course>()
@@ -398,8 +579,7 @@ class JxauApi(
                 if (name.isBlank()) continue
                 val day = parseDay(pick(item, "XingQi", "XQJ", "xqj", "Skxq", "WeekDay", "Week"))
                 if (day !in 1..7) continue
-                val periodRaw = pick(item, "Jieci", "JieCi", "Jc", "Skjc", "JieShu", "SjdText")
-                val (start, end) = parsePeriods(periodRaw) ?: continue
+                val (start, end) = coursePeriods(item) ?: continue
                 val rawWeeks = pick(item, "SkZhou", "Skzhou", "ZhouCi", "Kczhou", "SkZc", "Weeks")
                 var weeks = parseWeeks(rawWeeks)
                 if (weeks.isEmpty()) weeks = (1..20).toList()
@@ -463,7 +643,7 @@ class JxauApi(
                 out += ExamRecord(
                     name = name,
                     time = formatExamTime(rawTime, ksday, kszhou),
-                    room = pick(item, "Ksdd", "KsDd", "ExamRoom", "Kszw"),
+                    room = pick(item, "Ksdd", "KsDd", "ExamRoom", "Ksbname", "Kszw").let { if (it.length < 200) it else "" },
                     invigilator = cleanInvigilators(pick(item, "Jkls", "JkJs", "Invigilator")),
                     type = type,
                     audience = pick(item, "Ksdx", "KsDx", "Audience"),

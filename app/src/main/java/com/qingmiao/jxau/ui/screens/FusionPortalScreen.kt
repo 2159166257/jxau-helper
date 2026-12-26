@@ -30,10 +30,10 @@ import com.qingmiao.jxau.ui.components.PageHero
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun FusionPortalScreen(onDismiss: () -> Unit) {
+fun FusionPortalScreen(onDismiss: () -> Unit, initialUrl: String = "https://portal.jxau.edu.cn/") {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var progress by remember { mutableIntStateOf(0) }
-    var currentUrl by remember { mutableStateOf("https://portal.jxau.edu.cn/") }
+    var currentUrl by remember { mutableStateOf(initialUrl) }
     var web by remember { mutableStateOf<WebView?>(null) }
     DisposableEffect(Unit) { onDispose { web?.apply { stopLoading(); removeAllViews(); destroy() }; web = null } }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -65,17 +65,21 @@ fun FusionPortalScreen(onDismiss: () -> Unit) {
                             val u = request.url?.toString().orEmpty()
                             // 官方门户、统一认证及学校域名保持在内置 WebView；其它外部链接交给系统浏览器。
                             val host = request.url?.host.orEmpty().lowercase()
-                            if (host.endsWith(".jxau.edu.cn") || host == "jxau.edu.cn") return false
+                            if (host.endsWith(".jxau.edu.cn") || host == "jxau.edu.cn" || host.endsWith("wanxiao.com") || host == "17wanxiao.com" || host.contains("wanxiao") || host.contains("alipay.com") || host.contains("qq.com") || host.contains("weixin") || host.contains("wx.qq.com")) return false
+                            if (u.startsWith("weixin://") || u.startsWith("alipays://") || u.startsWith("intent://")) {
+                                runCatching { view.context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, request.url)) }
+                                return true
+                            }
                             runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, request.url)) }
                             return true
                         }
                     }
                     webChromeClient = object : WebChromeClient() { override fun onProgressChanged(v: WebView?, newProgress: Int) { progress = newProgress } }
                     web = this
-                    loadUrl("https://portal.jxau.edu.cn/")
+                    loadUrl(initialUrl)
                 }
             },
-            update = { view -> if (view.url.isNullOrBlank()) view.loadUrl("https://portal.jxau.edu.cn/") },
+            update = { view -> if (view.url.isNullOrBlank()) view.loadUrl(initialUrl) },
         )
         Text("官方页面加载中…当前地址：${currentUrl.take(72)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp), maxLines = 1)
     }

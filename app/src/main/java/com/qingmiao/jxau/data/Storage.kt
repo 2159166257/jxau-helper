@@ -165,12 +165,14 @@ data class Credential(
     val cookie: String,
     val cookieName: String,
     val password: String = "",
+    val uuid: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("username", username)
         .put("cookie", cookie)
         .put("cookieName", cookieName)
         .put("password", password)
+        .put("uuid", uuid)
 
     companion object {
         fun fromJson(text: String): Credential? = runCatching {
@@ -179,7 +181,7 @@ data class Credential(
             val cookie = o.optString("cookie")
             val cookieName = o.optString("cookieName")
             if (username.isBlank() || cookie.isBlank() || cookieName.isBlank()) null
-            else Credential(username, cookie, cookieName, o.optString("password"))
+            else Credential(username, cookie, cookieName, o.optString("password"), o.optString("uuid"))
         }.getOrNull()
     }
 }

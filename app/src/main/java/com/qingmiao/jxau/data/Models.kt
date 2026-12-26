@@ -286,7 +286,7 @@ val DEFAULT_NAV_ORDER = listOf("home", "timetable", "grades", "life", "mine")
 val ACCENT_NAMES = listOf("green", "orange", "gold", "blue", "pink")
 
 /** 提醒类型开关的默认值与展示名；与 CampusAlert.kind 一一对应。 */
-val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup", "upstream")
+val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup", "upstream", "parcel")
 val ALERT_KIND_LABELS = mapOf(
     "todo" to "待办",
     "exam" to "考试",
@@ -298,6 +298,7 @@ val ALERT_KIND_LABELS = mapOf(
     "session" to "登录过期",
     "backup" to "备份过期",
     "upstream" to "上游接口异常",
+    "parcel" to "取件提醒",
 )
 
 /** 可编辑的校园服务入口；iconKey 用于 MineScreen 映射图标，tintKey 映射色板。 */
@@ -333,6 +334,7 @@ val DEFAULT_CAMPUS_SERVICES = listOf(
     CampusServiceEntry("融合门户", "统一身份认证与校内应用", "https://portal.jxau.edu.cn/", "dashboard", "orange"),
     CampusServiceEntry("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", "vpn", "gold"),
     CampusServiceEntry("图书馆", "馆藏检索与借阅服务", "https://lib.jxau.edu.cn/", "book", "pink"),
+    CampusServiceEntry("校园一卡通", "校园卡充值、挂失与官方校园码", "https://www.17wanxiao.com/", "credit_card", "blue"),
 )
 
 /** 官方更新源：公开 GitHub Releases API（仓库已更名为 jxau-helper）。 */
@@ -357,6 +359,7 @@ data class AppSettings(
     val backupReminderDays: Int = 3,
     val targetCredits: Double = 0.0,
     val customServices: List<CampusServiceEntry> = emptyList(),
+    val parcelReminderHours: Int = 24,
 ) {
     /** 老版本默认关闭自动检查；未显式设置过开关的老用户按新默认开启，用户手动关闭后保持关闭。 */
     val autoUpdateEnabled: Boolean get() = if (autoUpdateConfigured) autoUpdateCheck else true
@@ -383,6 +386,7 @@ data class AppSettings(
         .put("backupReminderDays", backupReminderDays)
         .put("targetCredits", targetCredits)
         .put("customServices", JSONArray().also { a -> customServices.forEach { a.put(it.toJson()) } })
+        .put("parcelReminderHours", parcelReminderHours)
 
     companion object {
         fun fromJson(o: JSONObject?): AppSettings {
@@ -423,6 +427,7 @@ data class AppSettings(
                 backupReminderDays = o?.optInt("backupReminderDays", 3)?.coerceIn(0, 30) ?: 3,
                 targetCredits = runCatching { o?.optDouble("targetCredits", 0.0) ?: 0.0 }.getOrDefault(0.0).coerceIn(0.0, 500.0),
                 customServices = services.take(20),
+                parcelReminderHours = (o?.optInt("parcelReminderHours", 24) ?: 24).coerceIn(0, 168),
             )
         }
     }
@@ -556,10 +561,11 @@ data class ParcelItem(
     val rawText: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val picked: Boolean = false,
+    val trackingNo: String = "",
 ) {
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("station", station).put("pickupCode", pickupCode).put("shelf", shelf).put("carrier", carrier).put("rawText", rawText).put("createdAt", createdAt).put("picked", picked)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("station", station).put("pickupCode", pickupCode).put("shelf", shelf).put("carrier", carrier).put("rawText", rawText).put("createdAt", createdAt).put("picked", picked).put("trackingNo", trackingNo)
     companion object {
-        fun fromJson(o: JSONObject) = ParcelItem(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optString("station"), o.optString("pickupCode"), o.optString("shelf"), o.optString("carrier"), o.optString("rawText"), o.optLong("createdAt", System.currentTimeMillis()), o.optBoolean("picked", false))
+        fun fromJson(o: JSONObject) = ParcelItem(o.optString("id").ifBlank { UUID.randomUUID().toString() }, o.optString("station"), o.optString("pickupCode"), o.optString("shelf"), o.optString("carrier"), o.optString("rawText"), o.optLong("createdAt", System.currentTimeMillis()), o.optBoolean("picked", false), o.optString("trackingNo"))
     }
 }
 

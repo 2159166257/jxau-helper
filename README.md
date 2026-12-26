@@ -4,8 +4,18 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.11.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.6 MB）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.12.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.7 MB）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.12.0：U净深度接入、取件码体验升级与校园卡入口
+
+`versionCode 22 / versionName 2.12.0`。沿用与 v2.5.1–v2.11.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **U净深度接入**：修复短信验证码双 `/api/v1/` 路径错误，接入凤凰平台 HMAC-SHA256 签名发码（BO 失败自动降级 ZA 兼容通道）；新增附近洗衣门店与空闲机位查询、按门店选机型/程序查看价格、扫码或手动输码查机器可用状态、进行中/待支付订单详情与**待支付订单二次确认取消**、暂停标记与精确剩余分钟数。下单与支付仍跳 U净 官方页面完成，应用内不代收代付。
+- **取件码体验升级**：支持一次粘贴多条快递短信批量识别取件码与运单号、自动按取件码+驿站去重；每条取件记录可一键复制、打开快递100物流查询、高德地图搜索驿站位置，并用 ZXing 在本地离线生成 Code128 取件码条码。新增「取件超时提醒」（默认 24 小时，0–96 小时可调，0 为关闭）。
+- **校园卡与校园码**：首页与「服务」页的「校园卡 / 校园码」占位改为真实可用的「校园卡与校园码」页：融合门户/一卡通入口直达与链接复制、本地离线生成学号 Code128 条码与自定义链接二维码（不上传学号、不生成伪造消费码）。
+- **教务与空教室协议修复**：教务请求 URL 路径内会话 UUID 与 Cookie 双重要求落地持久化；空教室查询按实测免 UUID 并加固 Cookie 匹配。
+- **验证**：新增 `ReleaseV212Test` JVM 单测，CI 执行 `testDebugUnitTest lintDebug assembleRelease` 并校验发布证书指纹。
 
 ## v2.11.0：隐私自检中心、课表写系统日历、三方合并冲突解决与上游变更防护
 

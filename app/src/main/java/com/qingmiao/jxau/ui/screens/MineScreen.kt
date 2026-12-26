@@ -145,6 +145,7 @@ fun MineScreen(
     onSetQuietHours: (Int, Int) -> Unit = { _, _ -> },
     onSetClassBeforeMinutes: (Int) -> Unit = {},
     onSetBackupReminderDays: (Int) -> Unit = {},
+    onSetParcelReminderHours: (Int) -> Unit = {},
     onMoveNavTab: (Int, Int) -> Unit,
     onResetNavOrder: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -476,6 +477,7 @@ fun MineScreen(
                     onSetQuietHours = onSetQuietHours,
                     onSetClassBeforeMinutes = onSetClassBeforeMinutes,
                     onSetBackupReminderDays = onSetBackupReminderDays,
+                    onSetParcelReminderHours = onSetParcelReminderHours,
                 )
             }
             item(key = "update") {
@@ -1053,6 +1055,7 @@ private fun AlertSettingsCard(
     onSetQuietHours: (Int, Int) -> Unit,
     onSetClassBeforeMinutes: (Int) -> Unit,
     onSetBackupReminderDays: (Int) -> Unit,
+    onSetParcelReminderHours: (Int) -> Unit = {},
 ) {
     val s = state.settings
     val enabled = remember(s.alertKinds) { s.alertKinds.toSet() }
@@ -1113,6 +1116,7 @@ private fun AlertSettingsCard(
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             StepperRow("上课前提醒", "${s.classBeforeMinutes} 分钟", 0, 60, 5) { onSetClassBeforeMinutes(it) }
             StepperRow("备份过期提醒", if (s.backupReminderDays <= 0) "关闭" else "${s.backupReminderDays} 天", 0, 30, 1) { onSetBackupReminderDays(it) }
+            StepperRow("取件超时提醒", if (s.parcelReminderHours <= 0) "关闭" else "${s.parcelReminderHours} 小时未取提醒", 0, 96, 12) { onSetParcelReminderHours(it) }
         }
     }
 }
