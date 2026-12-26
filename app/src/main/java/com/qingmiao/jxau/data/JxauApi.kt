@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlin.math.abs
 
-class JxauApiException(message: String, val sessionExpired: Boolean = false) : Exception(message)
+open class JxauApiException(message: String, val sessionExpired: Boolean = false) : Exception(message)
 
 class JxauUpstreamException(message: String) : JxauApiException(message)
 
@@ -166,7 +166,7 @@ class JxauApi(
         )
     }
 
-    suspend fun getTimetable(cookieName: String, cookie: String, xq: String): List<Course> = withContext(Dispatchers.IO) {
+    suspend fun getTimetable(cookieName: String, cookie: String, xq: String): List<Course> = withContext<List<Course>>(Dispatchers.IO) {
         val target = url(
             "PaikeManage/KebiaoInfo/GetStudentKebiaoByXq",
             pathArgs = listOf(cookieName),
@@ -179,7 +179,7 @@ class JxauApi(
         UpstreamDetector.detectCourses(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
     }
 
-    suspend fun getGrades(cookieName: String, cookie: String): List<GradeRecord> = withContext(Dispatchers.IO) {
+    suspend fun getGrades(cookieName: String, cookie: String): List<GradeRecord> = withContext<List<GradeRecord>>(Dispatchers.IO) {
         val target = url("CJManage/GetXsCjByXh", pathArgs = listOf(cookieName))
         val raw = exchange("POST", target, cookie)
         val root = parseObject(raw.body, raw.code, "成绩")
@@ -188,7 +188,7 @@ class JxauApi(
         UpstreamDetector.detectGrades(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
     }
 
-    suspend fun getExams(cookieName: String, cookie: String, xq: String): List<ExamRecord> = withContext(Dispatchers.IO) {
+    suspend fun getExams(cookieName: String, cookie: String, xq: String): List<ExamRecord> = withContext<List<ExamRecord>>(Dispatchers.IO) {
         val target = url(
             "KaoShiAnPaiChaXunManage/GetKaoShiInfo_Student",
             pathArgs = listOf(cookieName),
