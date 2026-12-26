@@ -50,7 +50,7 @@ class PrivacyCenter(private val context: Context) {
         val snapshots = runCatching { backupStore.list() }.getOrDefault(emptyList())
         val plainBackups = snapshots.count { snap ->
             val f = File(appContext.filesDir, "backups/${snap.fileName}")
-            val bytes = runCatching { if (f.exists()) f.inputStream().use { s -> s.readNBytes(1) } else byteArrayOf(0x7B) }.getOrDefault(byteArrayOf(0))
+            val bytes = runCatching { if (f.exists()) f.inputStream().use { s -> val b = s.read(); if (b >= 0) byteArrayOf(b.toByte()) else byteArrayOf() } else byteArrayOf(0x7B) }.getOrDefault(byteArrayOf(0))
             bytes.isNotEmpty() && bytes[0] == '{'.code.toByte()
         }
         val prefsSnapshot = appContext.getSharedPreferences("qingmiao_campus_jxau", Context.MODE_PRIVATE).getString("snapshot_v1", null)
