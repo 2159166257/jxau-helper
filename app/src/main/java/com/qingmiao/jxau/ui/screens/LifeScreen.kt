@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.AlertDialog
@@ -157,6 +158,7 @@ fun LifeScreen(
     onOpenSmartXg: () -> Unit,
     onOpenGqek: () -> Unit,
     onOpenFusion: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onNotify: (String) -> Unit,
 ) {
     val now = remember { ZonedDateTime.now() }
@@ -259,6 +261,7 @@ fun LifeScreen(
         onOpenSmartXg = onOpenSmartXg,
         onOpenGqek = onOpenGqek,
         onOpenFusion = onOpenFusion,
+        onOpenLibrary = onOpenLibrary,
                 onOpenUrl = { service ->
                     runCatching { uriHandler.openUri(service.url) }
                         .onFailure { onNotify("未找到可用浏览器，打不开${service.name}") }
@@ -817,6 +820,7 @@ private fun ToolsTab(
     onOpenSmartXg: () -> Unit,
     onOpenGqek: () -> Unit,
     onOpenFusion: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenUrl: (LifeService) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -962,6 +966,15 @@ private fun ToolsTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.AutoStories, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) } }
                     Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("赣青二课 · 学分与明细", style = MaterialTheme.typography.titleSmall); Text("原生验证码登录 · 第二课堂学分/学时只读查询", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item(key = "tools_library") {
+            QmCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), onClick = onOpenLibrary) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(40.dp)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.LocalLibrary, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(21.dp)) } }
+                    Spacer(Modifier.width(11.dp)); Column(Modifier.weight(1f)) { Text("图书馆 · 馆藏检索与找书", style = MaterialTheme.typography.titleSmall); Text("免登录查馆藏与在架册数 · 楼层书架位置 · 找书清单与待办", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

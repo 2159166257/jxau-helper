@@ -284,6 +284,87 @@ class JxauApi(
             return null
         }
 
+        /**
+         * 清理教务教师字段：真实返回常带工号前缀（"6615.张栩宁、6229.祝超超、6397.李洪涛"），
+         * 部分记录多教师无分隔粘连，统一拆分为姓名并以顿号连接。
+         */
+        fun cleanTeacherNames(raw: String): String {
+            val s = raw.trim()
+            if (s.isEmpty()) return ""
+            val byWorkId = Regex("\\d{2,8}\\s*[.、．]([^0-9、，,;；\\s]+)")
+                .findAll(s)
+                .map { it.groupValues[1].trim('(', ')', '（', '）') }
+                .filter { it.isNotEmpty() }
+                .toList()
+            val names = if (byWorkId.isNotEmpty()) {
+                byWorkId
+            } else {
+                s.split(Regex("[、，,;；/\\s]+"))
+                    .map { it.replace(Regex("^\\d{2,8}[.、．]?"), "").trim() }
+                    .filter { it.isNotEmpty() }
+            }
+            return names.distinct().joinToString("、")
+        }
+
+        private fun cleanInvigilators(raw: String): String =
+            raw.split(Regex("[,，、;；/\\s]+")).map { it.trim() }.filter { it.isNotEmpty() && it != "未定" }.distinct().joinToString("、")
+
+        /** 课程名优先取 Kcmc；Ksbname 常带教学班号（如 "中国近现代史纲要5106班"），去掉尾部班号作为兜底。 */
+        private fun cleanExamName(item: JSONObject): String {
+            val kcmc = pick(item, "Kcmc", "KcMc", "CourseName")
+            if (kcmc.isNotBlank()) return kcmc
+            val raw = pick(item, "Ksbname", "Ksmc", "ExamName", "KsKcmc")
+            return raw.replace(Regex("\\d{3,6}班$"), "").trim()
+        }
+
+        /** 规范化教务考试字符串："2027-1-5第19周星期二上午9：00-11：00" → "2027-01-05 09:00-11:00（周二 · 第19周）"。 */
+        fun formatExamTime(rawTime: String, ksday: String = "", kszhou: String = ""): String {
+            val s = DateUtils.normalizeClockText(rawTime)
+            val dateRegex = Regex("(\\d{4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})日?")
+            val dm = dateRegex.find(s) ?: dateRegex.find(ksday)
+            if (dm == null) {
+                if (s.isBlank() || s == "未定" || s == "未排") return ""
+                return s
+            }
+            val date = runCatching {
+                java.time.LocalDate.of(dm.groupValues[1].toInt(), dm.groupValues[2].toInt(), dm.groupValues[3].toInt())
+            }.getOrNull() ?: return ""
+            val tail = if (dateRegex.find(s) != null) s.substring(dm.range.last + 1) else s
+            val range = Regex("(\\d{1,2}):(\\d{2})\\s*-\\s*(\\d{1,2}):(\\d{2})").find(tail)
+            fun adjustHour(h: Int): Int {
+                val period = when {
+                    tail.contains("晚上") || tail.contains("晚") -> 12
+                    tail.contains("下午") -> 12
+                    tail.contains("中午") -> 12
+                    else -> 0
+                }
+                return when {
+                    period == 12 && h in 1..11 -> h + 12
+                    else -> h
+                }
+            }
+            val timePart = if (range != null) {
+                val h1 = adjustHour(range.groupValues[1].toInt()).toString().padStart(2, '0')
+                val m1 = range.groupValues[2]
+                val h2 = adjustHour(range.groupValues[3].toInt()).toString().padStart(2, '0')
+                val m2 = range.groupValues[4]
+                "$h1:$m1-$h2:$m2"
+            } else {
+                val t = Regex("(\\d{1,2}):(\\d{2})").find(tail)
+                if (t != null) "${adjustHour(t.groupValues[1].toInt()).toString().padStart(2, '0')}:${t.groupValues[2]}" else ""
+            }
+            val canonicalSimple = Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}-\\d{2}:\\d{2}").matches(s.trim()) &&
+                s.trim().startsWith(date.toString()) && s.substring(11) == timePart
+            if (canonicalSimple) return s.trim()
+            val weekText = Regex("第(\\d{1,2})周").find(rawTime)?.groupValues?.get(1)?.toIntOrNull()?.let { "第${it}周" }
+                ?: kszhou.trim().takeIf { it.matches(Regex("\\d{1,2}")) }?.let { "第${it.toInt()}周" }
+                ?: ""
+            val weekday = DateUtils.weekdayShort(date.dayOfWeek.value)
+            val suffix = listOfNotNull(weekday.takeIf { it.isNotBlank() }, weekText.takeIf { it.isNotEmpty() })
+                .joinToString(" · ")
+            return date.toString() + (if (timePart.isNotEmpty()) " $timePart" else "") + (if (suffix.isNotEmpty()) "（$suffix）" else "")
+        }
+
         fun parseCourses(root: JSONObject): List<Course> {
             val arr = root.optJSONArray("Data") ?: root.optJSONArray("data") ?: JSONArray()
             val out = LinkedHashMap<String, Course>()
@@ -299,7 +380,7 @@ class JxauApi(
                 var weeks = parseWeeks(rawWeeks)
                 if (weeks.isEmpty()) weeks = (1..20).toList()
                 val room = pick(item, "Skdd", "Skddmc", "Jsmc", "Classroom", "Room")
-                val teacher = pick(item, "Rkls", "Rkjs", "Teacher", "Jsxm", "Rkjsxm")
+                val teacher = cleanTeacherNames(pick(item, "Rkls", "Rkjs", "Teacher", "Jsxm", "Rkjsxm"))
                 val key = listOf(name, day, start, end, room, teacher, weeks.joinToString(",")).joinToString("|")
                 if (out.containsKey(key)) continue
                 val credit = pick(item, "Xf", "Credit", "KcXf").toDoubleOrNull()
@@ -348,16 +429,22 @@ class JxauApi(
             val out = mutableListOf<ExamRecord>()
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
-                val name = pick(item, "Ksbname", "Ksmc", "Kcmc", "ExamName", "KsKcmc")
+                val name = cleanExamName(item)
                 if (name.isBlank()) continue
+                val rawTime = pick(item, "KsSj", "Kssj", "KssjText", "ExamTime", "Ksrq")
+                val ksday = pick(item, "Ksday").takeIf { it.matches(Regex("\\d{4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}")) }.orEmpty()
+                val kszhou = pick(item, "Kszhou")
+                val type = pick(item, "Khfs").ifBlank { pick(item, "Kslb", "KsLb", "ExamType") }
+                val dateHint = ksday.ifBlank { formatExamTime(rawTime, ksday, "").substringBefore(' ') }
                 out += ExamRecord(
                     name = name,
-                    time = pick(item, "KsSj", "Kssj", "KssjText", "ExamTime", "Ksrq"),
+                    time = formatExamTime(rawTime, ksday, kszhou),
                     room = pick(item, "Ksdd", "KsDd", "ExamRoom", "Kszw"),
-                    invigilator = pick(item, "Jkls", "JkJs", "Invigilator"),
-                    type = pick(item, "Kslb", "KsLb", "ExamType"),
+                    invigilator = cleanInvigilators(pick(item, "Jkls", "JkJs", "Invigilator")),
+                    type = type,
                     audience = pick(item, "Ksdx", "KsDx", "Audience"),
                     category = pick(item, "Kclb", "KcLb", "Category"),
+                    dateHint = dateHint.takeIf { it.matches(Regex("\\d{4}-\\d{1,2}-\\d{1,2}")) || it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }.orEmpty(),
                 )
             }
             return out

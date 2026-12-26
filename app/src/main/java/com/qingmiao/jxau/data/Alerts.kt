@@ -50,7 +50,7 @@ object AlertEvaluator {
         }
 
         state.exams.forEach { exam ->
-            val date = DateUtils.examDateTime(exam)?.toLocalDate() ?: return@forEach
+            val date = DateUtils.examStartDateTime(exam)?.toLocalDate() ?: return@forEach
             val days = ChronoUnit.DAYS.between(today, date)
             if (days in 0L..7L) {
                 val whenText = when (days) {

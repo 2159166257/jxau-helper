@@ -26,7 +26,12 @@ data class TodayAgenda(
  * 聚合未来 7 天内需要处理的事项：学习通作业、待办、考试、倒计时与电费低余额。
  * 纯函数，便于单元测试；所有计算只基于本机已保存的数据。
  */
-fun buildTodayAgenda(state: PersistedState, works: List<XxtWork>, today: LocalDate = LocalDate.now()): TodayAgenda {
+fun buildTodayAgenda(
+    state: PersistedState,
+    works: List<XxtWork>,
+    today: LocalDate = LocalDate.now(),
+    now: java.time.LocalDateTime = if (today == LocalDate.now()) java.time.LocalDateTime.now() else today.atStartOfDay(),
+): TodayAgenda {
     val lines = mutableListOf<Pair<Int, AgendaLine>>()
     fun add(order: Int, line: AgendaLine) = lines.add(order to line)
 
@@ -47,7 +52,9 @@ fun buildTodayAgenda(state: PersistedState, works: List<XxtWork>, today: LocalDa
     }
 
     state.exams.forEach { exam ->
-        val time: LocalDateTime = DateUtils.examDateTime(exam) ?: return@forEach
+        val end = DateUtils.examEndDateTime(exam) ?: return@forEach
+        if (end.isBefore(now)) return@forEach
+        val time: LocalDateTime = DateUtils.examStartDateTime(exam) ?: return@forEach
         val days = java.time.temporal.ChronoUnit.DAYS.between(today, time.toLocalDate())
         if (days >= 0 && days <= 14) {
             val detail = "${time.monthValue}月${time.dayOfMonth}日 ${String.format("%02d:%02d", time.hour, time.minute)}" +
@@ -77,8 +84,10 @@ fun buildTodayAgenda(state: PersistedState, works: List<XxtWork>, today: LocalDa
             if (todo.done) false else DateUtils.parseDate(todo.dueDate)?.let { !it.isAfter(today) } == true
         },
         upcomingExams = state.exams.count { exam ->
-            val time = DateUtils.examDateTime(exam) ?: return@count false
-            val days = java.time.temporal.ChronoUnit.DAYS.between(today, time.toLocalDate())
+            val start = DateUtils.examStartDateTime(exam) ?: return@count false
+            val end = DateUtils.examEndDateTime(exam) ?: start
+            if (end.isBefore(now)) return@count false
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, start.toLocalDate())
             days >= 0 && days <= 14
         },
         upcomingCountdowns = state.countdowns.count { event ->

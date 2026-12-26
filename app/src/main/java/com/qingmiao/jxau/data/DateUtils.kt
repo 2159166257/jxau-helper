@@ -98,20 +98,69 @@ object DateUtils {
         return t
     }
 
-    fun examDateTime(exam: ExamRecord): LocalDateTime? {
+    /** 全角/中文标点统一为半角，避免 9：00-11：00 解析不到时间而误当作午夜 00:00。 */
+    fun normalizeClockText(raw: String): String = raw
+        .replace('：', ':')
+        .replace('－', '-')
+        .replace('—', '-')
+        .replace('–', '-')
+        .replace('～', '-')
+        .replace('~', '-')
+        .trim()
+
+    private fun extractDateFrom(text: String): LocalDate? {
+        val m = Regex("(\\d{4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})").find(text) ?: return null
+        return runCatching {
+            LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+        }.getOrNull()
+    }
+
+    private fun extractTimeAfter(text: String): LocalTime? {
+        val t = Regex("(\\d{1,2}):(\\d{2})").find(normalizeClockText(text)) ?: return null
+        val h = t.groupValues[1].toIntOrNull() ?: return null
+        val m = t.groupValues[2].toIntOrNull() ?: return null
+        return runCatching { LocalTime.of(h, m) }.getOrNull()
+    }
+
+    fun examDateTime(exam: ExamRecord): LocalDateTime? = examStartDateTime(exam)
+
+    /** 考试开始时间；未排到时间的考试返回 null（不再伪造 00:00 之外的时间）。 */
+    fun examStartDateTime(exam: ExamRecord): LocalDateTime? {
         val s = exam.time.trim()
-        if (s.isEmpty()) return null
-        val d = Regex("(\\d{4})[-/.年](\\d{1,2})[-/.月](\\d{1,2})").find(s) ?: return null
-        val date = runCatching {
-            LocalDate.of(d.groupValues[1].toInt(), d.groupValues[2].toInt(), d.groupValues[3].toInt())
-        }.getOrNull() ?: return null
-        val t = Regex("(\\d{1,2}):(\\d{2})").find(s.substring(d.range.last + 1))
-        val time = if (t != null) {
-            runCatching { LocalTime.of(t.groupValues[1].toInt(), t.groupValues[2].toInt()) }.getOrDefault(LocalTime.MIDNIGHT)
-        } else LocalTime.MIDNIGHT
+        val date = extractDateFrom(s) ?: extractDateFrom(exam.dateHint) ?: return null
+        val m = Regex("\\d{4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?").find(s)
+        val tail = if (m != null) s.substring(m.range.last + 1) else ""
+        val time = extractTimeAfter(tail) ?: return null
         return LocalDateTime.of(date, time)
     }
 
+    /** 考试结束时间：优先取时间段（09:00-11:00）右端点，否则默认按 120 分钟估算。 */
+    fun examEndDateTime(exam: ExamRecord): LocalDateTime? {
+        val start = examStartDateTime(exam) ?: return null
+        val s = normalizeClockText(exam.time)
+        val m = Regex("(\\d{1,2}):(\\d{2})\\s*-\\s*(\\d{1,2}):(\\d{2})").find(s)
+        if (m != null) {
+            val end = runCatching {
+                LocalTime.of(m.groupValues[3].toInt(), m.groupValues[4].toInt())
+            }.getOrNull()
+            if (end != null) {
+                var endDt = LocalDateTime.of(start.toLocalDate(), end)
+                if (!endDt.isAfter(start)) endDt = endDt.plusDays(1)
+                return endDt
+            }
+        }
+        return start.plusMinutes(120)
+    }
+
+    fun examTimeRange(exam: ExamRecord): String? {
+        val s = normalizeClockText(exam.time)
+        val m = Regex("(\\d{1,2}):(\\d{2})\\s*-\\s*(\\d{1,2}):(\\d{2})").find(s) ?: return null
+        return "${m.groupValues[1].padStart(2, '0')}:${m.groupValues[2]} - ${m.groupValues[3].padStart(2, '0')}:${m.groupValues[4]}"
+    }
+
     fun sortExams(exams: List<ExamRecord>): List<ExamRecord> =
-        exams.sortedWith(compareBy<ExamRecord> { examDateTime(it) == null }.thenBy { examDateTime(it) ?: LocalDateTime.MAX })
+        exams.sortedWith(
+            compareBy<ExamRecord> { examStartDateTime(it) == null }
+                .thenBy { examStartDateTime(it) ?: LocalDateTime.MAX },
+        )
 }

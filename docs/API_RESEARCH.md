@@ -103,7 +103,37 @@ POST https://jwgl.jxau.edu.cn/User/UserLoginForCline?username=<学号>&password=
 - 余额提醒：最近一次电费记录 `balance <= lowBalanceThreshold`（默认 10.0）时，首页今日面板与本地通知会生成低余额提醒；阈值可在生活设置中调整，设为 0 关闭。
 - 验证边界：接口字段来自公开探测与历史记录，未使用真实账号在设备上完成绑定与余额查询；如上游变更字段，会给出「平台未返回用户 ID」「平台未返回余额」等可读错误。
 
-## 7. 参考来源
+## 7. 图书馆汇文 OPAC 公开接口（v2.8.0 新增，已实测）
+
+学校图书馆「我的图书馆 / 统一检索」前端为汇文 libsp（`https://mfindjxau.libsp.cn`，桌面端 `https://findjxau.libsp.cn`），检索与馆藏位置接口**无需登录**，返回 JSON。
+
+公共请求头（缺一不可，否则后端按默认分馆返回或拒绝）：
+- `groupCode: 200446`（江农馆代码）
+- `mappingPath: ""`
+- `Origin: https://mfindjxau.libsp.cn`、`Referer: https://mfindjxau.libsp.cn/`、`Content-Type: application/json;charset=UTF-8`（POST）
+
+接口序列：
+1. `POST /find/unify/search`
+   - 请求体：`{"searchField":"keyWord|title|author|callNo","searchFieldContent":"<关键词>","page":1,"rows":20,"platform":0,"docCode":[null],"sortField":"relevance","sortClause":"desc"}`。
+   - 响应：`data.numFound`（总条数）、`data.searchResult[]`，常用字段：`recordId`、`title`、`author`、`publisher`、`publishYear`、`isbn`、`callNo`（数组）/ `callNoOne`、`physicalCount`（纸本复本数）、`onShelfCountI`（在架册数）、`adstract`（摘要，注意拼写就是 `adstract`）、`docName`。标题/作者/摘要可能含 `<b>`、`<em>` 高亮标签与 `&nbsp;`，客户端已清洗。
+2. `POST /find/physical/groupitems`
+   - 请求体：`{"recordId":"<recordId>","page":1,"rows":200,"isUnify":true}`。
+   - 响应：`data.totalCount`、`data.list[]`，字段：`itemId`、`callNo`、`locationName`（固定馆藏地）、`curLocationName`（当前实际所在馆藏地，可能为临时书库/密集书库，展示时优先于 `locationName`）、`processType`（如 `"在架"`、`"借出-应还日期:2027-02-16"`）、`processTypeCode`（`411`=在架可借，`412`=借出）、`itemPolicyName`。
+   - 边界实测：没有纸本复本的书目（`physicalCount=0`，例如部分电子/随书资源）该接口返回 `{"success":false,"errCode":9999,"message":"系统访问中断，请稍后再试！","data":null}`，客户端将其按「暂无纸本馆藏位置」空列表处理而非报错；`search` 接口遇到 `success=false` 则抛出可读 `message`。
+3. `GET /find/searchResultDetail/getDetail?recordId=<recordId>&isUnify=true`
+   - 响应：`data.baseMarcInfoDto`（`title`、`author`/`cleanAuthor`、`publisher`、`publishYear`、`isbn`、`pubPlace` 等，空值为字符串 `"None"` 或 JSON null，客户端已过滤）与 `data.bean2List[]`（`{key, description, fieldVal}`，如 `cnb04` 出版发行项、`cnb17` 载体形态项、`cnb29` 主题词），客户端提取后拼入详情页并去除 HTML 标签。
+
+个人借阅与登录（v2.8.0 仅外链，不在 App 内保存凭据）：
+- 馆配配置 `/find/findConfig/getFindConfig` 实测 `normalLogin=1`、`passportLogin=0`、`unifieAuthen=1`，推荐统一身份认证入口：`https://unified-auth.chaoxing.com/login_auth/jxau/init?refer=https://findjxau.libsp.cn/find/sso/login/jxau/0?pageType=0%26navigation=1`。
+- 读者借阅查询需先经 SSO 建立会话后调读者服务接口；为避免在第三方客户端保存图书馆密码/会话，本版「我的借阅」仅提供官方认证跳转与操作指引。
+
+## 8. 教务接口真实返回字段修正（v2.8.0）
+
+用真实账号返回的 `timetable.json` / `exams.json` 样本核对后修正：
+- 课表教师字段 `Rkls` 带工号前缀（`4676.何钢`）且多教师可能无分隔粘连（`6615.张栩宁6229.祝超超`），`JxauApi.cleanTeacherNames` 以工号边界切分并去重；周次 `SkZhou` 形如 `"5,7-13"`（`5,7-13` 不含第 6 周），由 `parseWeeks` 精确展开。
+- 考试字段：`Kcmc` 为干净课程名，`Ksbname` 为教学班名（含 `5106班` 后缀）；`KsSj` 形如 `"2027-1-5第19周星期二上午9：00-11：00"`（全角冒号，晚间写作 `晚上7：00-9：00`），未排考时 `KsSj=null`、`Ksday="未定"`、`Kszhou="未定"`、`Ksdd=null`。`formatExamTime` 规范全角冒号并按上午/下午/晚上换算 24 小时制；`DateUtils.examStartDateTime` / `examEndDateTime` 要求同时存在日期与有效时间区间，缺失时返回 `null`，UI 归入「时间待定」。
+
+## 9. 参考来源
 
 - 江西农业大学教务管理信息系统：<https://jwgl.jxau.edu.cn/>
 - 江西农业大学教务处：<https://jwc.jxau.edu.cn/>

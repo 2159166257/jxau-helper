@@ -64,10 +64,17 @@ fun ExamsScreen(
     val now = LocalDateTime.now()
     val today = LocalDate.now()
     val sorted = remember(state.exams) { DateUtils.sortExams(state.exams) }
-    val upcoming = sorted.filter { exam -> DateUtils.examDateTime(exam)?.isBefore(now) != true }
-    val past = sorted.filter { exam -> DateUtils.examDateTime(exam)?.isBefore(now) == true }
-        .sortedByDescending { DateUtils.examDateTime(it) }
-    val nextExam = upcoming.firstOrNull { DateUtils.examDateTime(it) != null }
+    val upcoming = sorted.filter { exam ->
+        val end = DateUtils.examEndDateTime(exam)
+        end == null || !end.isBefore(now)
+    }
+    val past = sorted.filter { exam ->
+        val end = DateUtils.examEndDateTime(exam)
+        end != null && end.isBefore(now)
+    }.sortedByDescending { DateUtils.examStartDateTime(it) }
+    val scheduled = upcoming.filter { DateUtils.examStartDateTime(it) != null }
+    val unscheduled = upcoming.filter { DateUtils.examStartDateTime(it) == null }
+    val nextExam = scheduled.firstOrNull()
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageHero(
@@ -99,7 +106,7 @@ fun ExamsScreen(
             } else {
                 if (nextExam != null) {
                     item(key = "next_exam") {
-                        val dt = DateUtils.examDateTime(nextExam)!!
+                        val dt = DateUtils.examStartDateTime(nextExam)!!
                         val days = ChronoUnit.DAYS.between(today, dt.toLocalDate()).coerceAtLeast(0)
                         NextExamBanner(
                             exam = nextExam,
@@ -108,13 +115,23 @@ fun ExamsScreen(
                         )
                     }
                 }
-                if (upcoming.isNotEmpty()) {
+                if (scheduled.isNotEmpty()) {
                     item(key = "upcoming_header") {
                         Box(Modifier.padding(horizontal = 20.dp)) {
-                            SectionHeader("即将到来", subtitle = "共 ${upcoming.size} 场 · 按时间排序")
+                            SectionHeader("即将到来", subtitle = "共 ${scheduled.size} 场 · 按开考时间排序")
                         }
                     }
-                    items(upcoming, key = { "up_${it.id}" }) { exam ->
+                    items(scheduled, key = { "up_${it.id}" }) { exam ->
+                        ExamCard(exam, upcoming = true, modifier = Modifier.padding(horizontal = 20.dp))
+                    }
+                }
+                if (unscheduled.isNotEmpty()) {
+                    item(key = "unscheduled_header") {
+                        Box(Modifier.padding(horizontal = 20.dp).padding(top = 6.dp)) {
+                            SectionHeader("时间待定", subtitle = "共 ${unscheduled.size} 场 · 教务尚未排定具体场次，请留意教务处通知")
+                        }
+                    }
+                    items(unscheduled, key = { "tbd_${it.id}" }) { exam ->
                         ExamCard(exam, upcoming = true, modifier = Modifier.padding(horizontal = 20.dp))
                     }
                 }
@@ -166,7 +183,7 @@ private fun NextExamBanner(exam: ExamRecord, daysLeft: Long, modifier: Modifier 
             )
             Spacer(Modifier.height(5.dp))
             Text(
-                exam.time.ifBlank { "时间待定" } + if (exam.room.isNotBlank()) " · ${exam.room}" else "",
+                examTimeLabel(exam) + if (exam.room.isNotBlank()) " · ${exam.room}" else "",
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = 12.sp,
                 maxLines = 2,
@@ -236,7 +253,7 @@ private fun ExamCard(exam: ExamRecord, upcoming: Boolean, modifier: Modifier = M
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                IconLine(Icons.Rounded.Schedule, exam.time.ifBlank { "考试时间待定" })
+                IconLine(Icons.Rounded.Schedule, examTimeLabel(exam))
                 Spacer(Modifier.height(5.dp))
                 IconLine(Icons.Rounded.LocationOn, "考场：" + exam.room.ifBlank { "待定" })
                 if (exam.invigilator.isNotBlank()) {
@@ -265,6 +282,12 @@ private fun ExamCard(exam: ExamRecord, upcoming: Boolean, modifier: Modifier = M
             }
         }
     }
+}
+
+@Composable
+private fun examTimeLabel(exam: ExamRecord): String {
+    val s = exam.time.ifBlank { return "考试时间待定" }
+    return if (s.contains("（")) s.substringBefore("（").trim() else s
 }
 
 @Composable

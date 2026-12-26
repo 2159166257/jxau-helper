@@ -60,6 +60,7 @@ import com.qingmiao.jxau.ui.screens.HuishuiScreen
 import com.qingmiao.jxau.ui.screens.SmartXgScreen
 import com.qingmiao.jxau.ui.screens.GqekScreen
 import com.qingmiao.jxau.ui.screens.FusionPortalScreen
+import com.qingmiao.jxau.ui.screens.LibraryScreen
 import com.qingmiao.jxau.ui.screens.HomeScreen
 import com.qingmiao.jxau.ui.screens.LifeScreen
 import com.qingmiao.jxau.ui.screens.LoginScreen
@@ -130,6 +131,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var smartXgVisible by rememberSaveable { mutableStateOf(false) }
             var gqekVisible by rememberSaveable { mutableStateOf(false) }
             var fusionVisible by rememberSaveable { mutableStateOf(false) }
+            var libraryVisible by rememberSaveable { mutableStateOf(false) }
 
             // 通知、桌面小组件、长按快捷方式通过 Intent extra 指定目标页面。
             LaunchedEffect(route) {
@@ -147,6 +149,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "electricity" -> electricityVisible = true
                     "countdown" -> countdownVisible = true
                     "backup" -> backupVisible = true
+                    "library" -> libraryVisible = true
                 }
                 onRouteConsumed()
             }
@@ -270,6 +273,13 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     BackHandler { fusionVisible = false }
                     FusionPortalScreen(onDismiss = { fusionVisible = false })
                 }
+                libraryVisible -> {
+                    BackHandler { libraryVisible = false }
+                    LibraryScreen(
+                        onDismiss = { libraryVisible = false },
+                        onAddTodo = { vm.saveTodo(it) },
+                    )
+                }
                 else -> {
                     BackHandler(enabled = tab != MainTab.HOME) { tabName = MainTab.HOME.name }
                     MainScaffold(
@@ -297,6 +307,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenSmartXg = { smartXgVisible = true },
                         onOpenGqek = { gqekVisible = true },
                         onOpenFusion = { fusionVisible = true },
+                        onOpenLibrary = { libraryVisible = true },
                     )
                 }
             }
@@ -324,6 +335,7 @@ private fun MainScaffold(
     onOpenSmartXg: () -> Unit,
     onOpenGqek: () -> Unit,
     onOpenFusion: () -> Unit,
+    onOpenLibrary: () -> Unit,
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -383,6 +395,7 @@ private fun MainScaffold(
                     onOpenLogin = vm::openLogin,
                     onOpenXxt = onOpenXxt,
                     onOpenElectricity = onOpenElectricity,
+                    onOpenLibrary = onOpenLibrary,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
                     state = state,
@@ -421,6 +434,7 @@ private fun MainScaffold(
                     onOpenSmartXg = onOpenSmartXg,
                     onOpenGqek = onOpenGqek,
                     onOpenFusion = onOpenFusion,
+                    onOpenLibrary = onOpenLibrary,
                 )
                 MainTab.EXAMS -> ExamsScreen(
                     state = state,

@@ -21,8 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.LocationOn
@@ -103,6 +105,7 @@ fun HomeScreen(
     onOpenLogin: () -> Unit,
     onOpenXxt: () -> Unit = {},
     onOpenElectricity: () -> Unit = {},
+    onOpenLibrary: () -> Unit = {},
 ) {
     val today = LocalDate.now()
     val now = LocalTime.now()
@@ -296,6 +299,52 @@ fun HomeScreen(
                     QuickAction(Icons.Rounded.BarChart, "成绩单", QmBrand.Leaf, Modifier.weight(1f), onClick = onOpenGrades)
                     QuickAction(Icons.Rounded.Assignment, "考试安排", Color(0xFFD99A2B), Modifier.weight(1f), onClick = onOpenExams)
                     QuickAction(Icons.Rounded.Restaurant, "生活助手", Color(0xFFD9772B), Modifier.weight(1f), onClick = onOpenLife)
+                }
+            }
+        }
+
+        item(key = "campus_quick_tools") {
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                QmCard(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    onClick = onOpenLibrary,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.AutoStories,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text("查馆藏", style = MaterialTheme.typography.titleSmall, fontSize = 13.sp)
+                            Text("图书馆找书", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                QmCard(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    onClick = onOpenElectricity,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = Color(0xFFD99A2B),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text("查电费", style = MaterialTheme.typography.titleSmall, fontSize = 13.sp)
+                            Text("宿舍余额与电量", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }

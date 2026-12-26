@@ -241,6 +241,7 @@ data class ExamRecord(
     val type: String = "",
     val audience: String = "",
     val category: String = "",
+    val dateHint: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -251,6 +252,7 @@ data class ExamRecord(
         .put("type", type)
         .put("audience", audience)
         .put("category", category)
+        .put("dateHint", dateHint)
 
     companion object {
         fun fromJson(o: JSONObject) = ExamRecord(
@@ -262,6 +264,7 @@ data class ExamRecord(
             type = o.optString("type"),
             audience = o.optString("audience"),
             category = o.optString("category"),
+            dateHint = o.optString("dateHint"),
         )
     }
 }

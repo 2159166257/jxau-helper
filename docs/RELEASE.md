@@ -10,7 +10,7 @@
 - `versionName`：语义化版本号，例如 `2.6.0`；
 - 更新 README 顶部版本说明与校验值、`CHANGELOG.md` 与 `docs/RELEASE.md` 的版本记录。
 
-v2.7.0 对应 `versionCode 17 / versionName 2.7.0`。
+v2.8.0 对应 `versionCode 18 / versionName 2.8.0`（上一版 v2.7.0 为 `versionCode 17`）。
 
 ## 2. 签名证书
 
@@ -88,3 +88,11 @@ Get-FileHash dist\jiangnong-helper-v2.7.0.apk -Algorithm SHA256
 - SHA-256：以对应 Release 的 `jiangnong-helper-v2.7.0.apk.sha256` 附件为准（应用内更新会强校验该摘要）
 - versionCode：`17`；versionName：`2.7.0`；包名：`com.qingmiao.jxau`
 - minSdk：`26`；targetSdk：`36`；Release 开启 R8 + 资源压缩
+
+## 7. v2.8.0 发布说明
+
+**v2.8.0**
+- 文件名：`jiangnong-helper-v2.8.0.apk`（及同名 `.sha256`）
+- SHA-256：以 Release 的 `.sha256` 附件与 GitHub 资产 `digest` 为准（应用内更新强校验）
+- versionCode：`18`；versionName：`2.8.0`；包名：`com.qingmiao.jxau`
+- minSdk：`26`；targetSdk：`36`；Release 开启 R8 + 资源压缩；证书指纹必须与 `AA71DDEE…41A1CE` 一致
