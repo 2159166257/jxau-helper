@@ -130,7 +130,11 @@ fun EncryptedBackupDialog(
         title = { Text(if (isExport) "导出加密备份" else "导入加密备份") },
         text = {
             Column {
-                Text(if (isExport) "用口令加密当前数据（PBKDF2 + AES-256-GCM），请妥善保存口令，遗失后无法找回。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = if (isExport) "用口令加密当前数据（PBKDF2 + AES-256-GCM），请妥善保存口令，遗失后无法找回。" else "输入导出时使用的口令以解密并导入备份。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(value = password, onValueChange = { password = it; error = null }, label = { Text("备份口令") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))

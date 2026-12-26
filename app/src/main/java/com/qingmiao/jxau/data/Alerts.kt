@@ -215,6 +215,18 @@ object AlertEvaluator {
     private fun gradeKey(g: GradeRecord): String =
         listOf(g.courseName.trim(), g.semester.trim(), g.scoreText.trim()).joinToString("|")
 
+    /** 对比前后两次同步结果，只对新增或成绩发生变化的课程生成提醒。 */
+    fun gradeAlerts(previous: List<GradeRecord>, current: List<GradeRecord>): List<CampusAlert> {
+        val old = previous.map(::gradeKey).toSet()
+        return current.filter { gradeKey(it) !in old && it.courseName.isNotBlank() }.map { g ->
+            val semester = g.semester.takeIf { it.isNotBlank() }?.let { " · ${DateUtils.semesterLabel(it)}" } ?: ""
+            CampusAlert(
+                id = "grade:${gradeKey(g)}", kind = "grade", title = "成绩更新",
+                body = "${g.courseName} · ${g.scoreText}$semester", route = "grades", priority = 3,
+            )
+        }
+    }
+
     /** 学业进度：按成绩记录计算已获学分、平均绩点与距目标学分进度。 */
     fun academicProgress(state: PersistedState): AcademicProgress {
         val stats = computeGradeStats(state.grades)
@@ -227,8 +239,7 @@ object AlertEvaluator {
             progress = if (target > 0.0) (stats.earnedCredits / target * 100.0).roundToInt().coerceIn(0, 100) else 0,
         )
     }
-
-}
+}()
 
 data class AcademicProgress(
     val earnedCredits: Double = 0.0,
@@ -237,16 +248,3 @@ data class AcademicProgress(
     val targetCredits: Double = 0.0,
     val progress: Int = 0,
 )
-
-    /** 对比前后两次同步结果，只对新增或成绩发生变化的课程生成提醒。 */
-    fun gradeAlerts(previous: List<GradeRecord>, current: List<GradeRecord>): List<CampusAlert> {
-        val old = previous.map(::gradeKey).toSet()
-        return current.filter { gradeKey(it) !in old && it.courseName.isNotBlank() }.map { g ->
-            val semester = g.semester.takeIf { it.isNotBlank() }?.let { " · ${DateUtils.semesterLabel(it)}" } ?: ""
-            CampusAlert(
-                id = "grade:${gradeKey(g)}", kind = "grade", title = "成绩更新",
-                body = "${g.courseName} · ${g.scoreText}$semester", route = "grades", priority = 3,
-            )
-        }
-    }
-}

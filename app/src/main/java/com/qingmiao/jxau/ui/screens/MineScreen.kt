@@ -182,7 +182,7 @@ fun MineScreen(
             else if (bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) onImportZip(bytes)
             else {
                 val text = String(bytes, Charsets.UTF_8).trim()
-                if (text.startsWith(com.qingmiao.jxau.data.EncryptedBackup.MAGIC)) onOpenEncryptedBackup("import", text)
+                if (com.qingmiao.jxau.data.EncryptedBackup.isEncrypted(text)) onOpenEncryptedBackup("import", text)
                 else onImport(text)
             }
         }

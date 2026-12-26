@@ -129,12 +129,19 @@ fun backupTriggerLabel(trigger: String): String = when (trigger) {
  * 头部为固定魔数 "JXAUENC1" + 16 字节随机盐 + 12 字节随机 IV + 密文。
  */
 object EncryptedBackup {
-    private const val MAGIC = "JXAUENC1"
+    const val MAGIC = "JXAUENC1"
     private const val PBKDF2_ITERATIONS = 120_000
     private const val KEY_BITS = 256
     private const val GCM_TAG_BITS = 128
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
+
+    /** 识别口令加密备份（Base64 解码后头部为固定魔数）。 */
+    fun isEncrypted(encoded: String): Boolean {
+        val packed = runCatching { java.util.Base64.getDecoder().decode(encoded.trim()) }.getOrNull() ?: return false
+        return packed.size > MAGIC.length + SALT_BYTES + IV_BYTES + 16 &&
+            String(packed.copyOfRange(0, MAGIC.length), Charsets.US_ASCII) == MAGIC
+    }
 
     fun encrypt(plain: String, password: String): String {
         require(password.length >= 6) { "口令至少 6 位" }

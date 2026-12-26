@@ -94,7 +94,7 @@ fun DiagnosticsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (item.lastError.isBlank()) QmD.accentBg() else QmD.danger.copy(alpha = 0.12f),
+                            color = if (item.lastError.isBlank()) QmD.accentBg() else QmD.dangerBg(),
                             modifier = Modifier.size(36.dp),
                         ) {
                             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -396,13 +396,13 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                             val text = vm.exportEncryptedBackup(password)
                             encryptedBackupMode = null
                             // 通过 Android 系统分享发送加密文本，避免内容落入公共剪贴板
-                            val context = LocalContext.current
+                            val shareCtx = appContext
                             val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(android.content.Intent.EXTRA_TEXT, text)
                                 putExtra(android.content.Intent.EXTRA_SUBJECT, "江农helper加密备份-${java.time.LocalDate.now()}")
                             }
-                            runCatching { context.startActivity(android.content.Intent.createChooser(intent, "保存加密备份")) }
+                            runCatching { shareCtx.startActivity(android.content.Intent.createChooser(intent, "保存加密备份")) }
                                 .onFailure { vm.notify("无法调起分享，请重试导出") }
                         } else {
                             val ok = vm.importEncryptedBackup(pendingEncryptedText.orEmpty(), password)

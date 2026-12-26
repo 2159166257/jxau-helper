@@ -117,10 +117,10 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         val xxtCookies = XxtSecureStore(context).load()
-        val xxtResult: Result<List<XxtWork>> = withContext(Dispatchers.IO) {
+        val xxtResult: kotlin.Result<List<XxtWork>> = withContext(Dispatchers.IO) {
             val cookies = XxtSecureStore(context).load()
-            if (cookies.isNullOrBlank()) Result.success(emptyList())
-            else runCatching { XuexitongApi(cookies).fetchWorks() }
+            if (cookies.isNullOrBlank()) kotlin.Result.success(emptyList())
+            else kotlin.runCatching { XuexitongApi(cookies).fetchWorks() }
         }
         val works = xxtResult.getOrDefault(emptyList())
         val xxtLabel = SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_XXT)
