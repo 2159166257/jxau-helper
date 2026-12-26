@@ -40,7 +40,7 @@ class ReleaseV211Test {
 
     @Test
     fun demoStateNeverMixesManualCoursesIntoRealSync() {
-        val prev = PersistedState(isDemo = true, courses = listOf(Course(id = "m", name = "演示手动", source = Course.SOURCE_MANUAL)))
+        val prev = PersistedState(isDemo = true, courses = listOf(Course(id = "m", name = "演示手动", day = 1, start = 1, end = 2, source = Course.SOURCE_MANUAL)))
         val outcome = mergeCoursesSafely(prev, listOf(course("r1", "真课")))
         assertTrue(outcome.courses.none { it.source == Course.SOURCE_MANUAL })
         assertTrue(!outcome.protectedByFallback)
