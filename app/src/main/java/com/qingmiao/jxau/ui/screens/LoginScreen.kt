@@ -68,7 +68,7 @@ fun LoginScreen(
 ) {
     var studentId by rememberSaveable { mutableStateOf(initialId) }
     var password by remember { mutableStateOf("") }
-    var rememberPassword by rememberSaveable { mutableStateOf(true) }
+    var rememberPassword by rememberSaveable { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
 
     fun submit() {

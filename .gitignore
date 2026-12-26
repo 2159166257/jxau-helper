@@ -10,3 +10,12 @@
 app/build
 *.jks
 *.keystore
+keystore.properties
+*.apk
+*.idsig
+*.aab
+__pycache__/
+*.pyc
+/release/
+/dist-*/
+.tmp-*

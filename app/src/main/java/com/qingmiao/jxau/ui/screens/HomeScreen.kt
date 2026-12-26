@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.XxtWork
+import com.qingmiao.jxau.data.buildTodayAgenda
 import com.qingmiao.jxau.data.computeLifeSummary
 import com.qingmiao.jxau.data.computeGradeStats
 import com.qingmiao.jxau.data.computeTodoSummary
@@ -90,6 +92,7 @@ private data class LiveCourse(
 fun HomeScreen(
     state: PersistedState,
     syncing: Boolean,
+    xxtWorks: List<XxtWork> = emptyList(),
     onSync: () -> Unit,
     onOpenTimetable: () -> Unit,
     onOpenGrades: () -> Unit,
@@ -98,6 +101,8 @@ fun HomeScreen(
     onOpenCountdown: () -> Unit,
     onOpenMine: () -> Unit,
     onOpenLogin: () -> Unit,
+    onOpenXxt: () -> Unit = {},
+    onOpenElectricity: () -> Unit = {},
 ) {
     val today = LocalDate.now()
     val now = LocalTime.now()
@@ -126,6 +131,7 @@ fun HomeScreen(
         computeLifeSummary(state.ledgerEntries, state.lifeSettings, nowDateTime)
     }
     val todoSummary = remember(state.todos, today) { computeTodoSummary(state.todos, today) }
+    val agenda = remember(state, xxtWorks, today) { buildTodayAgenda(state, xxtWorks, today) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -210,6 +216,66 @@ fun HomeScreen(
                     label = if (stats.usesCredits) "加权均分" else "平均分",
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+
+        item(key = "agenda") {
+            QmCard(modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("今日 · 本周待处理", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "${agenda.pendingWorks} 项作业待完成 · ${agenda.dueTodos} 项待办到期 · ${agenda.upcomingExams} 场考试临近",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(Icons.Rounded.Assignment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    if (agenda.isEmpty) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("近两周没有紧急事项，保持节奏。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    agenda.lines.forEach { line ->
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    when (line.route) {
+                                        "xxt" -> onOpenXxt()
+                                        "exams" -> onOpenExams()
+                                        "countdown" -> onOpenCountdown()
+                                        "electricity" -> onOpenElectricity()
+                                        else -> onOpenLife()
+                                    }
+                                }
+                                .padding(vertical = 4.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (line.urgent) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    line.kind,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (line.urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(line.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(line.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
             }
         }
 

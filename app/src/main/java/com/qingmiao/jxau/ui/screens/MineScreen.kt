@@ -1,6 +1,9 @@
 package com.qingmiao.jxau.ui.screens
 
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -78,6 +81,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,6 +137,8 @@ fun MineScreen(
     onSkipUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onSetBackgroundSync: (Boolean) -> Unit,
+    onExportIcs: () -> Unit,
     update: UpdateUiState,
 ) {
     val context = LocalContext.current
@@ -142,6 +148,9 @@ fun MineScreen(
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     var editingPeriod by remember { mutableStateOf<Int?>(null) }
     var updateUrl by rememberSaveable(state.settings.updateManifestUrl) { mutableStateOf(state.settings.updateManifestUrl) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onSetBackgroundSync(true) else onNotify("未授予通知权限：后台同步仍会运行，但不会弹出提醒")
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -409,7 +418,7 @@ fun MineScreen(
                             Icon(Icons.Rounded.CloudDownload, null, tint = MaterialTheme.colorScheme.primary)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("填写 HTTPS 更新清单 JSON 或公开 GitHub Release API 地址；留空即关闭在线检查。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
+                        Text("默认使用内置的官方 GitHub Releases 更新源；也可填写自己的 HTTPS 更新清单 JSON 或公开 GitHub Release API 地址，留空即恢复默认。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
                         Spacer(Modifier.height(9.dp))
                         OutlinedTextField(value = updateUrl, onValueChange = { updateUrl = it.take(500) }, label = { Text("更新清单地址") }, placeholder = { Text("https://example.com/update.json") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
@@ -424,7 +433,7 @@ fun MineScreen(
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("每天首次启动自动检查", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            Switch(checked = state.settings.autoUpdateCheck, onCheckedChange = onSetAutoUpdate)
+                            Switch(checked = state.settings.autoUpdateEnabled, onCheckedChange = onSetAutoUpdate)
                         }
                         update.message?.let { msg ->
                             Spacer(Modifier.height(6.dp))
@@ -452,6 +461,42 @@ fun MineScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+            item(key = "background") {
+                QmCard(modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("后台同步与提醒", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(2.dp))
+                                Text("每 6 小时同步一次教务数据，并检查学习通作业", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Rounded.Schedule, null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("作业与考试临近、待办到期、成绩更新、电费余额不足时发送本机通知。需要先登录教务并授予通知权限（Android 13 及以上）。所有提醒都在本机计算，不上传任何数据。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("启用后台同步与本地通知", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = state.settings.backgroundSync,
+                                onCheckedChange = { enabled ->
+                                    val needsPermission = enabled && Build.VERSION.SDK_INT >= 33 &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    if (needsPermission) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else onSetBackgroundSync(enabled)
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = onExportIcs, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("导出课表 .ics（含课前 15 分钟提醒）")
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("导入系统日历或其他日历应用后，可设置课前提醒；每节课按教学周展开。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

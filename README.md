@@ -1,339 +1,146 @@
 # 江农helper · 江农定制版
- > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费记录、U净查询与考试倒计时。  
+
+> 原「青苗校园 / 汉堡学校」，现已正式更名为 **江农helper**。  
+> 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**直接安装：** [jiangnong-helper-v2.5.1.apk](release/jiangnong-helper-v2.5.1.apk)（11.7 MB，已签名 Release）  
-**接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **界面截图：** [docs/screenshots](docs/screenshots)
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.6.0.apk`，约 13.0 MB，已签名 Release，可直接覆盖升级）  
+**接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
 
-## v2.5.1：修复空教室结果只显示楼栋名称
+## v2.6.0：稳定性、后台提醒与桌面能力
 
-`versionCode 15 / versionName 2.5.1`，APK `11,703,502` 字节，SHA-256 `D81CAAF53A42563323691AD4F90A44B13380A43D0FF38165379A49E908496686`。
+`versionCode 16 / versionName 2.6.0`，APK `13,644,406` 字节，SHA-256 `54388433AD4692215ED4117E61653E85B8B1141CC282436076A65EF42CF092C1`。沿用与 v2.5.1 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
 
-- 修复前：把教室树叶子节点直接当作教室输出，江农该树返回的是楼栋级名称，导致结果显示成泛泛教学楼。
-- 修复后：先按教室树节点并发获取课表，再从每条课表记录的 `Skdd/SkddText` 等教室字段归并出具体教室编号；对具体教室按时段计算占用。
-- 排除只重复树节点且不含编号的楼栋泛称；带编号的具体教室保留。
-- 已检查数量现在表示实际归并出的教室数量，而非树节点数量。
+- **电费查询安全加固**：`AndroidManifest` 保持 `usesCleartextTraffic="false"`，新增 `network_security_config`，仅对智慧能源遗留接口主机 `jxnd.czrxdzonline.cn` 精确放行 HTTP，其它域名仍禁止明文。上游经实测只支持 HTTP 且仅接受 GET（HTTPS 证书主机名不匹配、POST 返回 400），因此手机号查询参数无法改为 POST 表单，已在代码与文档中明确标注这一上游限制；客户端不记录手机号到日志/异常，不持久化密码。
+- **应用内更新开箱可用**：默认清单指向本仓库 GitHub Releases 最新版（`DEFAULT_UPDATE_MANIFEST_URL`），老用户设置自动迁移，默认开启自动检查；下载前要求清单提供合法 SHA-256，空哈希直接拒绝；下载后与安装前均校验包名与签名证书是否与当前应用一致，不一致立即删除；缓存目录只保留当前待安装包。
+- **真正的每日定时快照**：新增 `JxauApplication` + WorkManager 周期任务，每天（弹性窗口 1 小时）在未打开 App 时也会生成 `daily` 快照，与同步/保存触发共用同日去重逻辑，自动快照仍只保留最近 3 份。
+- **后台同步与本地通知**：每 6 小时（联网时）尝试刷新教务与学习通作业；本地提醒覆盖学习通 24 小时内截止作业、7 天内考试与倒计时、待办逾期/今日到期、电费低余额、成绩新增或变化、教务登录过期。在 Android 13+ 上，于「我的」开启后台同步与提醒时会请求通知权限；后台提醒可在「我的 → 后台同步与提醒」关闭，关闭后不再调度同步任务。
+- **桌面小组件与快捷方式**：Glance 小组件「今日江农」展示今日课程/下一节课、最近考试/截止作业与待办，数据保存或后台同步后自动刷新；长按应用图标可直达课表、空教室与学习通作业。
+- **日历导出与周次校准**：课表可导出标准 RFC 5545 `.ics`（每节课每个上课周一条日程，含课前 15 分钟 VALARM 提醒），通过系统分享交给日历应用导入；支持手动校准学期开学日期/当前周。
+- **GPA 与学期趋势**：成绩页新增 4.0 / 5.0 两套 GPA、学分加权与算术均分、已获学分/挂科数，以及按学期分组的均分/GPA 趋势。
+- **首页「今日 / 本周」聚合**：新增今日焦点面板，集中展示即将截止作业、待办、考试、倒计时与低余额提醒，可点击跳转对应页面。
+- **默认更注重隐私**：登录页「记住密码」改为默认不勾选；仍需用户主动勾选后才在 Keystore 加密保存密码用于自动续期。
+- **质量**：JVM 单元测试从 34 增至 49（新增 `UpgradeTest`，覆盖 GPA、学期趋势、今日面板、提醒判定、小组件快照、ICS、更新清单校验、设置迁移与电费路径契约）；`lintDebug` 0 error；Debug 与 Release 构建成功，Release 包通过 `zipalign` 与 APK Signature Scheme v2/v3 校验。
 
-## v2.5.0：极简黑白视觉升级
+## 功能总览
 
-`versionCode 14 / versionName 2.5.0`，APK `11,703,502` 字节，SHA-256 `10C37D60F926CB8EEA132E6AAAD7DC2014A646B9E33BE6006E4472C19AD4076D`。
-
-- 全局主题改为白色主题 + 黑色点缀：页面背景纯白、卡片纯白、主色近黑 `#111111`、辅助灰阶。
-- 深色模式：墨黑背景 `#0B0B0B` + 白字，保持低视觉负担。
-- 全新黑白 Logo：白色圆角方标 + 黑色极简新芽；启动图标、应用内徽记、Launcher 背景统一更新。
-- 课表课程卡片改为黑白灰深浅体系，不再使用彩色色块，保证整体极简一致。
-- 所有功能与 v2.4.0 一致：赣青二课原生学分页面、融合门户官方页面壳、空教室查询、学习通作业、惠生活798只读镜像、智慧学工只读看板等。
-- 34 个 JVM 单测通过，Release 构建成功，v2/v3 签名验证通过。
-
-## v2.4.0：接入赣青二课原生页面与融合门户官方页面壳
-
-`versionCode 13 / versionName 2.4.0`，APK `11,703,502` 字节，SHA-256 `EE5DC705BCC8B83C6ADEA5996FC8EA8CE37D9476E2BD2D7DCA316FBF64234B2D`。
-
-- **赣青二课 · 学分与明细**：新增原生二级页面。实时获取并显示图形验证码；学号/密码/验证码登录；按实测协议实现 RSA 公钥加密临时 AES 密钥、AES-ECB 加密请求体、MD5+RSA 签名、AES 响应解密；读取当前学年总学分、总学时与学分明细。密码/token 仅运行内存使用，不写盘。
-- **融合门户 · 校园办事**：新增内置官方 WebView 页面壳，加载 `https://portal.jxau.edu.cn/`。统一认证、验证码、二次验证与官方 Cookie 完全由学校页面管理；学校及认证域名留在内置 WebView，外部链接交系统浏览器；支持返回历史、刷新、加载进度、退出销毁，不读取或保存密码。
-- 发布构建关闭 `checkReleaseBuilds`：Windows 上 lintVital 迁移缓存出现 FileSystemException；Debug 构建与单测仍通过，发布构建及签名成功。
-
-## v2.3.0：校园工具聚合阶段性发布
-
-`versionCode 12 / versionName 2.3.0`，APK `11,670,734` 字节，SHA-256 `632BE941176BB0259A152AF4FC7A1DE628CAC7188E4DA4DA10CA55312FA6A856`。包名和发布签名不变，可覆盖升级。
-
-- **空教室一键查询**：复用已登录教务会话，读取教室树与按教室课表，支持星期、节次选择，本机判断当前周占用情况并列出空闲教室；无法确认周次的教室按占用处理，避免误报。
-- **惠生活798 · 饮水设备（实验性只读镜像）**：新增独立无障碍服务，仅监听官方慧生活798（`com.cloudora.android`），只读当前窗口可见文字到本机供展示，不点击、不出水、不支付、不读取其他应用；默认关闭，需用户主动开启。该功能仅作界面镜像，不是自动登录或官方接口。
-- **智慧学工 · 只读看板（token 绑定）**：从电脑微信缓存解密 `wx517b2d70f4cd9e2f` 的官方小程序包，确认网关 `https://zhxgservice.jxau.edu.cn`、Bearer 请求格式和只读 API。新增原生看板，接受用户本人有效学工 token，读取用户信息、未读消息、请假记录、消息列表、菜单；token 仅存运行内存，不写磁盘/备份/日志，不调用请假、销假、审批、签到、投票等写接口。
-- **保留 v2.1 学习通作业聚合与 v2.0 简约重设计**；34 个 JVM 单测通过，Release 构建和签名成功。
-- 说明：惠生活798自动登录因官方原生签名未接入；赣青二课、融合门户仍处于协议研究阶段，本版未包含尚未验证的数据接口。
-
-## v2.1.0：接入学习通课程作业只读聚合
-
-`versionCode 10 / versionName 2.1.0`，APK `11,621,526` 字节，SHA-256 `739468610B6C5B9D4CEA234FF5CA650DD3991258DD790103AACC3109D4C9EF1F`。
-
-- 新增「生活工具 → 学习通作业 · 课程聚合」。
-- 使用官方学习通手机号短信登录 `/fanyaloginbycode`（AES-128-CBC 加密验证码）；验证码需在官方学习通 App 获取，本应用不绕过人机验证，也不在网页端自动发码。
-- 会话 Cookie 使用独立 Android Keystore AES-256-GCM 加密保存，不进入 JSON/zip 备份；退出学习通即清除。
-- 读取真实作业列表：标题、所属课程、状态（已完成/待批阅/未提交）、剩余时间、24 小时内截止高亮；支持全部/未完成/已完成筛选与刷新。
-- 统计未完成、24 小时内截止、已完成数量；只读，不自动答题、不提交、不修改学习进度。
-- 真实账号已实测登录成功并读取到「形势与政策」「中国近现代史」「计算机引论」等课程作业。
-- 34 个 JVM 单测通过，Lint 0 errors，v2/v3 签名通过。
-
-## v2.0.0：更名「江农helper」+ 简约低疲劳视觉重设计
-
-`versionCode 9 / versionName 2.0.0`，包名仍为 `com.qingmiao.jxau`、沿用原发布签名，可直接覆盖升级旧版；旧数据与备份格式保持兼容。APK `11,605,142` 字节，SHA-256 `AEC7421ED7BC5DE95481ACE6423089933B3ED2119F2406970326F08CD8B6CC9F`。
-
-### 新品牌与图标
-
-- 应用名、欢迎页、首页、登录页页脚、关于页、通知文案与文档统一改为 **江农helper**。
-- 全新最小化新芽徽记：低饱和松绿圆底、米白叶片、细麦金基线，取代此前的汉堡插画；启动图标为浅灰绿背景 + 同款新芽图形。
-- 内部包名、SharedPreferences、Keystore 别名、分享码前缀 `HM1-` 与备份格式标识保留，避免升级时丢失数据。
-
-### 简约、低疲劳设计
-
-- **配色降饱和**：主色由高饱和青绿调整为松绿 `#356B59`，暖白背景 `#F5F7F3`，卡片 `#FCFDFB`，辅助文字为灰绿；深色主题改为低对比墨绿 `#0F1613 / #16201B`。
-- **减少装饰与视觉噪声**：欢迎页移除大面积深色渐变、圆形装饰与重阴影，改为暖白留白、扁平卡片与单一主按钮；首页与其他页面头部由三段高饱和渐变改为两段轻微明度过渡。
-- **排版减重**：标题字重由 Bold 调整为 SemiBold/Medium，统一字距；正文更多留白和行距，突出标题、时间、地点、金额与状态等关键信息。
-- **卡片扁平化**：全局圆角由 22dp 调整为 16dp，取消阴影，改用低对比细描边分层；底部导航与功能图标保持统一线性风格。
-- **功能排列精简**：生活页仅保留「待办清单 / 生活工具」，移除生活费预算与账本入口；工具页只保留常用且可用的功能：考试安排、好友课表、U净洗衣与烘干、取件助手、电费记录与低余额提醒、考试倒计时、官方入口。
-- **淡彩强调色**：原高饱和五色调整为松绿、陶土橙、麦金、远山蓝、雾粉，主题切换仍可用。
-
-### 验证
-
-- 模拟器实际安装签名 `jiangnong-helper-v2.0.0.apk`，欢迎页、演示首页、生活工具页均正常；确认应用标签 `江农helper`，生活工具页不再出现「生活费账本」「每月生活费预算」。
-- 新增截图：[简约欢迎页](docs/screenshots/26-jiangnong-welcome.png) · [新版首页](docs/screenshots/27-jiangnong-home.png) · [新版生活工具](docs/screenshots/28-jiangnong-tools.png)。
-- 34 个 JVM 单测通过；Android Lint 0 errors；APK v2/v3 签名通过。
-
-## v1.2.0 更新：校园生活与扩展 A 类本地包
-
-> **v1.7.0 增量：电费双线路 + 隐藏生活费账本**。`versionCode 8 / 1.7.0`，APK `11,605,142` 字节，SHA-256 `C8607F418359C5A4794D1A3CF76C8D4AC8ED3D010EC16D3C9E785C9FADCD0055`。
->
-> - 按你的要求生活费账本不再作为功能入口：生活页只保留「待办清单 / 生活工具」，首页不再显示生活费余额，改为校园工具概览；旧账本数据仍留在 schema 中用于备份兼容，不再展示。
-> - 确认宿舍存在空调、照明两类电费，目前完美校园端查询受限。新增江农专属 **智慧能源管理平台** `http://jxnd.czrxdzonline.cn/wechat/wx` 只读客户端：手机号查用户与绑定房间 → 查询房间余额、剩余电量、本月用量/电费，可切换房间，按天保存 `source=energy` 的读数并参与低余额阈值高亮与趋势。
-> - 电费页提供「江农智慧能源 · 自动查询（推荐）」与「完美校园智能水电（备用线路）」两个只读入口；两者都不含充值或缴费调用。
-> - 你的 U净手机号 `181****8769` 在智慧能源平台查询返回 HTTP 204（未登记/未绑定），所以江农能源线路尚未用你本人数据取得真实余额；需要你在该平台绑定的手机号才能完成实测。完美校园 SWAE 的 8099/9004 错误仍未解决。
-> - 34 个 JVM 单测、Lint 0 errors、v2/v3 签名通过；本轮未做模拟器人工截图。
-
-> **v1.6.0 增量：宿舍电费自动查询接口（待江农服务实测）**。`versionCode 7 / 1.6.0`，APK `11,588,758` 字节，SHA-256 `343E6CAF303DBAF3892B0F092365813E14F6E028622021FF7FAF67E81B9E004B`。
->
-> - 新增 `WanxiaoPowerApi`：完美校园智能水电 H5 `SWAEServlet`，学校代码 284，按学号查询绑定房间，再读取剩余电量、今日用电、最近每日用量；不调用任何充值/购电接口。
-> - 电费页改为自动查询优先：学号查询绑定房间、房间选择、实时剩余电量、今日/日均用电、预计可用天数、近七日用量条形趋势、每天自动读数持久化、阈值低余额高亮；保留手动记录作备用。
-> - 自动读数使用 `unit=kWh/source=wanxiao`，手动读数保留 CNY/manual，互不混淆。
-> - **实测状态**：使用已授权学号请求完美校园接口时，网关返回 `code_=0` 但上游业务错误 `code_=8099 调用接口失败,body格式错误`；调整时间戳、HTTP/2、表单体后仍复现，后续请求触发 `9004 circuit breaker open`。因此本版代码、解析、编译、签名已完成，但江农完美校园自动查询尚未取得真实电量响应，不能宣称已在线验证成功。需要在用户已绑定完美校园的房间与可用网络环境实测，或改用江农智慧能源平台（空调电费）。
-> - 34 个 JVM 单测、Lint 0 errors、v2/v3 签名通过；本轮未做模拟器截图与自动查询端到端成功验证。
-
-> **v1.5.0 增量：考试倒计时中心**。`versionCode 6 / 1.5.0`，APK `11,555,990` 字节，SHA-256 `D25950D3245BF49A2319D41C7E95F89409F5D59B8AB22B2E19F5C997CE7D589C`。
->
-> - 新增「考试倒计时」：四六级（四级、六级）、考研初试、教师资格证、计算机等级、期末考试、自定义模板。
-> - 每个目标可填写名称、日期（严格 `YYYY-MM-DD` 校验）、备注，支持编辑与删除；首页与生活工具均有入口。
-> - 首页概览卡显示最近一个进行中目标及实时剩余天数；0 天显示「今天开考」、未来 14 天内标红「冲刺中」、过去目标归入已结束并显示已过天数。
-> - 日期不硬编码为官方安排：真实用户从模板添加时需填官方公布日期；演示模式内置两条明确标注「演示目标、非官方日期」的四级/六级示例。
-> - 数据 schema 升为 5，新增 `countdowns`，兼容 v1.0–v1.4 备份；演示转真实同步不带入演示倒计时。
-> - 单测 **34 / 34 通过**（新增今天/明天/未来/过去/非法日期与模板测试）；Lint 0 errors；v2/v3 签名验证通过；aapt 确认 label 江农helper、versionCode 6、versionName 1.5.0。本轮未做真机/模拟器人工界面截图。
->
-> 图书馆座位：官方入口仅在开放期出现，非开放期显示说明；等下一次开放拿到真实 H5 请求后再接。U净维持只读，不提供下单或支付。
-
-> **v1.4.0 增量**：`versionCode 5 / 1.4.0`，APK `11,539,606` 字节，SHA-256 `A1F0A7767C25DB9D11A07B1ECE5E61F4C8C0C7EFCE868DB91AFF0CF3CF489F31`。
->
-> - U净明确为**只查询、不支付、不下单**：移除支付阶段文案，保留登录、余额、门店设备、程序价格、历史与运行订单；U净会话独立加密且不进备份。
-> - 新增 **取件助手**（生活工具）：粘贴取件短信，本机 `ParcelParser` 解析驿站、取件码、货架号、平台（拼多多/淘宝/菜鸟/京东/顺丰/兔喜等），多取件码、去重、待取/已取/删除；数据 schema 4 随 JSON/zip 备份，不上传，不保存身份码。
-> - 新增 **宿舍电费**（生活工具）：完美校园接口尚未接入，本版明确为本地手动读数记录；记录余额与备注、计算相邻读数日均用电/预计可用天数、5/10/20/50 元低余额阈值高亮提醒、删除记录。不声称自动查询或自动充值。
-> - 备份 schema 升为 4，兼容 v1.0–v1.3；`parcels`、`electricityReadings`、`lowBalanceThreshold` 缺失时使用默认值；演示模式转真实同步保留本地取件与电费记录。
-> - 单测 **33 / 33 通过**（新增短信解析 2 个 + 电费趋势 2 个）；Lint 0 errors；v2/v3 签名验证通过；aapt 确认 versionCode 5 / versionName 1.4.0。未做新界面模拟器截图，交付以编译、单测、签名验证为准。
-
-> **v1.3.0 增量**：新增「生活 → 生活工具 → U净洗衣与烘干」只读接入。`versionCode 4 / 1.3.0`，签名 APK `hamburger-school-jxau-v1.3.0.apk`（`11,506,838` 字节，SHA-256 `C56B17610C8DFCE4FDEB6D788D556B9615403302A60E86743AAC6ADAB2E69F94`）。
->
-> - 官方 U净 `phoenix.ujing.online`：手机号 + 短信验证码登录、Bearer token 独立 Android Keystore AES-256-GCM 加密，不进入任何备份。
-> - 真实江农主体已实测：`serviceSubjectId=61794`（江西农业大学-南区）。
-> - 已接入只读数据：账户余额、赠送余额、最近运行订单、历史订单、门店与设备类型实时空闲数、官方程序价格/时长/说明。真实门店「宿舍楼20栋-1楼」返回洗鞋机、10kg 滚筒机、9kg 烘干机；烘干机走 BA 业务线 `deviceTypeId=10`，不使用吹风机控制盒 FA。
-> - 当前阶段为只读查询；下单、支付、退款与扫码绑定尚未启用，界面明确标注不会产生扣款。下一步需要充值后做小额真实下单与支付联调，再开放写操作。
-> - 单元测试 29/29、Lint 0 errors；签名包 v2/v3 验证通过，`aapt` 确认 label 江农helper、versionCode 4、versionName 1.3.0。本轮未启动模拟器做 U净界面人工截图，新增界面为标准 Compose 代码且编译通过。
-
-`versionCode 3 / versionName 1.2.0`，可直接覆盖安装 v1.1.0，沿用包名 `com.qingmiao.jxau`、签名与 SharedPreferences，原有课程/成绩/账本/待办保留。数据 schema 升为 3，兼容旧备份。
-
-### 好友课表与共同空闲
-
-- 生活 → 生活工具 → **好友课表与共同空闲**。
-- 「复制分享码」生成 `HM1-` 前缀的 GZIP + Base64URL 课表码，只含昵称与课程，不含学号、成绩、账单。
-- 支持粘贴分享码导入，或导入好友发来的 JSON 课表文件；也可把自己的课表导出成 JSON 文件。
-- 保存多位好友，点击好友查看对方课表摘要并自动计算当前周的**共同空闲连续时段（≥2 节）**；单双周、不同课程周次正确参与计算。
-- 已实测：复制自己的 19 门演示课表分享码 → 粘贴导入为好友「小满」→ 自动列出双方共同空档。
-
-### 自动备份、回滚与 zip
-
-- 我的 → 数据与备份：保留 JSON 导出，新增 **导出 zip**、**导入 JSON / zip**、**自动备份管理**。
-- 自动快照保存在应用私有目录，自动保留最近 **3 份**每日/同步快照；恢复或导入前额外留存「恢复前保护/导入前保护」手动快照。
-- 备份管理页显示触发来源、时间、App 版本、课程/成绩/账单/待办数量与文件大小，可立即创建快照、恢复、删除。
-- zip 包含 `manifest.json`（format、version、createdAt、appVersion、sha256、bytes）与 `backup.json`；导入时校验 SHA-256，损坏包不会覆盖原数据。
-- 恢复使用当前已保存快照替换内存状态，恢复前状态自动成为可回滚的保护快照；密码、Cookie、登录会话永不进入备份。
-
-### 外观自定义
-
-- 五套强调色：**松绿、陶土橙、麦金、远山蓝、雾粉**；与浅色/深色/跟随系统独立组合，主题头部渐变、按钮、选中态同步变化。
-- **底部导航顺序**可上移/下移并恢复默认，立即生效并持久化；缺失/重复/非法顺序自动回退默认。
-- 品牌图形风格（标准/线稿/纯文字）经确认后续再制作，本版保留标准汉堡图形。
-
-### 更新检测
-
-- 我的 → 版本与更新：当前版本来自 `BuildConfig`，可配置 HTTPS 自定义 JSON 清单或公开 GitHub Release API 地址；默认留空表示未配置，不误报。
-- 支持每天首次启动自动检查开关、跳过版本号。
-- 新版本卡片展示版本、大小、SHA-256、更新说明；下载到私有缓存并实时显示进度，**SHA-256 不匹配自动删除并拒绝安装**，校验通过后经 FileProvider 调起系统安装器；未授权「安装未知应用」时跳转系统授权页。
-- 网络异常、HTTP 错误、非法 JSON、非 HTTPS 地址均显示具体提示。
-
-### 官方入口
-
-- 我的校园服务新增「图书馆」；生活工具保留图书馆、官网、融合门户、教务系统、教务处、WebVPN、考试安排与预算入口。
-- 现有官方链接保持原值；其余未实测的 URL 未写入内置清单。U净、完美校园、学习通属于后续 B/C 类接入。
-
-### v1.2.0 验证
-
-- 单元测试 **29 / 29 通过**：DomainTest 9 + JxauParserTest 6 + LifeTest 8 + ExtensionsTest 6（分享码往返/损坏拒绝、共同空闲跨周单双周、自定义与 GitHub 更新清单/版本比较、zip 往返/损坏拒绝、schema 迁移与导航顺序回退）。
-- `lintDebug` **0 errors**。
-- Android 15 模拟器实测：v1.2.0 首次启动、演示模式、好友课表页面、复制→粘贴导入好友、共同空闲展示、橙色主题切换、底栏课表上移至首位、自动备份管理显示每日自动快照（19 门课程/13 条成绩/7 笔账单/5 条待办，v1.2.0）、签名 Release 安装启动。
-- APK：`hamburger-school-jxau-v1.2.0.apk`，`11,490,454` 字节，SHA-256 `92BC5C74F080C2F7EEE6F627FEA5B2E335651340D2686AA41ECC1BB953B3A850`，v2/v3 签名验证通过。
-
-新增截图：[好友课表](docs/screenshots/22-friends-timetable.png) · [共同空闲](docs/screenshots/23-friends-common-free.png) · [主题与底栏自定义](docs/screenshots/24-appearance-custom.png) · [备份管理](docs/screenshots/25-backup-manager.png)
-
----
-
-## v1.1.0 更新：改名江农helper + 生活模块
-
-- **全新品牌**：应用名、启动页、首页、关于页、登录页全部改为「江农helper」；启动图标换成芝士汉堡，保留松绿主色与稻穗金点缀。
-- **平滑升级**：`applicationId` 仍为 `com.qingmiao.jxau`，`versionCode` 从 1 升到 2，`versionName` 为 `1.1.0`，SharedPreferences 与 Keystore 名称保持不变。已实测从 v1.0.0 覆盖安装后旧课表、成绩、演示状态完整保留，新账本与待办以空数据和默认预算无缝接入。
-- **底部导航**：`首页 / 课表 / 成绩 / 生活 / 我的`。考试安排仍可从首页快捷按钮或「生活 → 生活工具」进入，带返回导航。
-
-### 生活费账本
-
-- 记录每一笔 **支出 / 收入**：金额、分类、备注、时间。
-- 支出分类：餐饮、交通、购物、学习、娱乐、通讯、医疗、其他；收入分类：生活费、奖学金、兼职、其他。
-- 自动生成本月概览：**可用余额、已支出、本月收入、日均可用、本月剩余天数、预算使用进度**。
-- 超预算时自动变为「已超出预算」并用警示色显示负余额；预算为 0 时不会误报超支。
-- 按类别汇总本月支出，横向比例条按金额从高到低排序。
-- 最近账单列表显示分类图标、备注、时间、正负金额；点击任意记录可编辑金额/分类/备注或删除。
-- 所有金额以 `Double` 本地计算、展示保留两位小数，不连接银行卡、支付宝、微信或任何支付接口。
-
-### 月预算
-
-- 默认月预算 `¥1500.00`，可在账本顶部、概览卡或生活工具中修改。
-- 修改后即时重算可用余额、预算使用百分比与日均可用额度。
-- 预算仅是本机记账参考值，不会产生扣款或额度冻结。
-
-### 待办清单
-
-- 新增、编辑、完成/恢复、删除待办；支持标题、分类（学习 / 生活 / 社团 / 其他）和截止日期。
-- 截止日期快捷选择：无截止、今天、明天、3 天后、7 天后。
-- 自动标识 **已逾期 / 今天截止 / 明天截止 / 具体日期截止**，逾期项使用警示色。
-- 待办进度卡：待完成数量、已完成数量、逾期数量与完成进度条。
-- 支持「全部 / 待完成 / 已完成」筛选；未完成按截止日期优先排序，已完成自动沉底并加删除线。
-
-### 生活工具与首页联动
-
-- 首页新增「校园生活」卡片：直接看到本月可用余额、未完成待办和逾期提醒；快捷按钮第四项改为「生活助手」。
-- 生活工具页聚合：每月预算、考试安排快捷入口、图书馆、学校官网、融合门户、教务系统、教务处、WebVPN。
-- 账本、待办、预算随 JSON 备份一起导出/导入，**旧版 v1.0 的备份文件没有这些字段也能正常加载**。
-- 真实教务账号重新同步时保留本机账本、待办与预算；从演示模式登录真实教务时自动清空演示生活数据，避免混入真实账本。
-
-## 界面预览
-
-| 江农helper · 首页 | 生活费账本 · 预算与分类统计 | 待办清单 · 进度与截止提醒 |
-| :---: | :---: | :---: |
-| ![首页](docs/screenshots/02-home.png) | ![生活费账本](docs/screenshots/15-life-ledger.png) | ![待办清单](docs/screenshots/18-life-todos.png) |
-| **首页下半屏 · 校园生活入口** | **记一笔 · 支出/收入与分类** | **新增待办 · 分类与截止日期** |
-| ![首页校园生活](docs/screenshots/13-home-dashboard.png) | ![记账面板](docs/screenshots/16-life-ledger-editor.png) | ![待办编辑](docs/screenshots/19-life-todo-editor.png) |
-| **最近账单 · 分类图标与金额** | **生活工具 · 官方服务入口** | **月预算调整** |
-| ![最近账单](docs/screenshots/17-life-ledger-list.png) | ![生活工具](docs/screenshots/20-life-tools.png) | ![预算](docs/screenshots/21-life-budget.png) |
-| **一周课表** | **成绩与加权均分** | **深色模式** |
-| ![课表](docs/screenshots/03-timetable.png) | ![成绩](docs/screenshots/06-grades.png) | ![深色首页](docs/screenshots/11-home-dark.png) |
-
-更多截图：[启动页](docs/screenshots/01-welcome.png) · [登录页](docs/screenshots/12-login.png) · [课程详情](docs/screenshots/04-course-detail.png) · [课程编辑](docs/screenshots/05-course-editor.png) · [考试倒计时](docs/screenshots/07-exams.png) · [我的](docs/screenshots/08-mine.png) · [参考作息](docs/screenshots/09-period-times.png) · [深色「我的」](docs/screenshots/10-mine-dark.png)
-
-截图来自 Android 15（API 35）模拟器实际安装的 v1.1.0；演示课程、姓名、成绩、账单、待办均为虚构示例。
-
-## 教务与学业能力
-
-### 真正接入江农教务
+### 教务与学业
 
 - 直连江西农业大学教务管理信息系统 `https://jwgl.jxau.edu.cn`，学号 + 教务密码登录。
-- 自动读取当前学年学期、当前教学周；同步课表、百分制/等级制成绩、考试安排。
-- 登录会话失效：勾选「记住密码」时使用 Keystore 中加密凭据自动续期；未勾选则回到登录页。
+- 自动读取当前学年学期与教学周；同步课表、百分制/等级制成绩、考试安排。
+- 登录会话失效：仅在用户勾选「记住密码」时使用 Keystore 加密凭据自动续期；未勾选则回到登录页。
 - 单项成绩或考试失败时保留旧缓存并在「我的」列出同步提示；课表失败不覆盖旧课表。
+- 首页按时间显示「已结束 / 上课中 / 剩余分钟 / 下一节倒计时」、今日课程、本周课程数与加权均分。
+- 1–30 周可调、自动定位当前周、手动切换周次、回到本周；课程支持手动添加/编辑/删除。
+- 成绩单按学期筛选，等级制不计入均分；点击成绩卡展开平时、期末、补考、重修构成。
+- 考试安排：下一场考试倒计时、按时间排序、考场、监考、考试类型、已结束分区。
 - `tools/jxau_probe.py` 可用本人账号核对实际返回字段，协议细节见 [接口调研记录](docs/API_RESEARCH.md)。
 
-### 课表
+### 校园生活与扩展
 
-- 1–30 周可调、自动定位当前周、手动切换周次、回到本周。
-- 周一至周日真实日期、今日高亮、本周彩色卡片、非本周淡化、周末浅色区分。
-- 点击课程查看时间、节次、周次、教室、教师、学分、备注与数据来源。
-- 手动添加/编辑/删除：课程名称、地点、教师、学分、备注、星期、起止节次、起止周、全部/单周/双周、10 种配色。
-- 教务周次兼容 `1-16周`、`第1-8周(单)`、`2-14双周`、`1-4,6,8-10`。
-
-### 今日与学业
-
-- 首页按时间显示「已结束 / 上课中 / 剩余分钟 / 下一节倒计时」，今日课程列表、本周课程数、加权均分。
-- 「本周节奏」七天课程数量与最忙一天。
-- 成绩单按学期筛选，只对百分制课程计算均分；有学分字段才显示加权均分，否则显示算术平均并明确提示。
-- 等级制不计入均分；点击成绩卡展开平时、期末、补考、重修构成。
-- 考试安排：下一场考试倒计时、按时间排序、考场、监考、考试类型、已结束分区。
+- 生活费账本、月预算、待办清单、取件助手、考试倒计时、好友课表分享码（HM1-）。
+- 空教室查询（按楼栋归并具体教室编号）、智慧能源电费只读查询与低余额提醒。
+- 学习通课程作业只读聚合（手机号短信登录，独立 Keystore 加密会话，不进备份）。
+- U净只读查询、赣青二课原生学分页面、融合门户官方 WebView 壳、智慧学工只读看板。
+- 慧生活798 无障碍只读镜像：默认关闭，需用户在系统设置中手动启用，仅监听 `com.cloudora.android`。
 
 ### 轻量、本地、无广告
 
-- 依赖只有 AndroidX / Compose / Material 3 / Material Icons Extended / OkHttp / Coroutines，无 Room、无 Hilt、无广告或统计 SDK。
-- Cookie、学号与用户主动记住的密码使用 Android Keystore 的 AES-256-GCM 密钥加密。
-- 账本、待办、课程、成绩、考试与设置保存在应用私有 SharedPreferences；`allowBackup=false`。
-- 备份为 JSON，包含课程、成绩、考试、设置、账本、待办、预算，不包含密码、Cookie 或登录会话。
+- 依赖仅 AndroidX / Compose / Material 3 / Material Icons Extended / OkHttp / Coroutines / WorkManager / Glance，无 Room、无 Hilt、无广告或统计 SDK。
+- Cookie、学号与用户主动记住的密码使用 Android Keystore 的 AES-256-GCM 密钥加密；`allowBackup=false`。
+- 账本、待办、课程、成绩、考试与设置保存在应用私有 SharedPreferences；备份为 JSON，不包含密码、Cookie 或登录会话。
 - 退出登录会清除本机快照与加密凭据。
+
+## 界面预览
+
+| 江农helper · 首页 | 生活费账本 | 待办清单 |
+| :---: | :---: | :---: |
+| ![首页](docs/screenshots/02-home.png) | ![生活费账本](docs/screenshots/15-life-ledger.png) | ![待办清单](docs/screenshots/18-life-todos.png) |
+| **一周课表** | **成绩与加权均分** | **深色模式** |
+| ![课表](docs/screenshots/03-timetable.png) | ![成绩](docs/screenshots/06-grades.png) | ![深色首页](docs/screenshots/11-home-dark.png) |
+
+更多截图：[启动页](docs/screenshots/01-welcome.png) · [登录页](docs/screenshots/12-login.png) · [课程详情](docs/screenshots/04-course-detail.png) · [考试倒计时](docs/screenshots/07-exams.png) · [我的](docs/screenshots/08-mine.png)。截图来自早期版本的 Android 15 模拟器，演示数据均为虚构示例。
 
 ## 技术结构
 
 ```text
 qingmiao-campus-jxau/                 # 目录名沿用旧项目以便交接
 ├─ app/src/main/java/com/qingmiao/jxau/
-│  ├─ MainActivity.kt
+│  ├─ MainActivity.kt                # 启动入口、快捷方式/小组件路由
 │  ├─ data/
-│  │  ├─ JxauApi.kt           # OkHttp 直连教务、登录/会话/字段解析
-│  │  ├─ CampusRepository.kt  # 登录同步、续期、失败降级、保留生活数据
-│  │  ├─ Storage.kt           # SharedPreferences + Keystore AES-GCM
-│  │  ├─ Models.kt            # 课程/成绩/考试/账本/待办/预算 JSON 编解码
-│  │  ├─ LifeUtils.kt         # 月度收支、预算进度、分类汇总、待办截止状态
-│  │  ├─ DateUtils.kt         # 教学周、日期、节次、考试时间
-│  │  ├─ GradeStats.kt        # 加权 / 算术均分与学分统计
-│  │  └─ SampleData.kt        # 虚构演示数据（含示例账单与待办）
+│  │  ├─ JxauApi.kt                  # OkHttp 直连教务、登录/会话/字段解析
+│  │  ├─ CampusRepository.kt         # 登录同步、续期、失败降级、保留生活数据
+│  │  ├─ Storage.kt                  # SharedPreferences + Keystore AES-GCM
+│  │  ├─ Models.kt                   # 课程/成绩/考试/账本/待办/设置 JSON 编解码
+│  │  ├─ GradeStats.kt               # 均分、GPA 4.0/5.0、学期趋势
+│  │  ├─ Alerts.kt                   # 提醒判定（前台面板与后台通知共用）
+│  │  ├─ BackgroundWork.kt           # WorkManager：每日快照/后台同步/小组件刷新
+│  │  ├─ NotificationCenter.kt       # 通知渠道、通知权限与去重
+│  │  ├─ TodayAgenda.kt / WidgetSnapshot.kt / TodayWidget.kt  # 今日聚合与 Glance 小组件
+│  │  ├─ IcsExport.kt                # RFC 5545 .ics 导出
+│  │  ├─ UpdateManager.kt            # GitHub Releases 更新检查、SHA-256 与签名校验
+│  │  ├─ JxauEnergyApi.kt            # 智慧能源电费只读接口
+│  │  ├─ DateUtils.kt / LifeUtils.kt / SampleData.kt
+│  │  └─ ...（空教室、学习通、U净、赣青、融合门户、慧生活等）
 │  ├─ ui/
-│  │  ├─ AppViewModel.kt      # 单向状态流；账本/待办/预算/教务动作
-│  │  ├─ QingmiaoApp.kt       # 五 Tab、返回栈、Snackbar、主题
-│  │  ├─ theme/Theme.kt       # 品牌配色、课程色板、深浅主题
+│  │  ├─ AppViewModel.kt             # 单向状态流；教务/生活/后台设置动作
+│  │  ├─ QingmiaoApp.kt              # 底部导航、返回栈、Snackbar、主题
+│  │  ├─ theme/Theme.kt
 │  │  ├─ components/Common.kt
-│  │  └─ screens/             # Welcome/Login/Home/Timetable/Editor/Grades/Exams/Life/Mine
+│  │  └─ screens/                    # Welcome/Login/Home/Timetable/Grades/Exams/Life/Mine 等
 │  └─ ...
-├─ app/src/test/...           # 23 个 JVM 单元测试
-├─ docs/API_RESEARCH.md
+├─ app/src/test/...                  # 49 个 JVM 单元测试
+├─ docs/API_RESEARCH.md              # 教务与扩展接口调研
+├─ docs/RELEASE.md                   # 发布与签名流程
 ├─ docs/screenshots/
 ├─ tools/jxau_probe.py
-├─ release/hamburger-school-jxau-v1.1.0.apk
+├─ CHANGELOG.md                      # v2.6.0 之前的版本记录
 ├─ LICENSE
-└─ .github/workflows/android.yml
+└─ .github/workflows/android.yml     # CI：单测、Lint、Debug/Release 构建
 ```
+
+历史 APK 不再提交到仓库，统一在 [GitHub Releases](https://github.com/2159166257/jxau-helper/releases) 分发。
 
 ## 构建
 
 环境：JDK 17、Android SDK Platform 35、Build-Tools 35.0.0。
 
 ```bash
-./gradlew testDebugUnitTest lintDebug assembleRelease
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 # Windows
-gradlew.bat testDebugUnitTest lintDebug assembleRelease
+gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-也可直接用 Android Studio 打开运行。依赖仓库优先走阿里云镜像，可在 `settings.gradle.kts` 调整顺序。
+也可直接用 Android Studio 打开运行。依赖仓库优先走阿里云镜像，可在 `settings.gradle.kts` 调整顺序。Release 签名方式与发布步骤见 [docs/RELEASE.md](docs/RELEASE.md)。
 
-签名：交付 APK 使用开发阶段 RSA-2048 自签名证书完成 zipalign 与 APK Signature Scheme v2/v3 签名，可直接侧载。正式分发前替换为长期发布密钥并妥善保管。
+**v2.6.0 Release APK 校验：**
 
-**v1.1.0 APK 校验：**
-
-- 文件大小：`11,408,478` 字节
-- SHA-256：`39F47F1288A08BA943940AD7D910B7C70788A9C6C13014F9FE514F0C1C276698`
-- 包名：`com.qingmiao.jxau`，versionCode `2`，versionName `1.1.0`，minSdk `26`，targetSdk `35`
+- 文件大小：`13,644,406` 字节
+- SHA-256：`54388433AD4692215ED4117E61653E85B8B1141CC282436076A65EF42CF092C1`
+- 包名：`com.qingmiao.jxau`，versionCode `16`，versionName `2.6.0`，minSdk `26`，targetSdk `35`
 - 应用显示名：`江农helper`
+- 签名：v2/v3 校验通过，证书 SHA-256 `aa71ddeeb1263e87863452030fe0f3a4a3b5f8767ab2c5e2acb517226f41a1ce`，与 v2.5.1 一致
 
 ## 已验证与边界
 
-**已实际验证（Android 15 / API 35 模拟器，1080×2400）**
+**已验证（2026-12-26，本机工具链 JDK 17 + Android SDK 35）**
 
-- `testDebugUnitTest`：**23 / 23 通过**（DomainTest 9 + JxauParserTest 6 + LifeTest 8）。
-- `lintDebug`：**0 error**；仅剩 1 条自适应图标目录的无害提示。
-- 江农helper启动页、首页、底部五栏与生活页全部正常渲染；深色与浅色主题切换正常。
-- 账本：新增 `MilkTea ¥12.50` 后本月支出从 `¥173.30` 变为 `¥185.80`、可用余额从 `¥1326.70` 变为 `¥1314.20`，写入 SharedPreferences；重新打开编辑面板删除后恢复 7 笔示例账单。
-- 待办：勾选逾期项后待完成从 4 → 3、已完成 1/5 → 2/5、逾期提示消失；新增 `BuyMilk`（生活/明天截止）后已完成 2/6、持久化成功；删除后恢复 2/5。
-- 预算：从 `¥1500.00` 改为 `¥1800.00` 后持久化并即时重算。
-- 生活工具 → 考试安排快捷入口带返回按钮，系统返回键回到首页。
-- **升级验证**：先安装 v1.0.0 签名包并进入演示，再直接覆盖安装 v1.1.0 签名包成功；旧课程/演示状态保留，新生活模块以 `¥0.00` 账本、空待办、默认 `¥1500.00` 预算打开，无崩溃。
-- 最终签名包 `apksigner verify`：v2/v3 通过；`aapt dump badging` 显示 label `江农helper`、versionName `1.1.0`、versionCode `2`。
+- `testDebugUnitTest`：**49 / 49 通过**（DomainTest 9 + JxauParserTest 6 + LifeTest 8 + ExtensionsTest 11 + UpgradeTest 15）。
+- `lintDebug`：**0 error**（仅剩 7 条非阻断 warning）。
+- `assembleDebug`、`assembleRelease` 构建成功；Release 包 `zipalign` 后由原发布证书签名，`apksigner verify` v2/v3 通过，证书指纹与 v2.5.1 一致。
+- 新增逻辑目前由 JVM 单测与静态检查覆盖；本机未运行模拟器/真机，因此后台定时调度、通知展示、小组件渲染与 `.ics` 导入系统的实际效果尚未做设备端验证。
 
-**需要你本人账号完成的一步**
+**需要你本人账号/设备完成的一步**
 
-- 有效江农学号下的个人信息、课表、成绩、考试真实响应仍需本人登录验证；v1.0.0 发布时已在应用内真实请求过教务接口并验证错误凭据可优雅提示。若学校字段有调整，用 `tools/jxau_probe.py --dump` 获取实际字段即可继续适配。
+- 有效江农学号下的个人信息、课表、成绩、考试真实响应仍需本人登录验证；若学校字段有调整，用 `tools/jxau_probe.py --dump` 获取实际字段即可继续适配。
+- 智慧能源电费接口：上游仅 HTTP 且手机号必须走 GET query，当前仅放行该域名明文；真实账号下的绑定与余额查询需本人在设备上确认。
+- Android 13+ 的通知权限、部分厂商的省电/自启动策略可能延迟或限制 WorkManager 后台同步；小组件首次使用需从桌面添加。
 
 **当前边界**
 
-- 账本和待办是本地工具，不接入真实支付、银行卡、食堂消费或校园卡余额。
-- 待办的截止日期是本地标记，暂不发送系统通知；桌面小组件、课前提醒仍在后续路线中。
-- 旧版 Flutter 0.1.0 的 ICS 日历导入暂未迁移到原生版；旧 Flutter 工程仍在 `legacy/flutter-v0.1.0` 分支与 `v0.1.0-flutter` 标签。
+- 账本和待办是本地工具，不接入真实支付、银行卡、食堂消费或校园卡余额；图书馆座位、网费查询与空教室收藏尚未接入。
+- 学习通作业后台同步依赖已保存的学习通会话；会话失效后后台只保留本地提醒，需重新登录。
+- 更新安装仍由系统安装器完成，需要用户确认；应用内不静默安装。
 
 ## 许可与致谢
 

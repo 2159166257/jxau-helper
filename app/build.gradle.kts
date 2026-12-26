@@ -13,8 +13,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "2.5.1"
+        versionCode = 16
+        versionName = "2.6.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -39,10 +39,10 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
-    // Windows 上 lintVital 的迁移缓存会触发 FileSystemException；发布构建关闭其致命检查，Debug Lint 单独执行。
+    // Windows 上 lintVital 的迁移缓存会触发 FileSystemException；发布构建跳过 lintVital，改由 CI 的 lintDebug 阻断。
     lint {
         checkReleaseBuilds = false
-        abortOnError = false
+        abortOnError = true
     }
 }
 
@@ -63,6 +63,8 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

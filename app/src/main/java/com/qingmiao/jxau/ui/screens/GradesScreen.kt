@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.GradeRecord
 import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.computeGradeStats
+import com.qingmiao.jxau.data.computeSemesterStats
 import com.qingmiao.jxau.ui.components.EmptyState
 import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
@@ -66,6 +68,7 @@ fun GradesScreen(
     onLogin: () -> Unit,
 ) {
     val stats = remember(state.grades) { computeGradeStats(state.grades) }
+    val semesterStats = remember(state.grades) { computeSemesterStats(state.grades) }
     val semesters = remember(state.grades) { state.grades.map { it.semester }.distinct().sortedDescending() }
     var selectedSemester by rememberSaveable { mutableStateOf("ALL") }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -95,6 +98,53 @@ fun GradesScreen(
         ) {
             item(key = "summary") {
                 GradeSummaryCard(state = state, stats = stats, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp))
+            }
+            if (state.grades.isNotEmpty()) {
+                item(key = "gpa_trend") {
+                    QmCard(modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                        Column {
+                            Text("学期趋势", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "GPA 按百分制课程成绩与学分加权估算，同时给出 4.0 与 5.0 两种口径；等级制与通过制课程不参与。结果仅供参考。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 17.sp,
+                            )
+                            semesterStats.forEach { s ->
+                                Spacer(Modifier.height(10.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(DateUtils.semesterLabel(s.semester), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            "${s.courses} 门 · 加权均分 ${s.weightedAverage?.let { String.format(Locale.US, "%.2f", it) } ?: "--"} · 学分 ${formatNumber(s.earnedCredits)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            "GPA ${s.gpa4?.let { String.format(Locale.US, "%.2f", it) } ?: "--"} / 4.0",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            "GPA ${s.gpa5?.let { String.format(Locale.US, "%.2f", it) } ?: "--"} / 5.0",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                LinearProgressIndicator(
+                                    progress = { ((s.gpa4 ?: 0.0) / 4.0).toFloat().coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if (semesters.isNotEmpty()) {
@@ -215,6 +265,11 @@ private fun GradeSummaryCard(state: PersistedState, stats: com.qingmiao.jxau.dat
             SummaryStat(Modifier.weight(1f), "课程总数", "${stats.totalCourses}")
             SummaryStat(Modifier.weight(1f), "不及格", "${stats.failedCourses}", highlight = stats.failedCourses > 0)
             SummaryStat(Modifier.weight(1f), "百分制课程", "${stats.numericCourses}")
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            SummaryStat(Modifier.weight(1f), "GPA · 4.0 制", stats.gpa4?.let { String.format(Locale.US, "%.2f", it) } ?: "--")
+            SummaryStat(Modifier.weight(1f), "GPA · 5.0 制", stats.gpa5?.let { String.format(Locale.US, "%.2f", it) } ?: "--")
         }
         if (state.grades.isNotEmpty() && !stats.usesCredits) {
             Spacer(Modifier.height(10.dp))

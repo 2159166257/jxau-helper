@@ -38,11 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.qingmiao.jxau.data.Course
+import com.qingmiao.jxau.data.IcsExport
 import com.qingmiao.jxau.ui.screens.CourseEditorScreen
 import com.qingmiao.jxau.ui.screens.BackupManagerScreen
 import com.qingmiao.jxau.ui.screens.ExamsScreen
@@ -85,7 +87,7 @@ private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
 }
 
 @Composable
-fun QingmiaoApp(vm: AppViewModel) {
+fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> Unit = {}) {
     val ui by vm.ui.collectAsState()
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (ui.persisted.settings.darkMode) {
@@ -128,6 +130,26 @@ fun QingmiaoApp(vm: AppViewModel) {
             var smartXgVisible by rememberSaveable { mutableStateOf(false) }
             var gqekVisible by rememberSaveable { mutableStateOf(false) }
             var fusionVisible by rememberSaveable { mutableStateOf(false) }
+
+            // 通知、桌面小组件、长按快捷方式通过 Intent extra 指定目标页面。
+            LaunchedEffect(route) {
+                val target = route ?: return@LaunchedEffect
+                when (target) {
+                    "timetable" -> tabName = MainTab.TIMETABLE.name
+                    "grades" -> tabName = MainTab.GRADES.name
+                    "exams" -> tabName = MainTab.EXAMS.name
+                    "life" -> tabName = MainTab.LIFE.name
+                    "mine" -> tabName = MainTab.MINE.name
+                    "home" -> tabName = MainTab.HOME.name
+                    "xxt" -> xxtVisible = true
+                    "classrooms" -> classroomVisible = true
+                    "parcels" -> parcelsVisible = true
+                    "electricity" -> electricityVisible = true
+                    "countdown" -> countdownVisible = true
+                    "backup" -> backupVisible = true
+                }
+                onRouteConsumed()
+            }
 
             when {
                 ui.onboarding -> {
@@ -293,6 +315,7 @@ private fun MainScaffold(
     onOpenGqek: () -> Unit,
     onOpenFusion: () -> Unit,
 ) {
+    val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(ui.notice) {
         val message = ui.notice ?: return@LaunchedEffect
@@ -339,6 +362,7 @@ private fun MainScaffold(
                 MainTab.HOME -> HomeScreen(
                     state = state,
                     syncing = ui.syncing,
+                    xxtWorks = ui.xxt.works,
                     onSync = vm::sync,
                     onOpenTimetable = { onSelectTab(MainTab.TIMETABLE) },
                     onOpenGrades = { onSelectTab(MainTab.GRADES) },
@@ -347,6 +371,8 @@ private fun MainScaffold(
                     onOpenCountdown = onOpenCountdown,
                     onOpenMine = { onSelectTab(MainTab.MINE) },
                     onOpenLogin = vm::openLogin,
+                    onOpenXxt = onOpenXxt,
+                    onOpenElectricity = onOpenElectricity,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
                     state = state,
@@ -420,6 +446,11 @@ private fun MainScaffold(
                     onSkipUpdate = vm::skipUpdateVersion,
                     onDownloadUpdate = vm::downloadUpdate,
                     onInstallUpdate = vm::installDownloadedUpdate,
+                    onSetBackgroundSync = vm::setBackgroundSync,
+                    onExportIcs = {
+                        runCatching { IcsExport.share(appContext, state) }
+                            .onFailure { vm.notify("导出日历失败：${it.message?.take(80) ?: "请重试"}") }
+                    },
                     update = ui.update,
                 )
             }

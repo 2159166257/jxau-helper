@@ -90,7 +90,20 @@ POST https://jwgl.jxau.edu.cn/User/UserLoginForCline?username=<学号>&password=
 - 成绩查询可能受「先评教后查成绩」限制，这是教务系统业务规则，不是客户端故障。
 - WebVPN 入口仅作为官方外链提供，校外直接访问失败属正常现象。
 
-## 6. 参考来源
+## 6. 智慧能源电费接口（只读）
+
+- 基地址：`http://jxnd.czrxdzonline.cn/wechat/wx`，仅用于查询宿舍电费，不包含任何缴费调用。
+- 实测限制：该遗留微信 H5 接口仅支持 HTTP（HTTPS 证书主机名不匹配），且 `getWechatUserByPass` 只接受 GET query（POST 返回 400）。因此手机号只能作为 GET 查询参数发送，这是上游限制，客户端无法改成 POST 表单。
+- 缓解措施：`AndroidManifest` 保持 `usesCleartextTraffic="false"`，`res/xml/network_security_config.xml` 仅对 `jxnd.czrxdzonline.cn` 精确放行明文，其它域名仍禁止；客户端不把手机号写入日志、异常提示或持久化密码；`JxauEnergyApi.userLookupPath` 由单测锁定「手机号只出现在 query、不进入路径、密码保持上游约定的占位值」。
+- 接口序列：
+  1. `GET /getWechatUserByPass?phone=<11位手机号>&password=x` → 用户 JSON（`id`、`userName`）；
+  2. `GET /findUserRoomList?userId=<id>` → 房间数组（`roomId`、`fullName`、`roomName`）；
+  3. `GET /wechatData/getLeftValue?roomId=<id>&userId=<id>` → 余额 `userBalance`、剩余电量 `remainEletricCapacity`、`roomName`、`payEnable`；
+  4. `GET /wechatData/getMonthValue?roomId=<id>&userId=<id>&costType=<0..3>` → `costObj[0]` 的 `consumeTotal`、`costTotal`、`costTime`（失败不影响余额展示）。
+- 余额提醒：最近一次电费记录 `balance <= lowBalanceThreshold`（默认 10.0）时，首页今日面板与本地通知会生成低余额提醒；阈值可在生活设置中调整，设为 0 关闭。
+- 验证边界：接口字段来自公开探测与历史记录，未使用真实账号在设备上完成绑定与余额查询；如上游变更字段，会给出「平台未返回用户 ID」「平台未返回余额」等可读错误。
+
+## 7. 参考来源
 
 - 江西农业大学教务管理信息系统：<https://jwgl.jxau.edu.cn/>
 - 江西农业大学教务处：<https://jwc.jxau.edu.cn/>

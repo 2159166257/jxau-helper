@@ -1,0 +1,137 @@
+package com.qingmiao.jxau.data
+
+import android.app.Application
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.glance.appwidget.updateAll
+import com.qingmiao.jxau.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+
+/** 应用入口：创建通知渠道，并调度每日快照与后台同步。 */
+class JxauApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        NotificationCenter(this).ensureChannels()
+        BackgroundScheduler.scheduleAll(this)
+    }
+}
+
+object BackgroundScheduler {
+    private const val DAILY_BACKUP = "jxau_daily_backup"
+    private const val PERIODIC_SYNC = "jxau_periodic_sync"
+    private const val WIDGET_REFRESH = "jxau_widget_refresh"
+
+    /** 每天一次（弹性窗口 1 小时），即使当天没有打开 App 也会生成 daily 快照；已有当日快照则跳过。 */
+    fun scheduleDailyBackup(context: Context) {
+        runCatching {
+            val request = PeriodicWorkRequestBuilder<DailyBackupWorker>(24, TimeUnit.HOURS, 1, TimeUnit.HOURS).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(DAILY_BACKUP, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+    }
+
+    /** 每 6 小时尝试后台同步（需联网）；仅在用户开启后台提醒且有已保存凭据时真正访问网络。 */
+    fun scheduleSync(context: Context) {
+        runCatching {
+            val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS, 1, TimeUnit.HOURS)
+                .setConstraints(constraints).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC_SYNC, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+    }
+
+    fun cancelSync(context: Context) {
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_SYNC) }
+    }
+
+    fun scheduleAll(context: Context) {
+        scheduleDailyBackup(context)
+        scheduleSync(context)
+    }
+
+    /** 数据保存后刷新桌面小组件（合并短时间内的多次保存）。 */
+    fun refreshWidget(context: Context) {
+        runCatching {
+            val request = OneTimeWorkRequestBuilder<WidgetUpdateWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WIDGET_REFRESH, ExistingWorkPolicy.KEEP, request)
+        }
+    }
+}
+
+/** 真正的每日定时快照；与保存时触发的同日去重共用 BackupStore 逻辑。 */
+class DailyBackupWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val context = applicationContext
+        return try {
+            val state = LocalStore(context).load() ?: return Result.success()
+            BackupStore(context).create(state, "daily", BuildConfig.VERSION_NAME)
+            Result.success()
+        } catch (e: Exception) {
+            if (runAttemptCount < 3) Result.retry() else Result.failure()
+        }
+    }
+}
+
+/**
+ * 后台同步与本地提醒：
+ * 1) 有已保存教务凭据时刷新教务数据，保留旧数据兜底；
+ * 2) 读取学习通作业（如已保存会话）；
+ * 3) 用 AlertEvaluator 生成提醒并发送本地通知，成绩只对新增/变化的记录提醒。
+ */
+class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val context = applicationContext
+        val state = LocalStore(context).load() ?: return Result.success()
+        if (state.isDemo || !state.settings.backgroundSync) return Result.success()
+        val credential = SecureStore(context).getSecret()?.let { Credential.fromJson(it) } ?: return Result.success()
+        if (credential.username.isBlank()) return Result.success()
+
+        val repo = CampusRepository(context)
+        var current = state
+        var refreshed = false
+        var sessionExpired = false
+        try {
+            val outcome = repo.refresh(state)
+            current = outcome.state
+            refreshed = true
+        } catch (e: JxauApiException) {
+            sessionExpired = e.sessionExpired
+        } catch (_: Exception) {
+            // 网络等临时失败：保留旧数据，仍然评估本地提醒。
+        }
+
+        val works: List<XxtWork> = withContext(Dispatchers.IO) {
+            val cookies = XxtSecureStore(context).load()
+            if (cookies.isNullOrBlank()) emptyList()
+            else runCatching { XuexitongApi(cookies).fetchWorks() }.getOrNull() ?: emptyList()
+        }
+
+        val alerts = AlertEvaluator.evaluate(current, works, System.currentTimeMillis()).toMutableList()
+        if (refreshed) alerts += AlertEvaluator.gradeAlerts(state.grades, current.grades)
+        if (sessionExpired) {
+            alerts += CampusAlert(
+                id = "session:expired", kind = "session", title = "教务登录已过期",
+                body = "后台同步已暂停，请打开江农helper 重新登录教务账号", route = "mine", priority = 2,
+            )
+        }
+        NotificationCenter(context).postAlerts(alerts)
+        BackgroundScheduler.refreshWidget(context)
+        return Result.success()
+    }
+}
+
+class WidgetUpdateWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        runCatching { TodayWidget().updateAll(applicationContext) }
+        return Result.success()
+    }
+}

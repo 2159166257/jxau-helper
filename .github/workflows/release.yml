@@ -1,0 +1,100 @@
+name: Release APK
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Check signing secrets
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::notice::未配置 ANDROID_KEYSTORE_BASE64 等签名 Secrets，跳过签名与发布，仅构建未签名包。"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Make wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Unit tests, lint and unsigned release build
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+
+      - name: Sign and verify release APK
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          test -n "$VERSION"
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          FILE="jiangnong-helper-v${VERSION}.apk"
+          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEY_PASSWORD" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --v2-signing-enabled true --v3-signing-enabled true \
+            --out "$FILE" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+          "$BT/apksigner" verify --verbose --print-certs "$FILE"
+          sha256sum "$FILE" > "$FILE.sha256"
+          {
+            echo "## 江农helper v${VERSION}"
+            echo ""
+            echo "- 文件：\`$FILE\`"
+            echo "- 大小：\`$(stat -c%s "$FILE")\` 字节"
+            echo "- SHA-256：\`$(sha256sum "$FILE" | cut -d' ' -f1)\`"
+            echo "- 签名：APK Signature Scheme v2/v3；证书与 v2.5.1 一致时可直接覆盖升级。"
+            echo ""
+            echo "完整变更见 README 与 CHANGELOG.md。"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        if: steps.sign.outputs.enabled == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          FILE="jiangnong-helper-v${VERSION}.apk"
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "江农helper v${VERSION}" --notes-file release-notes.md --verify-tag
+          gh release upload "$GITHUB_REF_NAME" "$FILE" "$FILE.sha256" --clobber
+
+      - name: Upload signed APK as workflow artifact
+        if: steps.sign.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jiangnong-helper-release-signed
+          path: |
+            jiangnong-helper-v*.apk
+            jiangnong-helper-v*.apk.sha256
+          if-no-files-found: error

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="timetable"
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_timetable"
+        android:shortcutLongLabel="@string/shortcut_timetable">
+        <intent
+            android:action="com.qingmiao.jxau.action.OPEN"
+            android:targetPackage="com.qingmiao.jxau"
+            android:targetClass="com.qingmiao.jxau.MainActivity">
+            <extra android:name="jxau_route" android:value="timetable" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="classroom"
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_classroom"
+        android:shortcutLongLabel="@string/shortcut_classroom">
+        <intent
+            android:action="com.qingmiao.jxau.action.OPEN"
+            android:targetPackage="com.qingmiao.jxau"
+            android:targetClass="com.qingmiao.jxau.MainActivity">
+            <extra android:name="jxau_route" android:value="classrooms" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="xxt"
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_xxt"
+        android:shortcutLongLabel="@string/shortcut_xxt">
+        <intent
+            android:action="com.qingmiao.jxau.action.OPEN"
+            android:targetPackage="com.qingmiao.jxau"
+            android:targetClass="com.qingmiao.jxau.MainActivity">
+            <extra android:name="jxau_route" android:value="xxt" />
+        </intent>
+    </shortcut>
+</shortcuts>

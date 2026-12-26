@@ -284,17 +284,25 @@ val DEFAULT_PERIOD_TIMES = listOf(
 val DEFAULT_NAV_ORDER = listOf("home", "timetable", "grades", "life", "mine")
 val ACCENT_NAMES = listOf("green", "orange", "gold", "blue", "pink")
 
+/** 官方更新源：公开 GitHub Releases API（仓库已更名为 jxau-helper）。 */
+const val DEFAULT_UPDATE_MANIFEST_URL = "https://api.github.com/repos/2159166257/jxau-helper/releases/latest"
+
 data class AppSettings(
     val darkMode: String = "system",
     val accentName: String = "green",
     val navOrder: List<String> = DEFAULT_NAV_ORDER,
     val updateManifestUrl: String = "",
     val skippedVersionCode: Int = 0,
-    val autoUpdateCheck: Boolean = false,
+    val autoUpdateCheck: Boolean = true,
+    val autoUpdateConfigured: Boolean = false,
+    val backgroundSync: Boolean = true,
     val semesterStartDate: String = "",
     val totalWeeks: Int = 20,
     val periodTimes: List<PeriodTime> = DEFAULT_PERIOD_TIMES,
 ) {
+    /** 老版本默认关闭自动检查；未显式设置过开关的老用户按新默认开启，用户手动关闭后保持关闭。 */
+    val autoUpdateEnabled: Boolean get() = if (autoUpdateConfigured) autoUpdateCheck else true
+
     fun toJson(): JSONObject = JSONObject()
         .put("darkMode", darkMode)
         .put("accentName", accentName)
@@ -302,6 +310,8 @@ data class AppSettings(
         .put("updateManifestUrl", updateManifestUrl)
         .put("skippedVersionCode", skippedVersionCode)
         .put("autoUpdateCheck", autoUpdateCheck)
+        .put("autoUpdateConfigured", autoUpdateConfigured)
+        .put("backgroundSync", backgroundSync)
         .put("semesterStartDate", semesterStartDate)
         .put("totalWeeks", totalWeeks)
         .put("periodTimes", JSONArray().also { a -> periodTimes.forEach { a.put(it.toJson()) } })
@@ -322,7 +332,9 @@ data class AppSettings(
                 navOrder = validNav,
                 updateManifestUrl = o?.optString("updateManifestUrl").orEmpty(),
                 skippedVersionCode = o?.optInt("skippedVersionCode", 0) ?: 0,
-                autoUpdateCheck = o?.optBoolean("autoUpdateCheck", false) ?: false,
+                autoUpdateCheck = o?.optBoolean("autoUpdateCheck", true) ?: true,
+                autoUpdateConfigured = o?.optBoolean("autoUpdateConfigured", false) ?: false,
+                backgroundSync = o?.optBoolean("backgroundSync", true) ?: true,
                 semesterStartDate = o?.optString("semesterStartDate").orEmpty(),
                 totalWeeks = o?.optInt("totalWeeks", 20)?.coerceIn(1, 30) ?: 20,
                 periodTimes = periods.take(12),

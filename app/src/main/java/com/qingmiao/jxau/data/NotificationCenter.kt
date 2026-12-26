@@ -1,0 +1,86 @@
+package com.qingmiao.jxau.data
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.qingmiao.jxau.MainActivity
+import com.qingmiao.jxau.R
+
+/** 本地通知：学习/生活提醒使用默认重要性渠道；同一提醒 20 小时内不重复打扰。 */
+class NotificationCenter(private val context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("jxau_notifications", Context.MODE_PRIVATE)
+
+    fun ensureChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val alerts = NotificationChannel(CHANNEL_ALERTS, "学习与生活提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "作业截止、考试、待办、成绩更新与电费低余额提醒"
+        }
+        val sync = NotificationChannel(CHANNEL_SYNC, "后台同步", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "后台同步教务与学习通数据时使用"
+        }
+        manager.createNotificationChannel(alerts)
+        manager.createNotificationChannel(sync)
+    }
+
+    /** 返回实际发出的通知条数（无权限、重复提醒会被跳过）。 */
+    fun postAlerts(alerts: List<CampusAlert>, now: Long = System.currentTimeMillis()): Int {
+        if (alerts.isEmpty()) return 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return 0
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return 0
+        ensureChannels()
+        var posted = 0
+        val editor = prefs.edit()
+        for (alert in alerts.distinctBy { it.id }.take(MAX_PER_RUN)) {
+            val key = "seen_" + alert.id
+            val last = prefs.getLong(key, 0L)
+            if (last > 0L && now - last < DEDUPE_WINDOW_MS) continue
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_ROUTE, alert.route)
+            }
+            val pending = PendingIntent.getActivity(
+                context, alert.id.hashCode(), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+                .setSmallIcon(R.drawable.ic_stat_jxau)
+                .setContentTitle(alert.title)
+                .setContentText(alert.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(alert.body))
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .build()
+            runCatching { manager.notify(alert.id.hashCode(), notification) }
+                .onSuccess { posted++; editor.putLong(key, now) }
+        }
+        editor.apply()
+        return posted
+    }
+
+    fun clearAll() {
+        NotificationManagerCompat.from(context).cancelAll()
+        prefs.edit().clear().apply()
+    }
+
+    companion object {
+        const val CHANNEL_ALERTS = "jxau_alerts"
+        const val CHANNEL_SYNC = "jxau_sync"
+        const val EXTRA_ROUTE = "jxau_route"
+        private const val MAX_PER_RUN = 6
+        private const val DEDUPE_WINDOW_MS = 20L * 60 * 60 * 1000
+    }
+}

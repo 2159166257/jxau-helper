@@ -52,8 +52,11 @@ class CampusRepository(context: Context) {
         )
         credential = newCredential
         sessionPassword = password
-        secure.putSecret(newCredential.toJson().toString())
-        return fetchAll(login, previous, id)
+        val saved = secure.putSecret(newCredential.toJson().toString())
+        return fetchAll(
+            login, previous, id,
+            extraWarnings = if (saved) emptyList() else listOf("登录凭据未能写入系统安全存储，本次会话关闭后可能需要重新登录"),
+        )
     }
 
     suspend fun refresh(current: PersistedState): SyncOutcome {
@@ -74,9 +77,14 @@ class CampusRepository(context: Context) {
         }
     }
 
-    private suspend fun fetchAll(login: LoginResult, previous: PersistedState, username: String): SyncOutcome {
+    private suspend fun fetchAll(
+        login: LoginResult,
+        previous: PersistedState,
+        username: String,
+        extraWarnings: List<String> = emptyList(),
+    ): SyncOutcome {
         val system = api.getSystemInfo()
-        val warnings = mutableListOf<String>()
+        val warnings = extraWarnings.toMutableList()
 
         // 课表是核心数据：失败时直接反馈，不覆盖旧课表。
         // 已登录状态下重新同步时保留用户手动添加的课程；演示数据不混入真实课表。

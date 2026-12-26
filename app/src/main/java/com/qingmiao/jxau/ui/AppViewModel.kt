@@ -46,6 +46,9 @@ import com.qingmiao.jxau.data.XxtSecureStore
 import com.qingmiao.jxau.data.ClassroomApi
 import com.qingmiao.jxau.data.ClassroomRoom
 import com.qingmiao.jxau.data.DEFAULT_NAV_ORDER
+import com.qingmiao.jxau.data.DEFAULT_UPDATE_MANIFEST_URL
+import com.qingmiao.jxau.data.BackgroundScheduler
+import com.qingmiao.jxau.data.NotificationCenter
 import com.qingmiao.jxau.data.isUpdateNewer
 import com.qingmiao.jxau.data.buildBackupZip
 import com.qingmiao.jxau.data.readBackupZip
@@ -154,7 +157,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             UiState(loaded = true)
         }
-        if (saved != null && saved.settings.autoUpdateCheck && saved.settings.updateManifestUrl.isNotBlank()) {
+        if (saved != null && saved.settings.autoUpdateEnabled) {
             viewModelScope.launch { performUpdateCheck(manual = false) }
         }
         ujingSession = ujingStore.load()
@@ -373,16 +376,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { state ->
             val persisted = state.persisted.copy(settings = state.persisted.settings.copy(updateManifestUrl = url.trim()))
             repo.save(persisted)
-            state.copy(persisted = persisted, update = UpdateUiState(), notice = if (url.isBlank()) "已清空更新地址" else "更新地址已保存")
+            state.copy(persisted = persisted, update = UpdateUiState(), notice = if (url.isBlank()) "已恢复默认官方更新源" else "更新地址已保存")
         }
     }
 
     fun setAutoUpdateCheck(enabled: Boolean) {
         _ui.update { state ->
-            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(autoUpdateCheck = enabled))
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(autoUpdateCheck = enabled, autoUpdateConfigured = true))
             repo.save(persisted)
             state.copy(persisted = persisted, notice = if (enabled) "已开启每日首次启动检查更新" else "已关闭自动检查更新")
         }
+    }
+
+    /** 后台同步与本地提醒开关：关闭后取消周期任务，开启后重新调度并立即评估一次本地提醒。 */
+    fun setBackgroundSync(enabled: Boolean) {
+        val app = getApplication<Application>()
+        _ui.update { state ->
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(backgroundSync = enabled))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = if (enabled) "已开启后台同步与提醒" else "已关闭后台同步与提醒")
+        }
+        if (enabled) BackgroundScheduler.scheduleSync(app) else BackgroundScheduler.cancelSync(app)
     }
 
     fun addFriend(payload: SharePayload) {
@@ -438,11 +452,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun performUpdateCheck(manual: Boolean) {
-        val url = _ui.value.persisted.settings.updateManifestUrl.trim()
-        if (url.isBlank()) {
-            if (manual) _ui.update { it.copy(update = UpdateUiState(message = "尚未配置更新源：请填写 HTTPS 更新清单或公开 GitHub Release API 地址")) }
-            return
-        }
+        val url = _ui.value.persisted.settings.updateManifestUrl.trim().ifBlank { DEFAULT_UPDATE_MANIFEST_URL }
         if (_ui.value.update.checking) return
         _ui.update { it.copy(update = it.update.copy(checking = true, message = null)) }
         try {
@@ -493,6 +503,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         try {
             val file = java.io.File(path)
             if (!file.exists()) { _ui.update { it.copy(notice = "安装包已不存在，请重新下载") }; return }
+            // 安装前再次校验签名与包名，防止缓存文件在下载后被替换。
+            runCatching { updateManager.verifyApk(app, file) }
+                .onFailure { e ->
+                    val reason = e.message?.take(120) ?: "签名不一致"
+                    _ui.update { it.copy(update = it.update.copy(downloadedApk = null, message = "安装包校验失败：$reason，请重新下载")) }
+                    return
+                }
             if (!app.packageManager.canRequestPackageInstalls()) {
                 val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 app.startActivity(intent)
@@ -968,6 +985,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         repo.clearAll()
+        NotificationCenter(getApplication()).clearAll()
         _ui.value = UiState(loaded = true, onboarding = true)
     }
 

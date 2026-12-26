@@ -132,7 +132,9 @@ fun parseUpdateManifest(text: String): UpdateManifest {
         require(asset != null) { "该 Release 没有 APK 附件" }
         val url = asset!!.optString("browser_download_url")
         require(url.startsWith("https://")) { "更新下载地址必须使用 HTTPS" }
-        val digest = asset.optString("digest").removePrefix("sha256:").lowercase()
+        val digest = asset.optString("digest").trim().removePrefix("sha256:").removePrefix("SHA256:").lowercase()
+        require(digest.matches(Regex("[0-9a-f]{64}"))) { "该 Release 附件缺少有效的 SHA-256 摘要，已拒绝更新" }
+        require(asset.optLong("size", 0L) > 0L) { "该 Release 附件大小异常，已拒绝更新" }
         return UpdateManifest(
             versionCode = null, versionName = versionName, url = url, size = asset.optLong("size", 0L),
             sha256 = digest, notes = o.optString("body").lines().map { it.trim() }.filter { it.isNotEmpty() }.take(30),

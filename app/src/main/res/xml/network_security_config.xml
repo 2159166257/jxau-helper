@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    默认禁止一切明文流量。
+    仅对江农智慧能源（宿舍电费）遗留接口精确放行：
+    该平台只支持 HTTP，且 HTTPS 证书主机名不匹配，无法升级为 HTTPS。
+    禁止对该域名之外的任何主机放宽明文策略。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">jxnd.czrxdzonline.cn</domain>
+    </domain-config>
+</network-security-config>

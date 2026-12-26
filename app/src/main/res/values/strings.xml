@@ -1,4 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">江农helper</string>
+    <string name="widget_label">江农helper · 今日课表</string>
+    <string name="widget_description">桌面查看今日课表、下一节课与到期待办</string>
+    <string name="shortcut_timetable">我的课表</string>
+    <string name="shortcut_classroom">查空教室</string>
+    <string name="shortcut_xxt">学习通作业</string>
     <string name="huishui_accessibility_desc">仅读取慧生活798当前显示的商家、饮水设备和钱包页面文字，并保存在本机供江农helper展示。不读取其他应用，不代替点击、出水或支付。</string>
 </resources>

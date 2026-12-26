@@ -11,13 +11,14 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class LocalStore(context: Context) {
+class LocalStore(private val context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("qingmiao_campus_jxau", Context.MODE_PRIVATE)
 
     fun load(): PersistedState? = prefs.getString(KEY_SNAPSHOT, null)?.let { PersistedState.fromJson(it) }
 
     fun save(state: PersistedState) {
         prefs.edit().putString(KEY_SNAPSHOT, state.toJson().toString()).apply()
+        BackgroundScheduler.refreshWidget(context)
     }
 
     fun clear() {
@@ -51,7 +52,8 @@ class SecureStore(context: Context) {
         return generator.generateKey()
     }
 
-    fun putSecret(plain: String) {
+    /** 返回是否成功写入加密存储；调用方必须把失败告知用户，不能再静默吞掉。 */
+    fun putSecret(plain: String): Boolean =
         runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -61,9 +63,8 @@ class SecureStore(context: Context) {
             packed[0] = iv.size.toByte()
             System.arraycopy(iv, 0, packed, 1, iv.size)
             System.arraycopy(encrypted, 0, packed, 1 + iv.size, encrypted.size)
-            prefs.edit().putString(KEY_SECRET, Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
-        }
-    }
+            prefs.edit().putString(KEY_SECRET, Base64.encodeToString(packed, Base64.NO_WRAP)).commit()
+        }.getOrDefault(false)
 
     fun getSecret(): String? = runCatching {
         val encoded = prefs.getString(KEY_SECRET, null) ?: return null
