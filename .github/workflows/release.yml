@@ -37,9 +37,13 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Ensure Android SDK 36 and Build-Tools 36.0.0
+      - name: Set up Android SDK 36
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 36 and Build-Tools 36.0.0
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Make wrapper executable
@@ -62,7 +66,7 @@ jobs:
           test -n "$VERSION"
           BT="$ANDROID_HOME/build-tools/36.0.0"
           [ -x "$BT/zipalign" ] || BT="$ANDROID_HOME/build-tools/35.0.0"
-          EXPECTED_CERT="AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE"
+          EXPECTED_CERT="AA71DDEEB1263E87863452030FE0F3A4A3B5F8767AB2C5E2ACB517226F41A1CE"
           FILE="jiangnong-helper-v${VERSION}.apk"
           "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
@@ -71,7 +75,7 @@ jobs:
             --v2-signing-enabled true --v3-signing-enabled true \
             --out "$FILE" "$RUNNER_TEMP/aligned.apk"
           rm -f "$RUNNER_TEMP/release.jks"
-          CERT_LINE=$("$BT/apksigner" verify --verbose --print-certs "$FILE" | grep -i "Signer #1 certificate SHA-256 digest:" | head -1 | awk '{print toupper($NF)}')
+          CERT_LINE=$("$BT/apksigner" verify --verbose --print-certs "$FILE" | grep -i "Signer #1 certificate SHA-256 digest:" | head -1 | awk '{print toupper($NF)}' | tr -d ':')
           if [ "$CERT_LINE" != "$EXPECTED_CERT" ]; then
             echo "::error::签名证书指纹不匹配：$CERT_LINE（期望 $EXPECTED_CERT），拒绝发布以免破坏覆盖升级。"
             exit 1
