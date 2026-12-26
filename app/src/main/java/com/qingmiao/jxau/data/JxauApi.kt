@@ -177,6 +177,7 @@ class JxauApi(
         requireOk(root, "课表")
         val parsed = parseCourses(root)
         UpstreamDetector.detectCourses(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
+        return@withContext parsed
     }
 
     suspend fun getGrades(cookieName: String, cookie: String): List<GradeRecord> = withContext<List<GradeRecord>>(Dispatchers.IO) {
@@ -186,6 +187,7 @@ class JxauApi(
         requireOk(root, "成绩")
         val parsed = parseGrades(root)
         UpstreamDetector.detectGrades(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
+        return@withContext parsed
     }
 
     suspend fun getExams(cookieName: String, cookie: String, xq: String): List<ExamRecord> = withContext<List<ExamRecord>>(Dispatchers.IO) {
@@ -199,6 +201,7 @@ class JxauApi(
         requireOk(root, "考试安排")
         val parsed = parseExams(root)
         UpstreamDetector.detectExams(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
+        return@withContext parsed
     }
 
     companion object {
