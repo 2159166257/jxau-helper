@@ -118,10 +118,8 @@ fun weekModeFor(weeks: List<Int>): WeekMode {
  * 合并一次教务同步结果：真实账号下保留用户手动添加的课程，教务课程以本次远端结果为准；
  * 演示数据永远不会混入真实课表。
  */
-fun mergeSyncedCourses(previous: PersistedState, remoteCourses: List<Course>): List<Course> {
-    val manual = if (!previous.isDemo) previous.courses.filter { it.source == Course.SOURCE_MANUAL } else emptyList()
-    return manual + remoteCourses
-}
+fun mergeSyncedCourses(previous: PersistedState, remoteCourses: List<Course>): List<Course> =
+    mergeCoursesSafely(previous, remoteCourses).courses
 
 data class StudentProfile(
     val studentId: String = "",
@@ -288,7 +286,7 @@ val DEFAULT_NAV_ORDER = listOf("home", "timetable", "grades", "life", "mine")
 val ACCENT_NAMES = listOf("green", "orange", "gold", "blue", "pink")
 
 /** 提醒类型开关的默认值与展示名；与 CampusAlert.kind 一一对应。 */
-val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup")
+val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup", "upstream")
 val ALERT_KIND_LABELS = mapOf(
     "todo" to "待办",
     "exam" to "考试",
@@ -299,6 +297,7 @@ val ALERT_KIND_LABELS = mapOf(
     "class" to "上课前提醒",
     "session" to "登录过期",
     "backup" to "备份过期",
+    "upstream" to "上游接口异常",
 )
 
 /** 可编辑的校园服务入口；iconKey 用于 MineScreen 映射图标，tintKey 映射色板。 */

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Check
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -133,6 +135,8 @@ fun MineScreen(
     onNotify: (String) -> Unit,
     onOpenBackup: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenPrivacy: () -> Unit = {},
+    onSyncCalendar: () -> Unit = {},
     onOpenEncryptedBackup: (String, String?) -> Unit,
     onSetAccent: (String) -> Unit,
     onSaveCustomServices: (List<CampusServiceEntry>) -> Unit = {},
@@ -439,6 +443,27 @@ fun MineScreen(
                                 Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text("同步诊断 / 凭据", fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(9.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = onOpenPrivacy,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(44.dp),
+                            ) {
+                                Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("隐私自检中心", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = onSyncCalendar,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(44.dp),
+                            ) {
+                                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("课表写入系统日历", fontSize = 12.sp)
                             }
                         }
                     }

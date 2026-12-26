@@ -3,11 +3,11 @@ package com.qingmiao.jxau.data
 import android.content.Context
 import com.qingmiao.jxau.BuildConfig
 
-class CampusRepository(context: Context) {
+class CampusRepository(private val appContext: Context) {
     private val api = JxauApi()
-    private val store = LocalStore(context)
-    private val secure = SecureStore(context)
-    private val backups = BackupStore(context)
+    private val store = LocalStore(appContext)
+    private val secure = SecureStore(appContext)
+    private val backups = BackupStore(appContext)
     private var credential: Credential? = secure.getSecret()?.let { Credential.fromJson(it) }
     private var sessionPassword: String? = null
 
@@ -83,13 +83,40 @@ class CampusRepository(context: Context) {
         username: String,
         extraWarnings: List<String> = emptyList(),
     ): SyncOutcome {
-        val system = api.getSystemInfo()
+        val status = SyncStatusStore(appContext)
+        val jwLabel = SyncStatusStore.DEFAULT_LABELS[SyncStatusStore.SOURCE_JW].orEmpty()
+        val system = try {
+            api.getSystemInfo()
+        } catch (e: JxauApiException) {
+            if (!e.sessionExpired) status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty(), upstreamChanged = e.message.orEmpty().contains("返回了网页"))
+            throw e
+        }
         val warnings = extraWarnings.toMutableList()
+        var upstreamIssue = false
 
-        // 课表是核心数据：失败时直接反馈，不覆盖旧课表。
-        // 已登录状态下重新同步时保留用户手动添加的课程；演示数据不混入真实课表。
-        val remoteCourses = api.getTimetable(login.cookieName, login.cookie, system.currentXq)
-        val courses = mergeSyncedCourses(previous, remoteCourses)
+        // 课表是核心数据：上游结构变更或接口异常时回退上次缓存并告警，绝不清空已有课表。
+        val courseMerge = try {
+            val remoteCourses = api.getTimetable(login.cookieName, login.cookie, system.currentXq)
+            mergeCoursesSafely(previous, remoteCourses)
+        } catch (e: JxauUpstreamException) {
+            upstreamIssue = true
+            status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty(), upstreamChanged = true)
+            CourseMergeOutcome(
+                courses = previous.courses,
+                warning = "课表上游疑似变更：${e.message}（已回退上次缓存，共 ${previous.courses.size} 条）",
+                protectedByFallback = true,
+            )
+        } catch (e: JxauApiException) {
+            if (e.sessionExpired) throw e
+            status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty())
+            CourseMergeOutcome(
+                courses = previous.courses,
+                warning = "课表暂未取到，已回退上次缓存：${e.message}",
+            )
+        }
+        if (courseMerge.warning != null) warnings += courseMerge.warning
+        if (courseMerge.protectedByFallback && !upstreamIssue) upstreamIssue = true
+        val courses = courseMerge.courses
 
         val profile = try {
             api.getUserInfo(login.cookieName, login.cookie, username)
@@ -101,18 +128,34 @@ class CampusRepository(context: Context) {
 
         val grades = try {
             api.getGrades(login.cookieName, login.cookie)
+        } catch (e: JxauUpstreamException) {
+            upstreamIssue = true
+            warnings += "成绩上游疑似变更：${e.message}（已回退上次缓存）"
+            status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty(), upstreamChanged = true)
+            if (!previous.isDemo) previous.grades else emptyList()
         } catch (e: JxauApiException) {
             if (e.sessionExpired) throw e
-            warnings += "成绩暂未取到：${e.message}"
+            warnings += "成绩暂未取到，已回退上次缓存：${e.message}"
             if (!previous.isDemo) previous.grades else emptyList()
         }
 
         val exams = try {
             api.getExams(login.cookieName, login.cookie, system.currentXq)
+        } catch (e: JxauUpstreamException) {
+            upstreamIssue = true
+            warnings += "考试安排上游疑似变更：${e.message}（已回退上次缓存）"
+            status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty(), upstreamChanged = true)
+            if (!previous.isDemo) previous.exams else emptyList()
         } catch (e: JxauApiException) {
             if (e.sessionExpired) throw e
-            warnings += "考试安排暂未取到：${e.message}"
+            warnings += "考试安排暂未取到，已回退上次缓存：${e.message}"
             if (!previous.isDemo) previous.exams else emptyList()
+        }
+
+        // 增量同步：与旧课表逐节对比，只把变更部分计为增量；若完全一致则沿用本地 ID，避免列表跳动。
+        val previousById = previous.courses.associateBy { it.id }
+        val incrementalCourses = courses.map { c ->
+            previousById[c.id]?.let { prev -> if (prev == c) prev else c } ?: c
         }
 
         val baseSettings = if (previous.isDemo) {
@@ -131,7 +174,7 @@ class CampusRepository(context: Context) {
         val state = PersistedState(
             profile = profile,
             semester = semester,
-            courses = courses,
+            courses = incrementalCourses,
             grades = grades,
             exams = exams,
             ledgerEntries = if (!previous.isDemo) previous.ledgerEntries else emptyList(),
@@ -150,7 +193,19 @@ class CampusRepository(context: Context) {
         )
         store.save(state)
         runCatching { backups.create(state, "sync", BuildConfig.VERSION_NAME) }
-        return SyncOutcome(state, warnings)
+        if (upstreamIssue) {
+            status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, warnings.filter { it.contains("上游") }.joinToString("；").ifBlank { "上游接口异常，已回退缓存" }, upstreamChanged = true)
+        } else {
+            status.recordSuccess(SyncStatusStore.SOURCE_JW, jwLabel)
+        }
+        return SyncOutcome(state, warnings, upstreamIssue)
+    }
+
+    /** 只清除登录凭据与内存会话，保留已同步课表、成绩与本地快照。 */
+    fun clearSessionOnly() {
+        credential = null
+        sessionPassword = null
+        secure.clear()
     }
 
     fun clearAll() {
@@ -162,4 +217,4 @@ class CampusRepository(context: Context) {
     }
 }
 
-data class SyncOutcome(val state: PersistedState, val warnings: List<String>)
+data class SyncOutcome(val state: PersistedState, val warnings: List<String>, val upstreamIssue: Boolean = false)

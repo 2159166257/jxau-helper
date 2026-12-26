@@ -13,8 +13,9 @@ data class SyncSourceStatus(
     val lastError: String = "",
     val attempts: Int = 0,
     val failures: Int = 0,
+    val upstreamChanged: Boolean = false,
 ) {
-    val healthy: Boolean get() = lastSuccessAt > 0L && lastError.isBlank()
+    val healthy: Boolean get() = lastSuccessAt > 0L && lastError.isBlank() && !upstreamChanged
 
     fun toJson(): JSONObject = JSONObject()
         .put("key", key)
@@ -24,6 +25,7 @@ data class SyncSourceStatus(
         .put("lastError", lastError)
         .put("attempts", attempts)
         .put("failures", failures)
+        .put("upstreamChanged", upstreamChanged)
 
     companion object {
         fun fromJson(o: JSONObject): SyncSourceStatus = SyncSourceStatus(
@@ -34,6 +36,7 @@ data class SyncSourceStatus(
             lastError = o.optString("lastError"),
             attempts = o.optInt("attempts"),
             failures = o.optInt("failures"),
+            upstreamChanged = o.optBoolean("upstreamChanged", false),
         )
     }
 }
@@ -51,10 +54,11 @@ class SyncStatusStore(context: Context) {
             lastSuccessAt = now,
             lastError = "",
             attempts = current.attempts + 1,
+            upstreamChanged = false,
         ))
     }
 
-    fun recordFailure(key: String, label: String, error: String, now: Long = System.currentTimeMillis()) {
+    fun recordFailure(key: String, label: String, error: String, now: Long = System.currentTimeMillis(), upstreamChanged: Boolean = false) {
         if (key == SOURCE_BACKUP) prefs.edit().putString(KEY_BACKUP_ERROR, error.take(160)).apply()
         val current = all()[key] ?: SyncSourceStatus(key, label)
         upsert(current.copy(
@@ -63,6 +67,7 @@ class SyncStatusStore(context: Context) {
             lastError = error.take(160),
             attempts = current.attempts + 1,
             failures = current.failures + 1,
+            upstreamChanged = upstreamChanged || current.upstreamChanged,
         ))
     }
 

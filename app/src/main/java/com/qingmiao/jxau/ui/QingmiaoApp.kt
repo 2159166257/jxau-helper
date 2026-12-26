@@ -65,6 +65,8 @@ import com.qingmiao.jxau.data.IcsExport
 import com.qingmiao.jxau.ui.screens.CourseEditorScreen
 import com.qingmiao.jxau.ui.screens.BackupManagerScreen
 import com.qingmiao.jxau.ui.screens.DiagnosticsScreen
+import com.qingmiao.jxau.ui.screens.PrivacyCenterScreen
+import com.qingmiao.jxau.ui.screens.MergeConflictDialog
 import com.qingmiao.jxau.ui.screens.EncryptedBackupDialog
 import com.qingmiao.jxau.ui.screens.ExamsScreen
 import com.qingmiao.jxau.ui.screens.GradesScreen
@@ -156,6 +158,16 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var libraryVisible by rememberSaveable { mutableStateOf(false) }
             var servicesVisible by rememberSaveable { mutableStateOf(false) }
             var diagnosticVisible by rememberSaveable { mutableStateOf(false) }
+            var privacyVisible by rememberSaveable { mutableStateOf(false) }
+            val calendarPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+            ) { result ->
+                if (result[android.Manifest.permission.WRITE_CALENDAR] == true) {
+                    vm.syncCoursesToCalendar()
+                } else {
+                    vm.notify("未授予日历权限，未写入系统日历；也可使用导出 .ics 日历文件")
+                }
+            }
             var encryptedBackupMode by rememberSaveable { mutableStateOf<String?>(null) }
             var pendingEncryptedText by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -178,6 +190,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "library" -> libraryVisible = true
                     "services" -> servicesVisible = true
                     "diagnostics" -> diagnosticVisible = true
+                    "privacy" -> privacyVisible = true
                 }
                 onRouteConsumed()
             }
@@ -251,7 +264,28 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onRefresh = vm::refreshDiagnostic,
                         onClearSession = vm::clearSecureSession,
                         onClearAllSessions = vm::clearAllSessions,
+                        onOpenPrivacy = { privacyVisible = true },
                         onDismiss = { diagnosticVisible = false },
+                    )
+                }
+                privacyVisible -> {
+                    BackHandler { privacyVisible = false }
+                    PrivacyCenterScreen(
+                        report = ui.privacy,
+                        busy = ui.privacyBusy,
+                        onRefresh = vm::refreshPrivacyAudit,
+                        onCleanCacheAndBackups = vm::cleanPrivacyStorage,
+                        onClearAllSessions = { vm.clearAllSessions(); vm.refreshPrivacyAudit() },
+                        onExportReport = {
+                            val text = vm.privacyReportText()
+                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, text)
+                            }
+                            runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "分享隐私自检报告（不含个人信息）")) }
+                        },
+                        onOpenDiagnostics = { privacyVisible = false; diagnosticVisible = true },
+                        onDismiss = { privacyVisible = false },
                     )
                 }
                 ujingVisible -> {
@@ -380,6 +414,16 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenLibrary = { libraryVisible = true },
                         onOpenServices = { servicesVisible = true },
                         onOpenDiagnostics = { diagnosticVisible = true },
+                        onOpenPrivacy = { privacyVisible = true },
+                        onSyncCalendar = {
+                            val ctx = appContext
+                            val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.WRITE_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                vm.syncCoursesToCalendar()
+                            } else {
+                                calendarPermissionLauncher.launch(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR))
+                            }
+                        },
                         onOpenEncryptedBackup = { mode, text ->
                             pendingEncryptedText = text
                             encryptedBackupMode = mode
@@ -388,6 +432,16 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 }
             }
             val encMode = encryptedBackupMode
+            val pendingMerge = ui.pendingMerge
+            if (pendingMerge != null) {
+                MergeConflictDialog(
+                    sourceLabel = pendingMerge.sourceLabel,
+                    conflicts = pendingMerge.conflicts,
+                    onConfirm = vm::resolvePendingMerge,
+                    onOverwrite = vm::overwritePendingMerge,
+                    onDismiss = vm::dismissPendingMerge,
+                )
+            }
             if (encMode != null) {
                 EncryptedBackupDialog(
                     mode = encMode,
@@ -441,6 +495,8 @@ private fun MainScaffold(
     onOpenLibrary: () -> Unit,
     onOpenServices: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenPrivacy: () -> Unit = {},
+    onSyncCalendar: () -> Unit = {},
     onOpenEncryptedBackup: (String, String?) -> Unit,
 ) {
     val appContext = LocalContext.current
@@ -557,6 +613,8 @@ private fun MainScaffold(
                     onNotify = vm::notify,
                     onOpenBackup = onOpenBackup,
                     onOpenDiagnostics = onOpenDiagnostics,
+                    onOpenPrivacy = onOpenPrivacy,
+                    onSyncCalendar = onSyncCalendar,
                     onOpenEncryptedBackup = onOpenEncryptedBackup,
                     onSetAccent = vm::setAccent,
                     onSaveCustomServices = vm::saveCustomServices,

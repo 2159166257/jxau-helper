@@ -4,8 +4,18 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.10.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.6 MB）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.11.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.6 MB）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.11.0：隐私自检中心、课表写系统日历、三方合并冲突解决与上游变更防护
+
+`versionCode 21 / versionName 2.11.0`。沿用与 v2.5.1–v2.10.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **隐私自检中心**：「我的」与「同步诊断」新增入口，一键只读检查本机快照/备份加密状态、云备份排除规则、凭据托管、导出无凭据与明文流量策略；支持一键清理缓存与过期自动备份（完整保留手动/保护快照）、一键清除全部登录态、导出已脱敏自检报告。`LogSanitizer` 统一脱敏诊断与同步失败文本中的 Cookie/密码/手机号/学号。
+- **课表写入系统日历**：支持将课表按全部教学周展开写入系统日历（自动携带星期偏移与上课时段），写入前自动清理本应用旧事件避免重复；不支持 `uid` 写入的日历自动降级兼容。保留原有 `.ics` 文件导出方式。
+- **三方合并与冲突弹窗**：导入 JSON/ZIP/口令加密备份或恢复快照时，按稳定业务键做 base/local/incoming 三方合并；双方都修改同一门课程/待办/账单且结果不一致时弹出冲突解决弹窗，支持逐项「保留本地 / 采用新数据 / 两者都保留」及整包覆盖。覆盖与合并前自动创建 `before-restore` 保护快照，且保留本机外观与提醒设置。
+- **上游接口变更防护与课表防清空**：新增 `UpstreamDetector` 识别教务返回字段改名、列表结构漂移并自动回退上次加密缓存、在同步诊断标记「上游变更」并发送本地通知；课表人数级骤减（历史 ≥4 门本次 <25%）时启用防清空保护保留原课表。同步解析器兼容顶层 `rows`/`list` 与嵌套 `Data.rows` 包装。
+- **验证**：新增 `ReleaseV211Test` 覆盖防重复合并、防清空保护、上游字段漂移识别、三方冲突解决、口令加密与日历周次日期展开；CI 执行 `testDebugUnitTest lintDebug assembleRelease` 并校验发布证书指纹。
 
 ## v2.10.0：提醒设置、学业进度、口令加密备份与同步诊断
 

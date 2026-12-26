@@ -20,6 +20,8 @@ import kotlin.math.abs
 
 class JxauApiException(message: String, val sessionExpired: Boolean = false) : Exception(message)
 
+class JxauUpstreamException(message: String) : JxauApiException(message)
+
 data class LoginResult(val cookie: String, val cookieName: String)
 
 private data class RawResponse(
@@ -96,6 +98,8 @@ class JxauApi(
     private fun dataArray(root: JSONObject): JSONArray {
         root.optJSONArray("Data")?.let { return it }
         root.optJSONArray("data")?.let { return it }
+        root.optJSONArray("rows")?.let { return it }
+        root.optJSONArray("list")?.let { return it }
         val obj = root.optJSONObject("Data") ?: root.optJSONObject("data")
         if (obj != null) {
             for (key in listOf("rows", "list", "items", "data", "Data")) {
@@ -171,7 +175,8 @@ class JxauApi(
         val raw = exchange("POST", target, cookie)
         val root = parseObject(raw.body, raw.code, "课表")
         requireOk(root, "课表")
-        parseCourses(root)
+        val parsed = parseCourses(root)
+        UpstreamDetector.detectCourses(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
     }
 
     suspend fun getGrades(cookieName: String, cookie: String): List<GradeRecord> = withContext(Dispatchers.IO) {
@@ -179,7 +184,8 @@ class JxauApi(
         val raw = exchange("POST", target, cookie)
         val root = parseObject(raw.body, raw.code, "成绩")
         requireOk(root, "成绩")
-        parseGrades(root)
+        val parsed = parseGrades(root)
+        UpstreamDetector.detectGrades(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
     }
 
     suspend fun getExams(cookieName: String, cookie: String, xq: String): List<ExamRecord> = withContext(Dispatchers.IO) {
@@ -191,10 +197,25 @@ class JxauApi(
         val raw = exchange("POST", target, cookie)
         val root = parseObject(raw.body, raw.code, "考试安排")
         requireOk(root, "考试安排")
-        parseExams(root)
+        val parsed = parseExams(root)
+        UpstreamDetector.detectExams(root, parsed.size)?.let { throw JxauUpstreamException(it.removePrefix(UpstreamDetector.WARNING_TAG)) }
     }
 
     companion object {
+        private fun dataArrayStatic(root: JSONObject): JSONArray {
+            root.optJSONArray("Data")?.let { return it }
+            root.optJSONArray("data")?.let { return it }
+            root.optJSONArray("rows")?.let { return it }
+            root.optJSONArray("list")?.let { return it }
+            val obj = root.optJSONObject("Data") ?: root.optJSONObject("data")
+            if (obj != null) {
+                for (k in listOf("rows", "list", "items", "data", "Data")) {
+                    obj.optJSONArray(k)?.let { return it }
+                }
+            }
+            return JSONArray()
+        }
+
         private fun pick(o: JSONObject, vararg keys: String): String {
             for (k in keys) {
                 if (o.has(k) && !o.isNull(k)) {
@@ -366,7 +387,7 @@ class JxauApi(
         }
 
         fun parseCourses(root: JSONObject): List<Course> {
-            val arr = root.optJSONArray("Data") ?: root.optJSONArray("data") ?: JSONArray()
+            val arr = dataArrayStatic(root)
             val out = LinkedHashMap<String, Course>()
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
@@ -402,7 +423,7 @@ class JxauApi(
         }
 
         fun parseGrades(root: JSONObject): List<GradeRecord> {
-            val arr = root.optJSONArray("Data") ?: root.optJSONArray("data") ?: JSONArray()
+            val arr = dataArrayStatic(root)
             val out = mutableListOf<GradeRecord>()
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
@@ -425,7 +446,7 @@ class JxauApi(
         }
 
         fun parseExams(root: JSONObject): List<ExamRecord> {
-            val arr = root.optJSONArray("Data") ?: root.optJSONArray("data") ?: JSONArray()
+            val arr = dataArrayStatic(root)
             val out = mutableListOf<ExamRecord>()
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue

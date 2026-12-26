@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -11,14 +12,20 @@ import androidx.glance.GlanceModifier
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LocalSize
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
+import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -27,8 +34,15 @@ import com.qingmiao.jxau.MainActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 桌面小组件：今日课表（最多 3 节）+ 下一节课 + 到期待办数量，点击打开首页。 */
+/**
+ * 自适应尺寸桌面小组件：
+ *  - 紧凑（< 2x2 或高度 < 140dp）：下一节课大字 + 当前节次 + 待办提示；
+ *  - 标准（默认 3x2）：今日完整课表（最多 5 条）+ 底部摘要；
+ *  - 宽版（宽度 >= 300dp）：左列今日课表 + 右列明日预告与待办。
+ */
 class TodayWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = withContext(Dispatchers.IO) {
             val state = LocalStore(context).load()
@@ -38,15 +52,17 @@ class TodayWidget : GlanceAppWidget() {
                 buildWidgetSnapshot(state)
             }
         }
-        provideContent { WidgetBody(context, snapshot) }
+        provideContent { WidgetBody(context, snapshot, LocalSize.current) }
     }
 }
 
 @Composable
-private fun WidgetBody(context: Context, snapshot: WidgetSnapshot) {
-    val bg = ColorProvider(day = Color(0xFFF7F6F1), night = Color(0xFF1B1D1A))
-    val fg = ColorProvider(day = Color(0xFF1F2A24), night = Color(0xFFE6E8E3))
-    val accent = ColorProvider(day = Color(0xFF2F6B4F), night = Color(0xFF8CC9A8))
+private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize) {
+    val bg = ColorProvider(day = Color(0xFFF9FAFC), night = Color(0xFF121521))
+    val card = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1B2030))
+    val fg = ColorProvider(day = Color(0xFF0B0F19), night = Color(0xFFEEF0F6))
+    val sub = ColorProvider(day = Color(0xFF646B7A), night = Color(0xFF9BA3B2))
+    val accent = ColorProvider(day = Color(0xFF4F46E5), night = Color(0xFFA5B4FC))
     val openHome = actionStartActivity(
         Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -54,30 +70,63 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot) {
         },
     )
     Column(
-        modifier = GlanceModifier.fillMaxSize().background(bg).padding(14.dp).clickable(openHome),
+        modifier = GlanceModifier.fillMaxSize().background(bg).padding(12.dp).clickable(openHome),
     ) {
-        Text(
-            "江农helper · ${snapshot.weekLabel}",
-            style = TextStyle(color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold),
-            maxLines = 1,
-        )
-        Spacer(GlanceModifier.height(2.dp))
-        Text(
-            "${snapshot.dateLabel} · 今日课表",
-            style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-            maxLines = 1,
-        )
-        Spacer(GlanceModifier.height(6.dp))
-        if (snapshot.lines.isEmpty()) {
-            Text("今天没有课", style = TextStyle(color = fg, fontSize = 13.sp), maxLines = 1)
-        } else {
-            snapshot.lines.forEach { line ->
-                Text(line, style = TextStyle(color = fg, fontSize = 13.sp), maxLines = 1)
-                Spacer(GlanceModifier.height(2.dp))
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth()) {
+            Text("江农helper · ${snapshot.weekLabel}", style = TextStyle(color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Spacer(GlanceModifier.width(8.dp))
+            Text(snapshot.dateLabel, style = TextStyle(color = sub, fontSize = 11.sp), maxLines = 1)
         }
         Spacer(GlanceModifier.height(6.dp))
-        Text(snapshot.footer, style = TextStyle(color = fg, fontSize = 11.sp), maxLines = 1)
+
+        when {
+            size.width >= 290.dp -> {
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {
+                        Text(snapshot.todayEmptyHint.takeIf { snapshot.todayLines.isEmpty() } ?: "今日课程", style = TextStyle(color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                        Spacer(GlanceModifier.height(4.dp))
+                        snapshot.todayLines.take(4).forEach { line ->
+                            Text(line, style = TextStyle(color = fg, fontSize = 11.sp), maxLines = 1)
+                            Spacer(GlanceModifier.height(2.dp))
+                        }
+                    }
+                    Spacer(GlanceModifier.width(10.dp))
+                    Column(modifier = GlanceModifier.defaultWeight()) {
+                        Text("明日 · ${snapshot.tomorrowLabel}", style = TextStyle(color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                        Spacer(GlanceModifier.height(4.dp))
+                        if (snapshot.tomorrowLines.isEmpty()) {
+                            Text("明天没有课", style = TextStyle(color = sub, fontSize = 11.sp), maxLines = 1)
+                        } else {
+                            snapshot.tomorrowLines.forEach { line ->
+                                Text(line, style = TextStyle(color = fg, fontSize = 11.sp), maxLines = 1)
+                                Spacer(GlanceModifier.height(2.dp))
+                            }
+                        }
+                        Spacer(GlanceModifier.height(4.dp))
+                        Text(snapshot.todoSummary, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
+                    }
+                }
+            }
+            size.height < 135.dp -> {
+                Text(snapshot.footer, style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 2)
+                Spacer(GlanceModifier.height(4.dp))
+                val first = snapshot.lines.firstOrNull()
+                if (first != null) Text(first, style = TextStyle(color = sub, fontSize = 11.sp), maxLines = 1)
+                Text(snapshot.todoSummary, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
+            }
+            else -> {
+                if (snapshot.todayLines.isEmpty()) {
+                    Text(snapshot.todayEmptyHint, style = TextStyle(color = fg, fontSize = 13.sp), maxLines = 1)
+                } else {
+                    snapshot.todayLines.forEach { line ->
+                        Text(line, style = TextStyle(color = fg, fontSize = 12.sp), maxLines = 1)
+                        Spacer(GlanceModifier.height(2.dp))
+                    }
+                }
+                Spacer(GlanceModifier.height(4.dp))
+                Text(snapshot.footer, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
+            }
+        }
     }
 }
 

@@ -2,6 +2,17 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.11.0：隐私自检中心、课表写系统日历、三方合并冲突解决与上游变更防护
+
+`versionCode 21 / versionName 2.11.0`。沿用 v2.5.1–v2.10.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。
+
+- **隐私自检中心**：`PrivacyCenter` 只读审计本机快照/备份加密、备份排除规则、凭据托管、导出去凭据与明文流量策略；一键清理缓存与 90 天前/超量自动快照（手动快照永不清理），一键清除全部登录态，导出经 `LogSanitizer` 脱敏的报告。
+- **本地存储加固**：主快照与备份索引/快照文件统一走 Android Keystore AES-256-GCM 加密；Keystore 异常时降级写入私有 SharedPreferences 明文而不丢失数据，并在下次保存自动回写加密。`allowBackup=false` 配合 `data_extraction_rules` / `backup_rules` 全排除；`network_security_config.xml` 全局禁 HTTP，仅精确放行宿舍电费域名 `jxnd.czrxdzonline.cn`。
+- **课表写入系统日历**：新增 `CalendarSync`，按学期开学日与课程周次展开事件，写前清理本应用历史事件（`%@qingmiao.jxau`），支持无 `uid` 列日历的降级批量插入；运行时请求日历权限，拒绝时提示回退 `.ics`。
+- **三方合并与冲突解决**：`ThreeWayMerge` 用课程业务键（`jw:名称|星期|起始节`，手动课用 id）匹配，消除重新解析课程随机 UUID 变化造成的重复/误判；对冲突项支持 `KEEP_LOCAL` / `USE_REMOTE` / `KEEP_BOTH`。修复导入备份覆盖本机主题与提醒设置的问题。
+- **上游变更检测**：`UpstreamDetector` 区分「合法空列表」与「结构/字段漂移」；抛 `JxauUpstreamException`（继承 `JxauApiException`）触发按源回退旧缓存、记录 `upstreamChanged` 状态、发送优先级 4 的本地通知。`mergeCoursesSafely` 对课表骤减做防清空保护，仍保留用户手动添加课程且不混入演示数据。
+- **测试**：新增 `ReleaseV211Test` 7 项 JVM 单测。
+
 ## v2.10.0：提醒设置、学业进度、口令加密备份与同步诊断
 
 `versionCode 20 / versionName 2.10.0`。沿用 v2.5.1–v2.9.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。

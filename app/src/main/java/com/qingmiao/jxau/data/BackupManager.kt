@@ -52,7 +52,10 @@ class BackupStore(context: Context) {
     private fun readIndex(): MutableList<BackupSnapshot> {
         val out = mutableListOf<BackupSnapshot>()
         if (indexFile.exists()) runCatching {
-            val arr = JSONArray(indexFile.readText(Charsets.UTF_8))
+            val bytes = indexFile.readBytes()
+            val plain = KeystoreCrypto.decrypt(INDEX_ALIAS, bytes)
+            val text = (plain?.let { String(it, Charsets.UTF_8) } ?: String(bytes, Charsets.UTF_8)).trim()
+            val arr = JSONArray(text)
             for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out += BackupSnapshot.fromJson(it) }
         }
         return out.filter { File(dir, it.fileName).exists() }.toMutableList()
@@ -61,7 +64,8 @@ class BackupStore(context: Context) {
     private fun writeIndex(items: List<BackupSnapshot>) {
         val arr = JSONArray()
         items.forEach { arr.put(it.toJson()) }
-        indexFile.writeText(arr.toString(), Charsets.UTF_8)
+        val packed = KeystoreCrypto.encrypt(INDEX_ALIAS, arr.toString().toByteArray(Charsets.UTF_8))
+        if (packed != null) indexFile.writeBytes(packed) else indexFile.writeText(arr.toString(), Charsets.UTF_8)
     }
 
     @Synchronized
@@ -79,7 +83,8 @@ class BackupStore(context: Context) {
         val id = UUID.randomUUID().toString()
         val fileName = "snapshot-${System.currentTimeMillis()}-${id.take(8)}.json"
         val file = File(dir, fileName)
-        file.writeText(json, Charsets.UTF_8)
+        val packed = KeystoreCrypto.encrypt(INDEX_ALIAS, json.toByteArray(Charsets.UTF_8))
+        if (packed != null) file.writeBytes(packed) else file.writeText(json, Charsets.UTF_8)
         val snap = BackupSnapshot(
             id = id, fileName = fileName, createdAt = System.currentTimeMillis(), trigger = trigger, appVersion = appVersion,
             size = file.length().toLong(), courses = state.courses.size, grades = state.grades.size,
@@ -96,7 +101,10 @@ class BackupStore(context: Context) {
     }
 
     fun read(snapshot: BackupSnapshot): PersistedState? = runCatching {
-        PersistedState.fromJson(File(dir, snapshot.fileName).readText(Charsets.UTF_8))
+        val bytes = File(dir, snapshot.fileName).readBytes()
+        val plain = KeystoreCrypto.decrypt(INDEX_ALIAS, bytes)
+        val text = plain?.let { String(it, Charsets.UTF_8) } ?: String(bytes, Charsets.UTF_8)
+        PersistedState.fromJson(text.trim())
     }.getOrNull()
 
     /** 最近一次备份的时间戳；无备份时返回 0。 */
@@ -112,6 +120,25 @@ class BackupStore(context: Context) {
     fun clear() {
         readIndex().forEach { runCatching { File(dir, it.fileName).delete() } }
         runCatching { indexFile.delete() }
+    }
+
+    /** 隐私清理：保留全部手动/保护快照；自动快照删除超过 [maxAgeDays] 天的部分。 */
+    @Synchronized
+    fun pruneKeepLatest(keepLatest: Int = 20, maxAgeDays: Long = 90): Int {
+        val now = System.currentTimeMillis()
+        val items = readIndex().sortedByDescending { it.createdAt }
+        val auto = items.filter { it.isAuto }
+        val keepAutoIds = auto.take(keepLatest.coerceAtLeast(1)).map { it.id }.toSet()
+        val maxAgeMs = maxAgeDays.coerceAtLeast(1) * 24L * 3600 * 1000
+        val toRemove = auto.filter { snap ->
+            snap.id !in keepAutoIds || (now - snap.createdAt) > maxAgeMs
+        }
+        toRemove.forEach { delete(it) }
+        return toRemove.size
+    }
+
+    companion object {
+        private const val INDEX_ALIAS = "qingmiao_jxau_backup_key"
     }
 }
 

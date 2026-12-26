@@ -15,6 +15,7 @@ import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.EncryptedBackup
 import com.qingmiao.jxau.data.JxauApiException
+import com.qingmiao.jxau.data.JxauUpstreamException
 import com.qingmiao.jxau.data.LedgerEntry
 import com.qingmiao.jxau.data.LedgerType
 import com.qingmiao.jxau.data.LifeSettings
@@ -50,6 +51,13 @@ import com.qingmiao.jxau.data.XxtSecureStore
 import com.qingmiao.jxau.data.ClassroomApi
 import com.qingmiao.jxau.data.ClassroomLogic
 import com.qingmiao.jxau.data.ClassroomRoom
+import com.qingmiao.jxau.data.CalendarSync
+import com.qingmiao.jxau.data.ConflictChoice
+import com.qingmiao.jxau.data.MergeConflict
+import com.qingmiao.jxau.data.PrivacyAuditReport
+import com.qingmiao.jxau.data.PrivacyCenter
+import com.qingmiao.jxau.data.ThreeWayMerge
+import com.qingmiao.jxau.data.LogSanitizer
 import com.qingmiao.jxau.data.DEFAULT_NAV_ORDER
 import com.qingmiao.jxau.data.DEFAULT_UPDATE_MANIFEST_URL
 import com.qingmiao.jxau.data.BackgroundScheduler
@@ -85,6 +93,17 @@ data class UiState(
     val xxt: XxtUi = XxtUi(),
     val classrooms: ClassroomUi = ClassroomUi(),
     val diagnostic: DiagnosticUi = DiagnosticUi(),
+    val privacy: PrivacyAuditReport? = null,
+    val privacyBusy: Boolean = false,
+    val pendingMerge: PendingMergeUi? = null,
+)
+
+data class PendingMergeUi(
+    val incoming: PersistedState,
+    val sourceLabel: String,
+    val conflicts: List<MergeConflict>,
+    val choices: Map<String, ConflictChoice> = emptyMap(),
+    val fromBackupRestore: Boolean = false,
 )
 
 data class DiagnosticUi(
@@ -164,6 +183,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val classroomApi = ClassroomApi()
     private var ujingSession: UJingSession? = null
     private val statusStore = SyncStatusStore(application)
+    private val privacyCenter = PrivacyCenter(application)
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
@@ -272,15 +292,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _ui.update { it.copy(syncing = true) }
             try {
                 val outcome = repo.refresh(_ui.value.persisted)
+                if (outcome.upstreamIssue) {
+                    NotificationCenter(getApplication()).postAlerts(
+                        listOf(
+                            com.qingmiao.jxau.data.CampusAlert(
+                                id = "upstream:sync:${System.currentTimeMillis() / 600000}",
+                                kind = "upstream",
+                                title = "教务上游疑似变更，已回退缓存",
+                                body = outcome.warnings.lastOrNull { it.contains("上游") || it.contains("保护") } ?: "教务部分数据异常，已保留上次同步结果",
+                                route = "diagnostics",
+                                priority = 4,
+                            ),
+                        ),
+                        System.currentTimeMillis(),
+                        outcome.state.settings,
+                    )
+                }
                 _ui.update {
                     it.copy(
                         persisted = outcome.state,
                         syncing = false,
                         selectedWeek = null,
-                        notice = if (outcome.warnings.isEmpty()) {
-                            "已同步 ${outcome.state.courses.size} 条课程记录"
-                        } else {
-                            "同步完成，另有 ${outcome.warnings.size} 项提示可在「我的」查看"
+                        notice = when {
+                            outcome.upstreamIssue -> "已同步，部分数据源触发上游保护并已保留原数据（详情见同步诊断）"
+                            outcome.warnings.isEmpty() -> "已同步 ${outcome.state.courses.size} 条课程记录"
+                            else -> "同步完成，另有 ${outcome.warnings.size} 项提示可在「同步诊断」查看"
                         },
                     )
                 }
@@ -289,7 +325,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 statusStore.recordFailure(
                     SyncStatusStore.SOURCE_JW,
                     SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW),
-                    e.toUserMessage(),
+                    LogSanitizer.mask(e.toUserMessage()),
+                    upstreamChanged = e is JxauUpstreamException,
                 )
                 _ui.update {
                     it.copy(
@@ -299,13 +336,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         notice = if (expired) null else "同步失败：${e.toUserMessage()}",
                     )
                 }
-                refreshDiagnostic()
-                return@launch
             }
-            statusStore.recordSuccess(
-                SyncStatusStore.SOURCE_JW,
-                SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW),
-            )
             refreshDiagnostic()
         }
     }
@@ -481,16 +512,103 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _ui.update { it.copy(notice = "快照文件损坏，未恢复") }
             return
         }
+        repo.createBackup(_ui.value.persisted, "before-restore")
+        startMergeOrApply(restored, "快照 ${DateUtils.formatTimestampFull(snapshot.createdAt)}", fromBackupRestore = true)
+    }
+
+    /** 若本地与待导入数据存在双方都修改且不同的条目，弹出冲突确认；否则直接合并。 */
+    private fun startMergeOrApply(incoming: PersistedState, sourceLabel: String, fromBackupRestore: Boolean = false) {
+        val local = _ui.value.persisted
+        val commonBase = PersistedState(
+            courses = local.courses.filter { l -> incoming.courses.any { com.qingmiao.jxau.data.ThreeWayMerge.courseKey(it) == com.qingmiao.jxau.data.ThreeWayMerge.courseKey(l) && it == l } },
+            todos = local.todos.filter { l -> incoming.todos.any { it.id == l.id && it == l } },
+            ledgerEntries = local.ledgerEntries.filter { l -> incoming.ledgerEntries.any { it.id == l.id && it == l } },
+            countdowns = local.countdowns.filter { l -> incoming.countdowns.any { it.id == l.id && it == l } },
+        )
+        val (merged, conflicts) = ThreeWayMerge.mergeIntoState(commonBase, local, incoming)
+        if (conflicts.isEmpty()) {
+            applyMergedState(merged, "已合并「$sourceLabel」：课程 ${merged.courses.size} 门、成绩 ${merged.grades.size} 条")
+        } else {
+            _ui.update {
+                it.copy(
+                    pendingMerge = PendingMergeUi(incoming, sourceLabel, conflicts, emptyMap(), fromBackupRestore),
+                    notice = "检测到 ${conflicts.size} 项冲突，请选择保留方式",
+                )
+            }
+        }
+    }
+
+    fun resolvePendingMerge(choices: Map<String, ConflictChoice>) {
+        val pending = _ui.value.pendingMerge ?: return
+        val local = _ui.value.persisted
+        val commonBase = PersistedState(
+            courses = local.courses.filter { l -> pending.incoming.courses.any { com.qingmiao.jxau.data.ThreeWayMerge.courseKey(it) == com.qingmiao.jxau.data.ThreeWayMerge.courseKey(l) && it == l } },
+            todos = local.todos.filter { l -> pending.incoming.todos.any { it.id == l.id && it == l } },
+            ledgerEntries = local.ledgerEntries.filter { l -> pending.incoming.ledgerEntries.any { it.id == l.id && it == l } },
+            countdowns = local.countdowns.filter { l -> pending.incoming.countdowns.any { it.id == l.id && it == l } },
+        )
+        val (merged, _) = ThreeWayMerge.mergeIntoState(commonBase, local, pending.incoming, choices)
+        applyMergedState(merged, "已按你的选择完成三方合并")
+    }
+
+    fun overwritePendingMerge() {
+        val pending = _ui.value.pendingMerge ?: return
+        val target = pending.incoming.copy(settings = _ui.value.persisted.settings)
+        applyMergedState(target, "已用「${pending.sourceLabel}」覆盖当前数据")
+    }
+
+    fun dismissPendingMerge() = _ui.update { it.copy(pendingMerge = null) }
+
+    private fun applyMergedState(target: PersistedState, message: String) {
         val current = _ui.value.persisted
-        repo.createBackup(current, "before-restore")
-        repo.save(restored)
-        _ui.update { state ->
-            state.copy(
-                persisted = restored,
-                onboarding = false,
-                selectedWeek = null,
-                notice = "已恢复到 ${DateUtils.formatTimestampFull(snapshot.createdAt)} 的备份，恢复前数据已自动保留",
-            )
+        if (!current.isDemo && (target.courses.isNotEmpty() || current.courses.isNotEmpty())) {
+            runCatching { repo.createBackup(current, "before-restore") }
+        }
+        val finalState = target.copy(settings = current.settings.copy(
+            targetCredits = if (target.settings.targetCredits > 0) target.settings.targetCredits else current.settings.targetCredits,
+        ))
+        repo.save(finalState)
+        _ui.update {
+            it.copy(persisted = finalState, onboarding = false, selectedWeek = null, pendingMerge = null, notice = message)
+        }
+    }
+
+    fun refreshPrivacyAudit() {
+        viewModelScope.launch {
+            _ui.update { it.copy(privacyBusy = true) }
+            val report = withContext(Dispatchers.IO) { privacyCenter.runAudit() }
+            _ui.update { it.copy(privacy = report, privacyBusy = false) }
+        }
+    }
+
+    fun cleanPrivacyStorage() {
+        viewModelScope.launch {
+            _ui.update { it.copy(privacyBusy = true) }
+            val result = withContext(Dispatchers.IO) { privacyCenter.cleanCacheAndOldBackups() }
+            val report = withContext(Dispatchers.IO) { privacyCenter.runAudit() }
+            _ui.update { it.copy(privacy = report, privacyBusy = false, notice = "已释放 ${PrivacyCenter.formatBytes(result.first)} 缓存，清理 ${result.second} 份旧自动备份") }
+        }
+    }
+
+    fun privacyReportText(): String {
+        val r = _ui.value.privacy ?: privacyCenter.runAudit()
+        return buildString {
+            appendLine("江农helper v${BuildConfig.VERSION_NAME} 隐私自检报告")
+            appendLine("评分：${r.score}/100 · 时间：${DateUtils.formatTimestampFull(r.lastCheckedAt)}")
+            r.items.forEach { appendLine("[${it.status}] ${it.title}：${it.detail}") }
+        }
+    }
+
+    fun syncCoursesToCalendar(onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { CalendarSync.writeToSystemCalendar(getApplication(), _ui.value.persisted) } }
+            result.onSuccess {
+                notify(if (it == 0) "当前没有可写入的课程，请先同步或添加课程" else "已将 $it 节课写入系统日历（自动跳过重复写入）")
+                onDone(it)
+            }.onFailure {
+                val msg = it.message ?: "日历写入失败"
+                notify(if (msg.contains("Permission") || msg.contains("permission")) "请先授予日历读写权限后再试" else msg.take(90))
+            }
         }
     }
 
@@ -534,7 +652,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun clearSecureSession(key: String) {
         when (key) {
             "教务" -> {
-                SecureStore(getApplication()).clear()
+                repo.clearSessionOnly()
                 _ui.update { it.copy(hasSession = false) }
             }
             "学习通" -> {
@@ -1193,15 +1311,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_ui.value.persisted.courses.isNotEmpty() || _ui.value.persisted.ledgerEntries.isNotEmpty()) {
             repo.createBackup(_ui.value.persisted, "import")
         }
-        repo.save(imported)
-        _ui.update {
-            it.copy(
-                persisted = imported,
-                onboarding = false,
-                selectedWeek = null,
-                notice = "备份已恢复：${imported.courses.size} 门课程、${imported.grades.size} 条成绩",
-            )
-        }
+        startMergeOrApply(imported, "导入的备份文件")
         return true
     }
 

@@ -155,6 +155,15 @@ object AlertEvaluator {
             }
         }
 
+        state.warnings.filter { it.contains(UpstreamDetector.WARNING_TAG) || it.contains("上游") || it.contains("防清空") || it.contains("同步保护") }
+            .distinct().take(3).forEachIndexed { idx, warning ->
+                alerts += CampusAlert(
+                    id = "upstream:${warning.hashCode()}:$idx", kind = "upstream",
+                    title = "教务上游数据异常，已回退缓存",
+                    body = warning.take(90), route = "diagnostics", priority = 4,
+                )
+            }
+
         state.countdowns.forEach { event ->
             val date = DateUtils.parseDate(event.targetDate) ?: return@forEach
             val days = ChronoUnit.DAYS.between(today, date)

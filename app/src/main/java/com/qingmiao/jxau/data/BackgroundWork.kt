@@ -103,11 +103,15 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         var current = state
         var refreshed = false
         var sessionExpired = false
+        var upstreamIssue = false
         try {
             val outcome = repo.refresh(state)
             current = outcome.state
             refreshed = true
-            status.recordSuccess(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW))
+            upstreamIssue = outcome.upstreamIssue
+            if (!upstreamIssue) {
+                status.recordSuccess(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW))
+            }
         } catch (e: JxauApiException) {
             sessionExpired = e.sessionExpired
             status.recordFailure(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW), e.toUserMessage())
@@ -137,6 +141,13 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             current, works, zonedNow.toLocalDate(), zonedNow.toLocalTime(), now, lastBackupAt,
         ).toMutableList()
         if (refreshed) alerts.addAll(AlertEvaluator.gradeAlerts(state.grades, current.grades))
+        if (upstreamIssue) {
+            alerts += CampusAlert(
+                id = "upstream:background", kind = "upstream", title = "教务上游疑似变更，已启用缓存兜底",
+                body = current.warnings.lastOrNull { it.contains("上游") || it.contains("保护") } ?: "课表/成绩/考试部分接口返回异常，旧数据已保留，点击查看诊断",
+                route = "diagnostics", priority = 4,
+            )
+        }
         if (sessionExpired) {
             alerts += CampusAlert(
                 id = "session:expired", kind = "session", title = "教务登录已过期",

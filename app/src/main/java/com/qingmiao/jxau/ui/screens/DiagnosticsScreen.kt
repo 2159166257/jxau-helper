@@ -1,6 +1,7 @@
 package com.qingmiao.jxau.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.SyncStatusStore
 import com.qingmiao.jxau.ui.components.PageHero
@@ -53,6 +55,7 @@ fun DiagnosticsScreen(
     onClearSession: (String) -> Unit,
     onClearAllSessions: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenPrivacy: () -> Unit = {},
 ) {
     var refresh by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -90,18 +93,28 @@ fun DiagnosticsScreen(
                 }
             }
             display.forEach { item ->
+                val badgeColor = when {
+                    item.upstreamChanged -> QmD.warn()
+                    item.lastError.isBlank() -> QmD.accent()
+                    else -> QmD.danger()
+                }
+                val badgeBg = when {
+                    item.upstreamChanged -> QmD.warnBg()
+                    item.lastError.isBlank() -> QmD.accentBg()
+                    else -> QmD.dangerBg()
+                }
                 QmCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentPadding = PaddingValues(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (item.lastError.isBlank()) QmD.accentBg() else QmD.dangerBg(),
+                            color = badgeBg,
                             modifier = Modifier.size(36.dp),
                         ) {
                             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(
-                                    if (item.lastError.isBlank()) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                    if (item.lastError.isBlank() && !item.upstreamChanged) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                                     null,
-                                    tint = if (item.lastError.isBlank()) QmD.accent() else QmD.danger(),
+                                    tint = badgeColor,
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
@@ -112,13 +125,37 @@ fun DiagnosticsScreen(
                             val last = if (item.lastSuccessAt > 0L) DateUtils.formatTimestampFull(item.lastSuccessAt) else "尚未成功"
                             Text("最近成功：$last", style = MaterialTheme.typography.bodySmall, color = QmD.sub())
                         }
-                        Pill(if (item.lastError.isBlank()) "正常" else "有失败", QmD.accentBg(), if (item.lastError.isBlank()) QmD.accent() else QmD.danger())
+                        Pill(
+                            if (item.upstreamChanged) "上游异常·缓存兜底" else if (item.lastError.isBlank()) "正常" else "有失败",
+                            badgeBg,
+                            badgeColor,
+                        )
+                    }
+                    if (item.upstreamChanged) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("已自动回退到上次加密缓存的课表/成绩/考试，旧数据不会被清空；如学校已大范围调课可稍后重新同步。", style = MaterialTheme.typography.bodySmall, color = QmD.warn(), lineHeight = 18.sp)
                     }
                     if (item.lastError.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Text("失败原因：${item.lastError}", style = MaterialTheme.typography.bodySmall, color = QmD.danger())
+                        Text("失败原因：${item.lastError}", style = MaterialTheme.typography.bodySmall, color = badgeColor)
                         Text("尝试 ${item.attempts} 次 · 失败 ${item.failures} 次 · 最近检查 ${DateUtils.formatTimestampFull(item.lastAttemptAt)}", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
                     }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            QmCard(
+                Modifier.fillMaxWidth().clickable(onClick = onOpenPrivacy),
+                contentPadding = PaddingValues(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Shield, null, tint = QmD.accent(), modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("隐私自检中心", fontWeight = FontWeight.SemiBold, color = QmD.ink())
+                        Text("检查加密落盘、云备份隔离与一键清理缓存/旧备份", style = MaterialTheme.typography.bodySmall, color = QmD.sub())
+                    }
+                    Text("›", color = QmD.accent(), fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(16.dp))
