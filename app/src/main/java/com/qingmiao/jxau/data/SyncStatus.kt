@@ -116,12 +116,34 @@ class SyncStatusStore(context: Context) {
         const val SOURCE_XXT = "xxt"
         const val SOURCE_BACKUP = "backup"
         const val SOURCE_ALERTS = "alerts"
+        const val SOURCE_POWER = "power"
 
         val DEFAULT_LABELS = mapOf(
             SOURCE_JW to "教务课表与成绩",
             SOURCE_XXT to "学习通作业",
             SOURCE_BACKUP to "每日自动备份",
             SOURCE_ALERTS to "本地提醒评估",
+            SOURCE_POWER to "完美校园电量",
         )
     }
+}
+
+/** 完美校园电量后台查询的失败退避：连续失败 ≥3 次后按 6h、12h、24h 递增，成功一次即重置。 */
+const val POWER_BACKOFF_BASE_FAILURES = 3
+const val POWER_BACKOFF_BASE_MILLIS = 6L * 60L * 60L * 1000L
+const val POWER_BACKOFF_MAX_MILLIS = 24L * 60L * 60L * 1000L
+
+fun powerRetryDelayMillis(failures: Int): Long {
+    if (failures < POWER_BACKOFF_BASE_FAILURES) return 0L
+    val step = failures - POWER_BACKOFF_BASE_FAILURES
+    var delay = POWER_BACKOFF_BASE_MILLIS
+    repeat(step.coerceAtMost(3)) { delay = (delay * 2).coerceAtMost(POWER_BACKOFF_MAX_MILLIS) }
+    return delay
+}
+
+/** 当前是否处于退避窗口内（窗口内跳过本次后台电量请求，只展示上次成功快照）。 */
+fun shouldSkipPowerQuery(lastAttemptAt: Long, failures: Int, now: Long): Boolean {
+    if (lastAttemptAt <= 0L || failures < POWER_BACKOFF_BASE_FAILURES) return false
+    val elapsed = now - lastAttemptAt
+    return elapsed in 0 until powerRetryDelayMillis(failures)
 }

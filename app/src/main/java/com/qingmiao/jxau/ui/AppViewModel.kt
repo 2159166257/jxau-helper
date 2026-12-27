@@ -14,6 +14,8 @@ import com.qingmiao.jxau.data.CampusServiceEntry
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.EncryptedBackup
+import com.qingmiao.jxau.data.ElectricitySnapshot
+import com.qingmiao.jxau.data.appendElectricitySnapshot
 import com.qingmiao.jxau.data.JxauApiException
 import com.qingmiao.jxau.data.JxauUpstreamException
 import com.qingmiao.jxau.data.LedgerEntry
@@ -1182,14 +1184,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val reading = ElectricityReading(id = lastAuto?.id ?: java.util.UUID.randomUUID().toString(), balance = meter.remainingKwh, recordedAt = now, note = meter.roomName, unit = "kWh", source = "wanxiao")
                 val sameDay = lastAuto != null && java.time.Instant.ofEpochMilli(lastAuto.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
                 val readings = if (lastAuto != null && sameDay) existing.map { if (it.id == lastAuto.id) reading else it } else existing + reading
+                val snapshot = ElectricitySnapshot.fromMeter(meter, now)
                 val persisted = state.persisted.copy(
                     electricityReadings = readings,
+                    electricitySnapshots = appendElectricitySnapshot(state.persisted.electricitySnapshots, snapshot),
                     lifeSettings = state.persisted.lifeSettings.copy(wanxiaoAccount = account, wanxiaoRoomVerify = meter.roomVerify, wanxiaoRoomName = meter.roomName),
                 )
                 repo.save(persisted)
+                try {
+                    SyncStatusStore(getApplication()).recordSuccess(SyncStatusStore.SOURCE_POWER, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_POWER), now)
+                } catch (_: Exception) {}
                 state.copy(persisted = persisted, power = state.power.copy(querying = false, meter = meter, message = null), notice = "完美校园电量已更新：${"%.2f".format(meter.remainingKwh)} 度")
             }
         } catch (e: Exception) {
+            try {
+                SyncStatusStore(getApplication()).recordFailure(SyncStatusStore.SOURCE_POWER, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_POWER), e.message?.take(160)?.ifBlank { "手动查询电表失败，已保留上次数据" } ?: "手动查询电表失败，已保留上次数据")
+            } catch (_: Exception) {}
             _ui.update { it.copy(power = it.power.copy(querying = false, message = "查询电表失败：${e.message?.take(140) ?: "网络异常"}")) }
         }
     }
@@ -1244,7 +1254,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val reading = ElectricityReading(id = last?.id ?: java.util.UUID.randomUUID().toString(), balance = result.third.capacityKwh, recordedAt = now, note = result.third.roomName, unit = "kWh", source = "energy")
                 val sameDay = last != null && java.time.Instant.ofEpochMilli(last.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
                 val readings = if (last != null && sameDay) existing.map { if (it.id == last.id) reading else it } else existing + reading
-                val persisted = state.persisted.copy(electricityReadings = readings, lifeSettings = state.persisted.lifeSettings.copy(energyPhone = phone, energyRoomId = roomId, energyRoomName = result.third.roomName))
+                val snapshot = ElectricitySnapshot.fromEnergy(result.third, roomId, now)
+                val persisted = state.persisted.copy(
+                    electricityReadings = readings,
+                    electricitySnapshots = appendElectricitySnapshot(state.persisted.electricitySnapshots, snapshot),
+                    lifeSettings = state.persisted.lifeSettings.copy(energyPhone = phone, energyRoomId = roomId, energyRoomName = result.third.roomName),
+                )
                 repo.save(persisted)
                 state.copy(persisted = persisted, power = state.power.copy(energyBusy = false, energyUserId = result.first, energyRooms = result.second, energy = result.third, energyMessage = null), notice = "江农智慧能源已更新：${result.third.roomName}")
             }

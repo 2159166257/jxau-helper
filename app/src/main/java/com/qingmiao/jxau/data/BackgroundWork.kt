@@ -88,15 +88,19 @@ class DailyBackupWorker(appContext: Context, params: WorkerParameters) : Corouti
  * 后台同步与本地提醒：
  * 1) 有已保存教务凭据时刷新教务数据，保留旧数据兜底；
  * 2) 读取学习通作业（如已保存会话）；
- * 3) 用 AlertEvaluator 生成提醒并发送本地通知，成绩只对新增/变化的记录提醒。
+ * 3) 有已保存完美校园学号时后台查询电量快照（失败保留上次快照并记录诊断）；
+ * 4) 用 AlertEvaluator 生成提醒并发送本地通知，成绩只对新增/变化的记录提醒。
  */
 class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val context = applicationContext
         val state = LocalStore(context).load() ?: return Result.success()
         if (state.isDemo || !state.settings.backgroundSync) return Result.success()
-        val credential = SecureStore(context).getSecret()?.let { Credential.fromJson(it) } ?: return Result.success()
-        if (credential.username.isBlank()) return Result.success()
+        val credential = SecureStore(context).getSecret()?.let { Credential.fromJson(it) }
+        val hasJwCredential = credential != null && credential.username.isNotBlank()
+        val powerAccount = state.lifeSettings.wanxiaoAccount.trim().ifBlank { state.profile.studentId.trim() }
+        val hasPowerAccount = state.lifeSettings.wanxiaoRoomVerify.isNotBlank() && powerAccount.isNotBlank()
+        if (!hasJwCredential && !hasPowerAccount) return Result.success()
 
         val repo = CampusRepository(context)
         val status = SyncStatusStore(context)
@@ -104,7 +108,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         var refreshed = false
         var sessionExpired = false
         var upstreamIssue = false
-        try {
+        if (hasJwCredential) try {
             val outcome = repo.refresh(state)
             current = outcome.state
             refreshed = true
@@ -118,6 +122,58 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         } catch (_: Exception) {
             // 网络等临时失败：保留旧数据，仍然评估本地提醒。
             status.recordFailure(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW), "网络或解析失败，已保留旧数据")
+        }
+
+        // 完美校园电量后台查询：失败时不覆盖已保存快照，页面继续展示上次成功数据。
+        if (hasPowerAccount) {
+            val powerLabel = SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_POWER)
+            val previousPower = status.all()[SyncStatusStore.SOURCE_POWER]
+            val nowBeforeQuery = System.currentTimeMillis()
+            val skipForBackoff = previousPower != null &&
+                previousPower.lastError.isNotBlank() &&
+                shouldSkipPowerQuery(previousPower.lastAttemptAt, previousPower.failures, nowBeforeQuery)
+            if (skipForBackoff) {
+                // 连续失败退避中：不访问网络，继续展示上次成功快照。
+            } else try {
+                val meter = withContext(Dispatchers.IO) {
+                    val api = WanxiaoPowerApi()
+                    val rooms = api.boundRooms(powerAccount)
+                    val room = rooms.firstOrNull { it.verify == state.lifeSettings.wanxiaoRoomVerify }
+                        ?: rooms.firstOrNull()
+                        ?: throw IllegalStateException("没有查到该学号绑定的完美校园水电房间")
+                    api.meter(powerAccount, room)
+                }
+                val now = System.currentTimeMillis()
+                val snapshot = ElectricitySnapshot.fromMeter(meter, now)
+                val existing = current.electricityReadings
+                val lastAuto = existing.lastOrNull { it.source == "wanxiao" && it.note == meter.roomName }
+                val reading = ElectricityReading(
+                    id = lastAuto?.id ?: java.util.UUID.randomUUID().toString(),
+                    balance = meter.remainingKwh,
+                    recordedAt = now,
+                    note = meter.roomName,
+                    unit = "kWh",
+                    source = "wanxiao",
+                )
+                val sameDay = lastAuto != null && java.time.Instant.ofEpochMilli(lastAuto.recordedAt)
+                    .atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate() ==
+                    java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate()
+                val readings = if (lastAuto != null && sameDay) existing.map { if (it.id == lastAuto.id) reading else it } else existing + reading
+                current = current.copy(
+                    electricityReadings = readings,
+                    electricitySnapshots = appendElectricitySnapshot(current.electricitySnapshots, snapshot, java.time.ZoneId.of("Asia/Shanghai")),
+                    lifeSettings = current.lifeSettings.copy(
+                        wanxiaoAccount = powerAccount,
+                        wanxiaoRoomVerify = meter.roomVerify.ifBlank { state.lifeSettings.wanxiaoRoomVerify },
+                        wanxiaoRoomName = meter.roomName.ifBlank { state.lifeSettings.wanxiaoRoomName },
+                    ),
+                )
+                LocalStore(context).save(current)
+                status.recordSuccess(SyncStatusStore.SOURCE_POWER, powerLabel, now)
+            } catch (e: Exception) {
+                // 缓存回退：保留旧快照与读数，只记录失败原因。
+                status.recordFailure(SyncStatusStore.SOURCE_POWER, powerLabel, e.message?.take(160)?.ifBlank { "后台电量查询失败，已保留上次数据" } ?: "后台电量查询失败，已保留上次数据")
+            }
         }
 
         val xxtCookies = XxtSecureStore(context).load()

@@ -187,20 +187,18 @@ object AlertEvaluator {
             )
         }
 
-        state.electricityReadings.maxByOrNull { it.recordedAt }?.let { reading ->
-            val threshold = state.lifeSettings.lowBalanceThreshold
-            if (threshold > 0.0 && reading.balance <= threshold) {
-                val unit = when (reading.unit) {
-                    "kWh" -> "度"
-                    "CNY" -> "元"
-                    else -> reading.unit
-                }
-                alerts += CampusAlert(
-                    id = "power:${reading.id}:${reading.recordedAt}", kind = "electricity", title = "电费余额偏低",
-                    body = "${reading.note.ifBlank { "当前房间" }} 剩余 ${String.format(Locale.US, "%.2f", reading.balance)} $unit（提醒阈值 ${String.format(Locale.US, "%.2f", threshold)}）",
-                    route = "electricity", priority = 2,
-                )
-            }
+        // 动态低电量：有快照或足够读数时按「余额 < 日均用量 × 3 天」判断，否则回退到固定阈值。
+        val powerInsight = computePowerInsight(state, now)
+        if (powerInsight.lowBalance && powerInsight.latestBalance != null) {
+            val dayKey = java.time.Instant.ofEpochMilli(now).atZone(SHANGHAI).toLocalDate()
+            alerts += CampusAlert(
+                id = "power:${powerInsight.source}:${powerInsight.roomKey}:$dayKey",
+                kind = "electricity",
+                title = if (powerInsight.daysLeft != null && powerInsight.daysLeft < POWER_LOW_DAYS) "电量即将耗尽" else "电费余额偏低",
+                body = powerInsight.alertBody(),
+                route = "electricity",
+                priority = 2,
+            )
         }
 
         val remindMs = settings.parcelReminderHours.toLong() * 3_600_000L

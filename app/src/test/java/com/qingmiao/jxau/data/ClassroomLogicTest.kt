@@ -117,7 +117,7 @@ class ClassroomLogicTest {
         val restored = PersistedState.fromJson(s.toJson().toString())!!
         assertEquals(listOf("教一楼", "实验楼"), restored.favoriteBuildings)
         assertEquals(listOf("教一楼101"), restored.favoriteRooms)
-        assertEquals(6, s.toJson().getInt("schema"))
+        assertEquals(7, s.toJson().getInt("schema"))
 
         val legacy = PersistedState.fromJson("""{"schema":5,"courses":[],"grades":[]}""")!!
         assertTrue(legacy.favoriteBuildings.isEmpty())

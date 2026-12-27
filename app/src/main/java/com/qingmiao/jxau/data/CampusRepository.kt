@@ -214,6 +214,7 @@ class CampusRepository(private val appContext: Context) {
             friends = if (!previous.isDemo) previous.friends else emptyList(),
             parcels = if (!previous.isDemo) previous.parcels else emptyList(),
             electricityReadings = if (!previous.isDemo) previous.electricityReadings else emptyList(),
+            electricitySnapshots = if (!previous.isDemo) previous.electricitySnapshots else emptyList(),
             countdowns = if (!previous.isDemo) previous.countdowns else emptyList(),
             lifeSettings = if (!previous.isDemo) previous.lifeSettings else LifeSettings(),
             settings = settings,

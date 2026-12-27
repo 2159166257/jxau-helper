@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,8 +13,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "2.13.0"
+        versionCode = 24
+        versionName = "2.14.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

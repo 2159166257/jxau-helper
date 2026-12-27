@@ -56,11 +56,17 @@ object ThreeWayMerge {
             todos = mergedTodos.distinctBy { it.id },
             ledgerEntries = mergedLedger.distinctBy { it.id },
             countdowns = mergedCountdowns.distinctBy { it.id },
+            electricitySnapshots = (incoming.electricitySnapshots + local.electricitySnapshots)
+                .distinctBy { it.id }
+                .sortedBy { it.capturedAt }
+                .takeLast(MAX_POWER_SNAPSHOTS),
             settings = local.settings,
             isDemo = false,
         )
         return merged to conflicts
     }
+
+    private const val MAX_POWER_SNAPSHOTS = 240
 
     private fun mergeCoursesInternal(
         base: List<Course>,

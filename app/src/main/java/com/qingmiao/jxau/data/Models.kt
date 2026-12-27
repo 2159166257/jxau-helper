@@ -597,6 +597,87 @@ data class CountdownEvent(
     }
 }
 
+/**
+ * 电表读数快照（v2.14.0）：保留每次自动查询的剩余电量、当日用电与上游返回的近日用电明细，
+ * 供趋势图与月账单预测使用；与手动 [ElectricityReading] 分开存储，互不覆盖。
+ */
+data class ElectricitySnapshot(
+    val id: String = UUID.randomUUID().toString(),
+    /** wanxiao / energy */
+    val source: String = "wanxiao",
+    /** 房间稳定标识：完美校园为 roomverify，智慧能源为 roomId */
+    val roomKey: String = "",
+    val roomName: String = "",
+    val remainingKwh: Double = 0.0,
+    val todayUse: Double = 0.0,
+    val monthKwh: Double = 0.0,
+    val monthCost: Double = 0.0,
+    val capturedAt: Long = System.currentTimeMillis(),
+    val dailyUse: List<WanxiaoUsage> = emptyList(),
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("source", source)
+        .put("roomKey", roomKey)
+        .put("roomName", roomName)
+        .put("remainingKwh", remainingKwh)
+        .put("todayUse", todayUse)
+        .put("monthKwh", monthKwh)
+        .put("monthCost", monthCost)
+        .put("capturedAt", capturedAt)
+        .put("dailyUse", JSONArray().also { a ->
+            dailyUse.forEach { u -> a.put(JSONObject().put("day", u.day).put("weekday", u.weekday).put("kwh", u.kwh)) }
+        })
+
+    companion object {
+        private fun safe(v: Double): Double = if (v.isNaN() || v.isInfinite() || v < 0.0) 0.0 else v
+
+        fun fromJson(o: JSONObject): ElectricitySnapshot {
+            val daily = mutableListOf<WanxiaoUsage>()
+            o.optJSONArray("dailyUse")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val u = a.optJSONObject(i) ?: continue
+                    val kwh = safe(u.optDouble("kwh", 0.0))
+                    val day = u.optString("day")
+                    if (day.isNotBlank()) daily += WanxiaoUsage(day, u.optString("weekday"), kwh)
+                }
+            }
+            return ElectricitySnapshot(
+                id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                source = o.optString("source", "wanxiao").ifBlank { "wanxiao" },
+                roomKey = o.optString("roomKey"),
+                roomName = o.optString("roomName"),
+                remainingKwh = safe(o.optDouble("remainingKwh", 0.0)),
+                todayUse = safe(o.optDouble("todayUse", 0.0)),
+                monthKwh = safe(o.optDouble("monthKwh", 0.0)),
+                monthCost = safe(o.optDouble("monthCost", 0.0)),
+                capturedAt = o.optLong("capturedAt", System.currentTimeMillis()),
+                dailyUse = daily,
+            )
+        }
+
+        fun fromMeter(meter: WanxiaoMeter, now: Long = System.currentTimeMillis()): ElectricitySnapshot = ElectricitySnapshot(
+            source = "wanxiao",
+            roomKey = meter.roomVerify,
+            roomName = meter.roomName,
+            remainingKwh = safe(meter.remainingKwh),
+            todayUse = safe(meter.todayUse),
+            capturedAt = now,
+            dailyUse = meter.weekUse.filter { it.day.isNotBlank() && it.kwh.isFinite() && it.kwh >= 0.0 }.take(31),
+        )
+
+        fun fromEnergy(summary: EnergySummary, roomId: String, now: Long = System.currentTimeMillis()): ElectricitySnapshot = ElectricitySnapshot(
+            source = "energy",
+            roomKey = roomId,
+            roomName = summary.roomName,
+            remainingKwh = safe(summary.capacityKwh),
+            monthKwh = safe(summary.monthKwh),
+            monthCost = safe(summary.monthCost),
+            capturedAt = now,
+        )
+    }
+}
+
 data class PersistedState(
     val profile: StudentProfile = StudentProfile(),
     val semester: SemesterInfo = SemesterInfo(),
@@ -608,6 +689,7 @@ data class PersistedState(
     val friends: List<FriendTimetable> = emptyList(),
     val parcels: List<ParcelItem> = emptyList(),
     val electricityReadings: List<ElectricityReading> = emptyList(),
+    val electricitySnapshots: List<ElectricitySnapshot> = emptyList(),
     val countdowns: List<CountdownEvent> = emptyList(),
     val lifeSettings: LifeSettings = LifeSettings(),
     val settings: AppSettings = AppSettings(),
@@ -618,7 +700,7 @@ data class PersistedState(
     val warnings: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("schema", 6)
+        .put("schema", 7)
         .put("profile", profile.toJson())
         .put("semester", semester.toJson())
         .put("courses", JSONArray().also { a -> courses.forEach { a.put(it.toJson()) } })
@@ -629,6 +711,7 @@ data class PersistedState(
         .put("friends", JSONArray().also { a -> friends.forEach { a.put(it.toJson()) } })
         .put("parcels", JSONArray().also { a -> parcels.forEach { a.put(it.toJson()) } })
         .put("electricityReadings", JSONArray().also { a -> electricityReadings.forEach { a.put(it.toJson()) } })
+        .put("electricitySnapshots", JSONArray().also { a -> electricitySnapshots.forEach { a.put(it.toJson()) } })
         .put("countdowns", JSONArray().also { a -> countdowns.forEach { a.put(it.toJson()) } })
         .put("lifeSettings", lifeSettings.toJson())
         .put("settings", settings.toJson())
@@ -657,6 +740,8 @@ data class PersistedState(
             o.optJSONArray("parcels")?.let { a -> for (i in 0 until a.length()) parcels += ParcelItem.fromJson(a.getJSONObject(i)) }
             val readings = mutableListOf<ElectricityReading>()
             o.optJSONArray("electricityReadings")?.let { a -> for (i in 0 until a.length()) readings += ElectricityReading.fromJson(a.getJSONObject(i)) }
+            val snapshots = mutableListOf<ElectricitySnapshot>()
+            o.optJSONArray("electricitySnapshots")?.let { a -> for (i in 0 until a.length()) snapshots += ElectricitySnapshot.fromJson(a.getJSONObject(i)) }
             val countdowns = mutableListOf<CountdownEvent>()
             o.optJSONArray("countdowns")?.let { a -> for (i in 0 until a.length()) countdowns += CountdownEvent.fromJson(a.getJSONObject(i)) }
             val warnings = mutableListOf<String>()
@@ -676,6 +761,7 @@ data class PersistedState(
                 friends = friends,
                 parcels = parcels,
                 electricityReadings = readings,
+                electricitySnapshots = snapshots,
                 countdowns = countdowns,
                 lifeSettings = LifeSettings.fromJson(o.optJSONObject("lifeSettings")),
                 settings = AppSettings.fromJson(o.optJSONObject("settings")),

@@ -70,10 +70,17 @@ fun buildTodayAgenda(
         }
     }
 
-    val latestPower = state.electricityReadings.maxByOrNull { it.recordedAt }
-    val threshold = state.lifeSettings.lowBalanceThreshold
-    if (latestPower != null && threshold > 0 && latestPower.balance <= threshold) {
-        add(6, AgendaLine("电费", "宿舍电费余额偏低", "当前 ${formatMoney(latestPower.balance)}，阈值 ${formatMoney(threshold)}", "electricity", true))
+    val powerInsight = computePowerInsight(state, now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+    if (powerInsight.lowBalance && powerInsight.latestBalance != null) {
+        val unit = if (powerInsight.unit == "kWh") "度" else "元"
+        val balanceText = if (powerInsight.unit == "kWh") {
+            String.format(java.util.Locale.US, "%.2f", powerInsight.latestBalance)
+        } else {
+            formatMoney(powerInsight.latestBalance)
+        }
+        val detail = "当前 $balanceText $unit" +
+            (powerInsight.daysLeft?.let { "，预计可用 ${String.format(java.util.Locale.US, "%.1f", it)} 天" } ?: "")
+        add(6, AgendaLine("电费", "宿舍电费余额偏低", detail, "electricity", true))
     }
 
     val sorted = lines.sortedWith(compareBy<Pair<Int, AgendaLine>> { it.first }.thenBy { it.second.kind }).map { it.second }

@@ -25,6 +25,10 @@ import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.computeElectricityTrend
+import com.qingmiao.jxau.data.computePowerInsight
+import com.qingmiao.jxau.data.PowerInsight
+import com.qingmiao.jxau.data.PowerPoint
+import com.qingmiao.jxau.data.alertBody
 import com.qingmiao.jxau.data.ExpressQueryHelper
 import com.qingmiao.jxau.data.JXAU_PARCEL_PRESETS
 import com.qingmiao.jxau.data.ParcelParser
@@ -149,8 +153,9 @@ fun ElectricityScreen(
     val autoReadings = state.electricityReadings.filter { it.unit == "kWh" }
     val manualReadings = state.electricityReadings.filter { it.unit != "kWh" }
     val trend = remember(autoReadings, manualReadings, threshold) { computeElectricityTrend(if (autoReadings.isNotEmpty()) autoReadings else manualReadings, threshold) }
+    val insight = remember(state.electricitySnapshots, state.electricityReadings, threshold) { computePowerInsight(state) }
     val meter = power.meter
-    val usingKwh = autoReadings.isNotEmpty() || meter != null
+    val usingKwh = insight.unit == "kWh" || autoReadings.isNotEmpty() || meter != null
     var account by rememberSaveable(state.lifeSettings.wanxiaoAccount) { mutableStateOf(state.lifeSettings.wanxiaoAccount.ifBlank { state.profile.studentId }) }
     var energyPhone by rememberSaveable(state.lifeSettings.energyPhone) { mutableStateOf(state.lifeSettings.energyPhone) }
     var balanceText by remember { mutableStateOf("") }
@@ -161,18 +166,58 @@ fun ElectricityScreen(
             Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(), color = QmD.card(), border = BorderStroke(1.dp, QmD.border())) {
                 Column(Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Bolt, null, tint = QmD.accent(), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("POWER · ${if (usingKwh) "剩余电量" else "当前记录余额"}", color = QmD.sub(), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono) }
-                    Text(meter?.let { "${"%.2f".format(it.remainingKwh)} 度" } ?: trend.latest?.let { if (usingKwh) "${"%.2f".format(it.balance)} 度" else yuan(it.balance) } ?: "尚未查询", color = QmD.ink(), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = QmMono, modifier = Modifier.padding(top = 3.dp))
-                    val remainValue = meter?.remainingKwh ?: trend.latest?.balance
-                    if (remainValue != null && remainValue <= threshold) Text("低余额提醒：已达到 ${"%.2f".format(threshold)} ${if (usingKwh) "度" else "元"} 阈值，请及时通过完美校园官方渠道充值", color = QmD.danger(), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
-                    else if (remainValue != null) Text("高于提醒阈值 ${"%.2f".format(threshold)} ${if (usingKwh) "度" else "元"}", color = QmD.sub(), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                    Text(meter?.let { "${"%.2f".format(it.remainingKwh)} 度" } ?: insight.latestBalance?.let { if (usingKwh) "${"%.2f".format(it)} 度" else yuan(it) } ?: "尚未查询", color = QmD.ink(), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = QmMono, modifier = Modifier.padding(top = 3.dp))
+                    val remainValue = meter?.remainingKwh ?: insight.latestBalance
+                    val unitLabel = if (usingKwh) "度" else "元"
+                    if (insight.lowBalance) Text(
+                        "电量提醒：${insight.alertBody().ifBlank { "当前余额偏低，请及时通过完美校园官方渠道充值" }}",
+                        color = QmD.danger(), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp), lineHeight = 18.sp,
+                    )
+                    else if (remainValue != null) Text("电量充足 · 动态阈值 = 日均用量 × 3 天（当前 ${"%.2f".format(threshold)} $unitLabel 兜底）", color = QmD.sub(), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                     Spacer(Modifier.height(13.dp)); HorizontalDivider(color = QmD.borderSoft()); Spacer(Modifier.height(11.dp))
                     Row(Modifier.fillMaxWidth()) {
                         val weekAvg = meter?.weekUse?.takeIf { it.isNotEmpty() }?.map { it.kwh }?.average()
-                        val daily = meter?.todayUse?.takeIf { it > 0 } ?: weekAvg ?: trend.averageDaily
-                        StatMini(if (usingKwh) "今日/日均用电" else "日均用电", daily?.let { "${"%.2f".format(it)} ${if (usingKwh) "度" else "元"}" } ?: "待积累", Modifier.weight(1f))
-                        val est = if (daily != null && daily > 0 && remainValue != null) remainValue / daily else trend.estimatedDaysLeft
+                        val daily = insight.dailyAverage ?: weekAvg ?: trend.averageDaily
+                        StatMini("日均用电", daily?.let { "${"%.2f".format(it)} $unitLabel" } ?: "待积累", Modifier.weight(1f))
+                        val est = insight.daysLeft ?: if (daily != null && daily > 0 && remainValue != null) remainValue / daily else trend.estimatedDaysLeft
                         StatMini("预计可用", est?.let { "约 ${"%.1f".format(it)} 天" } ?: "待积累", Modifier.weight(1f))
-                        StatMini("记录次数", "${state.electricityReadings.size} 次", Modifier.weight(1f))
+                        StatMini("本周用电", insight.weekKwh?.let { "${"%.2f".format(it)} 度" } ?: "${state.electricitySnapshots.size} 次记录", Modifier.weight(1f))
+                    }
+                    if (insight.updatedAt > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "上次成功更新 ${DateUtils.formatTimestampFull(insight.updatedAt)}" + if (insight.source == "energy") " · 智慧能源" else " · 完美校园",
+                            style = MaterialTheme.typography.labelSmall, color = QmD.sub(),
+                        )
+                    }
+                }
+            }
+            if (insight.series.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                QmCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("近 7 天用电趋势", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("来自完美校园电表返回的每日用量 · 单位：度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                            }
+                            insight.monthKwh?.let { Pill("本月 ${"%.1f".format(it)} 度", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        PowerTrendBars(insight.series)
+                        Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(9.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            val avg = insight.dailyAverage
+                            StatMini("日均", avg?.let { "${"%.2f".format(it)} 度" } ?: "—", Modifier.weight(1f))
+                            StatMini("预计可用", insight.daysLeft?.let { "${"%.1f".format(it)} 天" } ?: "待积累", Modifier.weight(1f))
+                            StatMini("月底预计用量", insight.forecastMonthKwh?.let { "${"%.1f".format(it)} 度" } ?: "待积累", Modifier.weight(1f))
+                        }
+                        insight.forecastMonthCost?.let { cost ->
+                            Text("按当前日均与本月已用推算，月底电费约 ${yuan(cost)}（仅供参考，以学校结算为准）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp), lineHeight = 17.sp)
+                        }
+                        if (insight.monthCost != null) {
+                            Text("本月已产生电费 ${yuan(insight.monthCost)} · ${insight.monthKwh?.let { "已用 ${"%.2f".format(it)} 度" } ?: ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                        }
                     }
                 }
             }
@@ -264,7 +309,7 @@ fun ElectricityScreen(
                             }
                         }
                     }
-                    Text("查询只读取数据，不会充值或修改电表。自动读数按天保存在本机，低于阈值时在 App 内高亮提醒；本应用未常驻后台，不发送系统通知。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp), lineHeight = 17.sp)
+                    Text("查询只读取数据，不会充值或修改电表。自动读数按天保存在本机；开启后台同步后约每 6 小时尝试刷新一次（需系统允许后台运行），电量偏低时由本地通知提醒。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp), lineHeight = 17.sp)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -283,7 +328,7 @@ fun ElectricityScreen(
             QmCard(Modifier.fillMaxWidth()) {
                 Column {
                     Text("低余额提醒阈值", style = MaterialTheme.typography.titleSmall)
-                    Text("在应用内高亮提醒；不读取完美校园，也不会自动充值", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                    Text("低于日均用量 3 天即提醒；上方数值作为兜底阈值，不会自动充值", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(5.0, 10.0, 20.0, 50.0).forEach { v -> FilterChip(selected = threshold == v, onClick = { onThreshold(v) }, label = { Text(if (usingKwh) "${v.toInt()} 度" else "¥${v.toInt()}") }) } }
                 }
             }
@@ -299,7 +344,59 @@ fun ElectricityScreen(
                     }
                 }
             }
-            Text("当前版本为手动读数记录：自动查询完美校园接口仍在后续接入范围，这里不会声称已连接学校电费系统。趋势按相邻两次读数估算，仅供参考，以完美校园实际余额为准。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 28.dp), lineHeight = 17.sp)
+            Text("自动读数来自完美校园 / 智慧能源只读接口，按天保存在本机；手动记录作为备用。趋势与月底预测按相邻读数与每日用量估算，仅供参考，以学校实际结算为准。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 28.dp), lineHeight = 17.sp)
+        }
+    }
+}
+
+/** 近 7 天用电柱状图：纯 Compose 绘制，无第三方图表依赖。 */
+@Composable
+private fun PowerTrendBars(series: List<PowerPoint>) {
+    val max = series.maxOfOrNull { it.kwh }?.coerceAtLeast(0.01) ?: 0.01
+    Row(
+        modifier = Modifier.fillMaxWidth().height(132.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        series.forEach { point ->
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                Text(
+                    "%.1f".format(point.kwh),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = QmD.sub(),
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(88.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .fillMaxHeight((point.kwh / max).toFloat().coerceIn(0.03f, 1f))
+                            .background(
+                                if (point.kwh >= max) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp),
+                            ),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    point.day.takeLast(5),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = QmD.sub(),
+                    fontSize = 9.sp,
+                    fontFamily = QmMono,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
