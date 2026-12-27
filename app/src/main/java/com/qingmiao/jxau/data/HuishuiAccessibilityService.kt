@@ -1,6 +1,9 @@
 package com.qingmiao.jxau.data
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.provider.Settings
+import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
@@ -39,5 +42,10 @@ class HuishuiAccessibilityService : AccessibilityService() {
         const val PACKAGE = "com.cloudora.android"
         const val PREFS = "huishui_mirror"
         fun formatTime(ms: Long): String = if (ms <= 0) "" else SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA).format(Date(ms))
+        fun isEnabled(context: Context): Boolean = runCatching {
+            val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            val target = "${context.packageName}/${HuishuiAccessibilityService::class.java.name}"
+            TextUtils.SimpleStringSplitter(':').apply { setString(enabled) }.any { it.equals(target, ignoreCase = true) }
+        }.getOrDefault(false)
     }
 }

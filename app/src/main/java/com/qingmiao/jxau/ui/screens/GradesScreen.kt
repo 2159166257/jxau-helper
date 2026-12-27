@@ -63,6 +63,7 @@ import com.qingmiao.jxau.data.SemesterStat
 import com.qingmiao.jxau.data.computeGradeStats
 import com.qingmiao.jxau.data.computeSemesterStats
 import com.qingmiao.jxau.data.AlertEvaluator
+import com.qingmiao.jxau.data.AcademicInsights
 import com.qingmiao.jxau.ui.components.EmptyState
 import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
@@ -94,6 +95,8 @@ fun GradesScreen(
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     var filterExpanded by remember { mutableStateOf(false) }
     var targetInput by rememberSaveable(state.settings.targetCredits) { mutableStateOf(if (state.settings.targetCredits > 0) state.settings.targetCredits.toString() else "") }
+    var gpaScope by rememberSaveable { mutableStateOf(AcademicInsights.GpaScope.ALL) }
+    val scopedGpa = remember(state.grades, gpaScope) { AcademicInsights.computeGpa(state.grades, gpaScope) }
     val effectiveFilter = if (selectedSemester == "ALL" || selectedSemester in semesters) selectedSemester else "ALL"
     val filtered = remember(state.grades, effectiveFilter) {
         if (effectiveFilter == "ALL") state.grades else state.grades.filter { it.semester == effectiveFilter }
@@ -128,7 +131,51 @@ fun GradesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "analytics") {
-                AnalyticsCard(stats = stats, semesterStats = semesterStats, grades = state.grades, isDemo = state.isDemo)
+                AnalyticsCard(
+                    stats = stats,
+                    semesterStats = semesterStats,
+                    grades = state.grades,
+                    isDemo = state.isDemo,
+                    scoped = scopedGpa,
+                    gpaScope = gpaScope,
+                    onScopeChange = { gpaScope = it },
+                )
+            }
+            if (state.grades.isNotEmpty()) {
+                item(key = "academic_flags") {
+                    val failed = AcademicInsights.failedGrades(state.grades)
+                    val retakes = AcademicInsights.retakeGrades(state.grades)
+                    val grouped = AcademicInsights.gradeGroups(state.grades)
+                    QmCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        Column {
+                            Text("挂科与重修追踪", fontWeight = FontWeight.SemiBold, color = QmD.ink())
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Pill("未通过 ${failed.size}", QmD.dangerBg(), QmD.danger(), fontSize = 10)
+                                Pill("补考/重修 ${retakes.size}", QmD.accentBg(), QmD.accent(), fontSize = 10)
+                                Pill("同名课程多次记录 ${grouped.size}", QmD.borderSoft(), QmD.sub(), fontSize = 10)
+                            }
+                            if (failed.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "待处理：" + failed.take(4).joinToString(" · ") { it.courseName },
+                                    color = QmD.danger(), fontSize = 10.5.sp, lineHeight = 16.sp,
+                                )
+                            }
+                            if (retakes.isNotEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "重修/补考：" + retakes.take(4).joinToString(" · ") { it.courseName },
+                                    color = QmD.sub(), fontSize = 10.5.sp, lineHeight = 16.sp,
+                                )
+                            }
+                            if (failed.isEmpty() && retakes.isEmpty() && grouped.isEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text("当前成绩没有挂科、补考或重修记录。", color = QmD.sub(), fontSize = 10.5.sp)
+                            }
+                        }
+                    }
+                }
             }
             item(key = "academic_progress") {
                 QmCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
@@ -226,6 +273,7 @@ fun GradesScreen(
                     GradeAnalogRow(
                         grade = grade,
                         expanded = expandedId == grade.id,
+                        retake = AcademicInsights.isRetakeOrMakeup(grade),
                         onClick = { expandedId = if (expandedId == grade.id) null else grade.id },
                     )
                 }
@@ -251,9 +299,12 @@ private fun AnalyticsCard(
     semesterStats: List<SemesterStat>,
     grades: List<GradeRecord>,
     isDemo: Boolean,
+    scoped: AcademicInsights.GpaResult,
+    gpaScope: AcademicInsights.GpaScope,
+    onScopeChange: (AcademicInsights.GpaScope) -> Unit,
 ) {
-    val avg = stats.headlineAverage
-    val gpa = stats.gpa4
+    val avg = scoped.weightedAverage
+    val gpa = scoped.gpa4
     val sortedAsc = semesterStats.sortedBy { it.semester }
     QmCard(contentPadding = PaddingValues(18.dp)) {
         Column {
@@ -261,6 +312,12 @@ private fun AnalyticsCard(
                 Text("WEIGHTED AVG", color = QmD.sub(), fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
                 Spacer(Modifier.weight(1f))
                 if (isDemo) Pill("示例成绩", QmD.accentBg(), QmD.accent(), fontSize = 10)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AcademicInsights.GpaScope.entries.forEach { scope ->
+                    FilterChip(scope.label, gpaScope == scope) { onScopeChange(scope) }
+                }
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
@@ -276,7 +333,7 @@ private fun AnalyticsCard(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        stats.averageLabel + " · " + if (stats.usesCredits) "按学分加权" else "算术平均",
+                        gpaScope.label + " · " + if (stats.usesCredits) "按学分加权" else "算术平均",
                         color = QmD.sub(),
                         fontSize = 10.5.sp,
                     )
@@ -293,9 +350,9 @@ private fun AnalyticsCard(
                         lineHeight = 30.sp,
                     )
                     Spacer(Modifier.height(4.dp))
-                    if (stats.gpa5 != null && stats.gpa4 != null) {
+                    if (scoped.gpa5 != null && scoped.gpa4 != null) {
                         Text(
-                            "▲ +${String.format(Locale.US, "%.1f", (stats.gpa5 - stats.gpa4).coerceAtLeast(0.0))} pts · 5.0 ${String.format(Locale.US, "%.2f", stats.gpa5)}",
+                            "▲ +${String.format(Locale.US, "%.1f", (scoped.gpa5 - scoped.gpa4).coerceAtLeast(0.0))} pts · 5.0 ${String.format(Locale.US, "%.2f", scoped.gpa5)}",
                             color = QmD.ok(),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
@@ -387,6 +444,7 @@ private fun AnalyticsCard(
                 MiniStat(Modifier.weight(1f), "已获学分", formatNumber(stats.earnedCredits))
                 MiniStat(Modifier.weight(1f), "课程总数", "${stats.totalCourses}")
                 MiniStat(Modifier.weight(1f), "不及格", "${stats.failedCourses}", danger = stats.failedCourses > 0)
+                MiniStat(Modifier.weight(1f), "计入口径", "${scoped.courses} 门")
             }
         }
     }
@@ -421,7 +479,7 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GradeAnalogRow(grade: GradeRecord, expanded: Boolean, onClick: () -> Unit) {
+private fun GradeAnalogRow(grade: GradeRecord, expanded: Boolean, retake: Boolean = false, onClick: () -> Unit) {
     val (tone, toneBg) = gradeTone(grade.scoreText, grade.passed)
     val numeric = grade.numericScore
     val point = numeric?.let { com.qingmiao.jxau.data.gradePoint4(it) }
@@ -468,6 +526,13 @@ private fun GradeAnalogRow(grade: GradeRecord, expanded: Boolean, onClick: () ->
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (!grade.passed || retake) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (!grade.passed) Pill("未通过", QmD.dangerBg(), QmD.danger(), fontSize = 9)
+                            if (retake) Pill("补考/重修", QmD.accentBg(), QmD.accent(), fontSize = 9)
+                        }
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {

@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.GridView
@@ -107,7 +107,7 @@ private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.TIMETABLE -> Icons.Rounded.CalendarMonth
     MainTab.GRADES -> Icons.Rounded.BarChart
     MainTab.LIFE -> Icons.Rounded.Restaurant
-    MainTab.EXAMS -> Icons.Rounded.Assignment
+    MainTab.EXAMS -> Icons.AutoMirrored.Rounded.Assignment
     MainTab.MINE -> Icons.Rounded.Person
 }
 
@@ -272,6 +272,17 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onClearAllSessions = vm::clearAllSessions,
                         onOpenPrivacy = { privacyVisible = true },
                         onDismiss = { diagnosticVisible = false },
+                        crashLogs = ui.crashLogs,
+                        driftRecords = ui.driftRecords,
+                        onExportDiagnostic = {
+                            val text = vm.diagnosticReportText()
+                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, text)
+                            }
+                            runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "分享脱敏诊断报告（不含个人信息）")) }
+                        },
+                        onClearCrashLogs = vm::clearCrashLogs,
                     )
                 }
                 privacyVisible -> {
@@ -281,6 +292,8 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         busy = ui.privacyBusy,
                         onRefresh = vm::refreshPrivacyAudit,
                         onCleanCacheAndBackups = vm::cleanPrivacyStorage,
+                        onMigrateEncryption = vm::migratePrivacyEncryption,
+                        onOpenAccessibilitySettings = { runCatching { vm.openAccessibilitySettings() } },
                         onClearAllSessions = { vm.clearAllSessions(); vm.refreshPrivacyAudit() },
                         onExportReport = {
                             val text = vm.privacyReportText()
@@ -314,7 +327,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 }
                 parcelsVisible -> {
                     BackHandler { parcelsVisible = false }
-                    ParcelsScreen(state = ui.persisted, onAdd = vm::addParcelsFromText, onToggle = vm::toggleParcel, onDelete = vm::deleteParcel, onDismiss = { parcelsVisible = false })
+                    ParcelsScreen(state = ui.persisted, onAdd = vm::addParcelsFromText, onToggle = vm::toggleParcel, onDelete = vm::deleteParcel, onArchiveOld = vm::archiveOldParcels, onDismiss = { parcelsVisible = false })
                 }
                 electricityVisible -> {
                     BackHandler { electricityVisible = false }

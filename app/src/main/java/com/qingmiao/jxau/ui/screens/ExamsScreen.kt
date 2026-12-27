@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
@@ -96,7 +96,7 @@ fun ExamsScreen(
                 item(key = "exams_empty") {
                     QmCard(modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
                         EmptyState(
-                            icon = Icons.Rounded.Assignment,
+                            icon = Icons.AutoMirrored.Rounded.Assignment,
                             title = "还没有考试安排",
                             description = "教务系统暂未返回考试数据。期末安排公布后重新同步即可，\n也可以先查看教务处官网的最新通知。",
                             actionLabel = if (state.isDemo) "登录教务" else "重新同步",

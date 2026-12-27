@@ -21,9 +21,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bolt
@@ -31,7 +32,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocalDrink
@@ -88,8 +89,8 @@ private val SERVICE_GROUPS = listOf(
 private val SERVICE_CATEGORIES = listOf("全部功能", "学业", "生活", "办事", "系统")
 
 private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = listOf(
-    ServiceEntry("grades", "成绩单", "学分绩点与学期趋势", Icons.Rounded.Assignment, "ACADEMIC", "${state.grades.size} 门"),
-    ServiceEntry("exams", "考试安排", "考场与监考信息", Icons.Rounded.FactCheck, "ACADEMIC", "${state.exams.size} 场"),
+    ServiceEntry("grades", "成绩单", "学分绩点与学期趋势", Icons.AutoMirrored.Rounded.Assignment, "ACADEMIC", "${state.grades.size} 门"),
+    ServiceEntry("exams", "考试安排", "考场与监考信息", Icons.AutoMirrored.Rounded.FactCheck, "ACADEMIC", "${state.exams.size} 场"),
     ServiceEntry("timetable", "课程表", "本周课程与时间流", Icons.Rounded.CalendarMonth, "ACADEMIC", "${state.courses.size} 门"),
     ServiceEntry("classroom", "空教室", "按节次查找空闲教室", Icons.Rounded.MeetingRoom, "ACADEMIC", "查询"),
     ServiceEntry("xxt", "学习通作业", "课程作业聚合只读", Icons.Rounded.AutoStories, "ACADEMIC", "聚合"),
@@ -162,7 +163,7 @@ fun ServicesScreen(
                     modifier = Modifier.size(34.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = QmD.ink(), modifier = Modifier.size(17.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = QmD.ink(), modifier = Modifier.size(17.dp))
                     }
                 }
                 Spacer(Modifier.width(10.dp))

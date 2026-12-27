@@ -286,7 +286,7 @@ val DEFAULT_NAV_ORDER = listOf("home", "timetable", "grades", "life", "mine")
 val ACCENT_NAMES = listOf("green", "orange", "gold", "blue", "pink")
 
 /** 提醒类型开关的默认值与展示名；与 CampusAlert.kind 一一对应。 */
-val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup", "upstream", "parcel")
+val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup", "upstream", "parcel", "ujing")
 val ALERT_KIND_LABELS = mapOf(
     "todo" to "待办",
     "exam" to "考试",
@@ -299,6 +299,7 @@ val ALERT_KIND_LABELS = mapOf(
     "backup" to "备份过期",
     "upstream" to "上游接口异常",
     "parcel" to "取件提醒",
+    "ujing" to "U净洗衣完成",
 )
 
 /** 可编辑的校园服务入口；iconKey 用于 MineScreen 映射图标，tintKey 映射色板。 */

@@ -1,8 +1,13 @@
 package com.qingmiao.jxau.data
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 data class PrivacyCheckItem(
     val id: String,
@@ -20,6 +25,11 @@ data class PrivacyAuditReport(
     val autoBackupCount: Int,
     val storedSessionCount: Int,
     val cacheBytes: Long,
+    val accessibilityEnabled: Boolean = false,
+    val cleartextDomain: String = "jxnd.czrxdzonline.cn",
+    val httpsProbe: String = "未检测",
+    val hasLegacyPlaintext: Boolean = false,
+    val secureStoreHealthy: Boolean = true,
     val lastCheckedAt: Long = System.currentTimeMillis(),
 )
 
@@ -30,13 +40,13 @@ object LogSanitizer {
     private val PHONE = Regex("(?<![0-9])1[3-9]\\d{9}(?![0-9])")
     private val STUDENT_ID = Regex("(?<![0-9])(202[0-9])\\d{6}(?![0-9])")
 
-    fun mask(text: String?): String {
+    fun mask(text: String?, maxChars: Int = 300): String {
         if (text.isNullOrBlank()) return ""
         var out = KEY_VALUE.replace(text) { m -> "${m.groupValues[1]}=<已脱敏>" }
         out = BEARER.replace(out, "Bearer <已脱敏>")
         out = PHONE.replace(out) { m -> "${m.value.take(3)}****${m.value.takeLast(4)}" }
         out = STUDENT_ID.replace(out) { m -> "${m.groupValues[1]}****" }
-        return out.take(300)
+        return out.take(maxChars)
     }
 }
 
@@ -48,11 +58,6 @@ class PrivacyCenter(private val context: Context) {
         val store = LocalStore(appContext)
         val backupStore = BackupStore(appContext)
         val snapshots = runCatching { backupStore.list() }.getOrDefault(emptyList())
-        val plainBackups = snapshots.count { snap ->
-            val f = File(appContext.filesDir, "backups/${snap.fileName}")
-            val bytes = runCatching { if (f.exists()) f.inputStream().use { s -> val b = s.read(); if (b >= 0) byteArrayOf(b.toByte()) else byteArrayOf() } else byteArrayOf(0x7B) }.getOrDefault(byteArrayOf(0))
-            bytes.isNotEmpty() && bytes[0] == '{'.code.toByte()
-        }
         val prefsSnapshot = appContext.getSharedPreferences("qingmiao_campus_jxau", Context.MODE_PRIVATE).getString("snapshot_v1", null)
         val snapshotEncrypted = prefsSnapshot?.let { !it.trimStart().startsWith("{") } ?: LocalStore(appContext).load() == null
         val hasSnapshot = !prefsSnapshot.isNullOrBlank() || LocalStore(appContext).load() != null
@@ -61,7 +66,21 @@ class PrivacyCenter(private val context: Context) {
             val resId = appContext.resources.getIdentifier("data_extraction_rules", "xml", appContext.packageName)
             resId != 0
         }.getOrDefault(false)
-        val networkCleartextOnly = true // 由 network_security_config.xml 全局禁明文，仅精确放行宿舍电费域名
+        val httpsProbe = probeCleartextDomainHttps()
+        val accessibilityEnabled = HuishuiAccessibilityService.isEnabled(appContext)
+        val plainBackups = snapshots.count { snap ->
+            val f = File(appContext.filesDir, "backups/${snap.fileName}")
+            val bytes = runCatching { if (f.exists()) f.inputStream().use { s -> val b = s.read(); if (b >= 0) byteArrayOf(b.toByte()) else byteArrayOf() } else byteArrayOf(0x7B) }.getOrDefault(byteArrayOf(0))
+            bytes.isNotEmpty() && bytes[0] == '{'.code.toByte()
+        }
+        val legacyPlaintext = (!snapshotEncrypted && hasSnapshot) || plainBackups > 0
+        val keystoreFallback = LocalStore.lastSaveUsedPlaintextFallback || legacyPlaintext
+        val secureStoreHealthy = runCatching {
+            val probe = "__jxau_keystore_probe__"
+            val ok = SecureStore(appContext).putSecret(probe) && SecureStore(appContext).getSecret() == probe
+            SecureStore(appContext).clear()
+            ok
+        }.getOrDefault(false)
 
         val secureFlags = mapOf(
             "教务凭据" to (!SecureStore(appContext).getSecret().isNullOrBlank()),
@@ -99,8 +118,22 @@ class PrivacyCenter(private val context: Context) {
             ),
             PrivacyCheckItem(
                 "cleartext", "明文流量收敛",
-                if (networkCleartextOnly) "PASS" else "WARN",
-                "全局禁 HTTP，仅宿舍电费专用接口精确放行 jxnd.czrxdzonline.cn；其他全部 HTTPS",
+                if (httpsProbe.startsWith("已支持")) "ACTION" else "PASS",
+                "遗留明文域 1 个 + 原因：jxnd.czrxdzonline.cn（宿舍电费上游仅支持 HTTP 且 HTTPS 证书主机名不匹配），其余域名全局禁明文；HTTPS 探测：$httpsProbe",
+            ),
+            PrivacyCheckItem(
+                "accessibility", "无障碍服务与安装权限",
+                if (accessibilityEnabled) "ACTION" else "PASS",
+                if (accessibilityEnabled) "汇水无障碍只读镜像已开启；可在系统设置中随时关闭，仅用于读取页面余额，不代付、不修改其他应用" else "无障碍服务未开启（推荐保持关闭）；REQUEST_INSTALL_PACKAGES 仅在手动点击应用内更新时请求安装",
+            ),
+            PrivacyCheckItem(
+                "keystore_fallback", "Keystore 明文回退监测",
+                if (keystoreFallback) "ACTION" else if (secureStoreHealthy) "PASS" else "WARN",
+                when {
+                    keystoreFallback -> "检测到 Keystore 明文回退（$plainBackups 份明文备份或旧版明文快照），请点「一键加密迁移」转为 Keystore AES-256-GCM 加密"
+                    !secureStoreHealthy -> "Android Keystore 当前不可用，凭据将拒绝写入明文；请检查设备锁屏与系统安全设置"
+                    else -> "Keystore AES-256-GCM 可用，无明文回退；明文快照与备份迁移需一键执行"
+                },
             ),
             PrivacyCheckItem(
                 "upstream_alert", "上游异常告警与缓存保护",
@@ -118,7 +151,60 @@ class PrivacyCenter(private val context: Context) {
             autoBackupCount = snapshots.count { it.isAuto },
             storedSessionCount = activeSessions,
             cacheBytes = cacheSize,
+            accessibilityEnabled = accessibilityEnabled,
+            cleartextDomain = "jxnd.czrxdzonline.cn",
+            httpsProbe = httpsProbe,
+            hasLegacyPlaintext = keystoreFallback,
+            secureStoreHealthy = secureStoreHealthy,
         )
+    }
+
+    /** 将旧版明文快照与备份逐一加密重写；Keystore 不可用时拒绝静默落明文并返回 false。 */
+    fun migratePlaintextToKeystore(): Boolean {
+        val local = LocalStore(appContext)
+        val state = local.load() ?: return false
+        val prefs = appContext.getSharedPreferences("qingmiao_campus_jxau", Context.MODE_PRIVATE)
+        val raw = prefs.getString("snapshot_v1", null)
+        val plainSnapshot = raw != null && raw.trimStart().startsWith("{")
+        if (plainSnapshot) local.save(state)
+        val migrated = BackupStore(appContext).migratePlaintextFiles()
+        return (!plainSnapshot || !prefs.getString("snapshot_v1", null).orEmpty().trimStart().startsWith("{")) && migrated
+    }
+
+    fun openAccessibilitySettings(): Boolean = runCatching {
+        appContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    }.getOrDefault(false)
+
+    fun isAccessibilityServiceEnabled(): Boolean = HuishuiAccessibilityService.isEnabled(appContext)
+
+    fun packageInstallAllowed(): Boolean = runCatching {
+        appContext.packageManager.canRequestPackageInstalls()
+    }.getOrDefault(false)
+
+    /** 后台探测遗留明文域是否已支持 HTTPS（5 分钟缓存，超时 2.5 秒，不阻塞主流程）。 */
+    private fun probeCleartextDomainHttps(): String {
+        val cached = httpsProbeCache
+        if (cached != null && System.currentTimeMillis() - cached.first < 5 * 60 * 1000L) return cached.second
+        val result = runCatching {
+            val client = OkHttpClient.Builder()
+                .connectTimeout(2500, TimeUnit.MILLISECONDS)
+                .readTimeout(2500, TimeUnit.MILLISECONDS)
+                .callTimeout(2500, TimeUnit.MILLISECONDS)
+                .followRedirects(false)
+                .build()
+            val response = client.newCall(Request.Builder().url("https://jxnd.czrxdzonline.cn/").head().build()).execute()
+            response.use { "已支持 HTTPS（HTTP ${it.code}），可切回全 HTTPS" }
+        }.getOrElse { e ->
+            val msg = e.message.orEmpty()
+            when {
+                msg.contains("Hostname", ignoreCase = true) || msg.contains("Certificate", ignoreCase = true) || msg.contains("SSL", ignoreCase = true) ->
+                    "仍不支持（证书主机名不匹配，维持精确放行）"
+                else -> "仍不支持（HTTPS 不可达，维持精确放行）"
+            }
+        }
+        httpsProbeCache = System.currentTimeMillis() to result
+        return result
     }
 
     /** 清理缓存目录 + 超过保留策略的自动备份。 */
@@ -150,6 +236,7 @@ class PrivacyCenter(private val context: Context) {
     }
 
     companion object {
+        private var httpsProbeCache: Pair<Long, String>? = null
         fun formatBytes(bytes: Long): String = when {
             bytes >= 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
             bytes >= 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)

@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,7 +51,7 @@ fun HuishuiScreen(onDismiss: () -> Unit) {
                     Spacer(Modifier.height(11.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("无障碍设置", fontSize = 12.sp) }
-                        Button(onClick = { runCatching { ctx.packageManager.getLaunchIntentForPackage(HuishuiAccessibilityService.PACKAGE)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Rounded.OpenInNew, null, Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("打开官方App", fontSize = 12.sp) }
+                        Button(onClick = { runCatching { ctx.packageManager.getLaunchIntentForPackage(HuishuiAccessibilityService.PACKAGE)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("打开官方App", fontSize = 12.sp) }
                     }
                 } }
             }

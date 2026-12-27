@@ -22,6 +22,7 @@ class JxauApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         NotificationCenter(this).ensureChannels()
+        CrashLogBuffer.install(this)
         BackgroundScheduler.scheduleAll(this)
     }
 }
@@ -78,6 +79,7 @@ class DailyBackupWorker(appContext: Context, params: WorkerParameters) : Corouti
             status.recordSuccess(SyncStatusStore.SOURCE_BACKUP, "每日自动备份")
             Result.success()
         } catch (e: Exception) {
+            CrashLogBuffer.record("ERROR", "DailyBackupWorker", e)
             status.recordFailure(SyncStatusStore.SOURCE_BACKUP, "每日自动备份", e.toUserMessage())
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
@@ -115,13 +117,18 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             upstreamIssue = outcome.upstreamIssue
             if (!upstreamIssue) {
                 status.recordSuccess(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW))
+                UpstreamDrift.save(context, UpstreamDrift.recordSuccess(UpstreamDrift.load(context), "jw", null))
             }
         } catch (e: JxauApiException) {
             sessionExpired = e.sessionExpired
             status.recordFailure(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW), e.toUserMessage())
-        } catch (_: Exception) {
+            CrashLogBuffer.record("WARN", "SyncWorker.jw", e)
+            UpstreamDrift.save(context, UpstreamDrift.recordFailure(UpstreamDrift.load(context), "jw", e.toUserMessage()))
+        } catch (e: Exception) {
             // 网络等临时失败：保留旧数据，仍然评估本地提醒。
             status.recordFailure(SyncStatusStore.SOURCE_JW, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_JW), "网络或解析失败，已保留旧数据")
+            CrashLogBuffer.record("WARN", "SyncWorker.jw", e)
+            UpstreamDrift.save(context, UpstreamDrift.recordFailure(UpstreamDrift.load(context), "jw", "网络或解析失败，已保留旧数据"))
         }
 
         // 完美校园电量后台查询：失败时不覆盖已保存快照，页面继续展示上次成功数据。
@@ -170,9 +177,13 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 )
                 LocalStore(context).save(current)
                 status.recordSuccess(SyncStatusStore.SOURCE_POWER, powerLabel, now)
+                UpstreamDrift.save(context, UpstreamDrift.recordSuccess(UpstreamDrift.load(context), "power", null, now))
             } catch (e: Exception) {
                 // 缓存回退：保留旧快照与读数，只记录失败原因。
-                status.recordFailure(SyncStatusStore.SOURCE_POWER, powerLabel, e.message?.take(160)?.ifBlank { "后台电量查询失败，已保留上次数据" } ?: "后台电量查询失败，已保留上次数据")
+                CrashLogBuffer.record("ERROR", "SyncWorker.power", e)
+                val msg = e.message?.take(160)?.ifBlank { "后台电量查询失败，已保留上次数据" } ?: "后台电量查询失败，已保留上次数据"
+                status.recordFailure(SyncStatusStore.SOURCE_POWER, powerLabel, msg)
+                UpstreamDrift.save(context, UpstreamDrift.recordFailure(UpstreamDrift.load(context), "power", msg))
             }
         }
 
@@ -186,15 +197,27 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val xxtLabel = SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_XXT)
         if (xxtCookies.isNullOrBlank()) status.recordSuccess(SyncStatusStore.SOURCE_XXT, xxtLabel)
         else xxtResult.fold(
-            onSuccess = { status.recordSuccess(SyncStatusStore.SOURCE_XXT, xxtLabel) },
-            onFailure = { status.recordFailure(SyncStatusStore.SOURCE_XXT, xxtLabel, it.toUserMessage()) },
+            onSuccess = {
+                status.recordSuccess(SyncStatusStore.SOURCE_XXT, xxtLabel)
+                UpstreamDrift.save(context, UpstreamDrift.recordSuccess(UpstreamDrift.load(context), "xxt", null))
+            },
+            onFailure = {
+                val msg = it.toUserMessage()
+                status.recordFailure(SyncStatusStore.SOURCE_XXT, xxtLabel, msg)
+                CrashLogBuffer.record("WARN", "SyncWorker.xxt", it)
+                UpstreamDrift.save(context, UpstreamDrift.recordFailure(UpstreamDrift.load(context), "xxt", msg))
+            },
         )
 
         val now = System.currentTimeMillis()
         val lastBackupAt = BackupStore(context).list().maxOfOrNull { it.createdAt } ?: 0L
         val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai"))
+        val ujingOrders = withContext(Dispatchers.IO) {
+            val session = UJingSecureStore(context).load() ?: return@withContext emptyList()
+            runCatching { UJingApi().runningOrders(session.token) }.getOrDefault(emptyList())
+        }
         val alerts = AlertEvaluator.evaluate(
-            current, works, zonedNow.toLocalDate(), zonedNow.toLocalTime(), now, lastBackupAt,
+            current, works, zonedNow.toLocalDate(), zonedNow.toLocalTime(), now, lastBackupAt, ujingOrders,
         ).toMutableList()
         if (refreshed) alerts.addAll(AlertEvaluator.gradeAlerts(state.grades, current.grades))
         if (upstreamIssue) {

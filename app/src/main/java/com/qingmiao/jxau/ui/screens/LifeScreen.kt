@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.School
@@ -129,7 +129,7 @@ private enum class TodoFilter(val label: String) {
 private data class LifeService(val name: String, val description: String, val url: String, val icon: ImageVector, val tint: Color)
 
 private val lifeServices = listOf(
-    LifeService("图书馆", "借阅 · 自习 · 电子资源", "https://lib.jxau.edu.cn/", Icons.Rounded.MenuBook, Color(0xFF1E9E6A)),
+    LifeService("图书馆", "借阅 · 自习 · 电子资源", "https://lib.jxau.edu.cn/", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF1E9E6A)),
     LifeService("学校官网", "江农新闻与通知", "https://www.jxau.edu.cn/", Icons.Rounded.Public, Color(0xFF4C8FD9)),
     LifeService("融合门户", "智慧江农办事大厅", "https://portal.jxau.edu.cn/", Icons.Rounded.Apps, Color(0xFF8A72D6)),
     LifeService("教务系统", "课表 · 成绩 · 考试", "https://jwgl.jxau.edu.cn/", Icons.Rounded.School, Color(0xFFD99A2B)),
@@ -844,7 +844,7 @@ private fun ToolsTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f), modifier = Modifier.size(40.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Assignment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+                            Icon(Icons.AutoMirrored.Rounded.Assignment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
                         }
                     }
                     Spacer(Modifier.width(11.dp))

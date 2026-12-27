@@ -83,9 +83,11 @@ class LocalStore(private val context: Context) {
         if (packed != null) {
             val encoded = Base64.encodeToString(packed, Base64.NO_WRAP)
             prefs.edit().putString(KEY_SNAPSHOT, encoded).apply()
+            lastSaveUsedPlaintextFallback = false
             runCatching { File(context.filesDir, SNAPSHOT_FILE).delete() }
         } else {
             prefs.edit().putString(KEY_SNAPSHOT, state.toJson().toString()).apply()
+            lastSaveUsedPlaintextFallback = true
             runCatching { File(context.filesDir, SNAPSHOT_FILE).delete() }
         }
         BackgroundScheduler.refreshWidget(context)
@@ -100,6 +102,9 @@ class LocalStore(private val context: Context) {
         private const val KEY_SNAPSHOT = "snapshot_v1"
         private const val ALIAS = "qingmiao_jxau_snapshot_key"
         private const val SNAPSHOT_FILE = "snapshot_v1.enc"
+        /** 最近一次保存是否因 Keystore 不可用而明文回退；供隐私自检显式提示。 */
+        var lastSaveUsedPlaintextFallback: Boolean = false
+            internal set
     }
 }
 

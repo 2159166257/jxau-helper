@@ -216,7 +216,7 @@ fun LibraryScreen(
                             if (book.callNo.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = {
-                                        clipboard.setText(AnnotatedString(book.callNo))
+                                        clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("索书号", book.callNo))
                                         toast("索书号已复制：${book.callNo}")
                                     },
                                     modifier = Modifier.fillMaxWidth(),

@@ -16,6 +16,7 @@ data class WidgetSnapshot(
     val tomorrowLabel: String = "",
     val tomorrowLines: List<String> = emptyList(),
     val todoSummary: String = "",
+    val lifeSummary: String = "",
 )
 
 fun buildWidgetSnapshot(state: PersistedState, now: LocalDateTime = LocalDateTime.now(ZoneId.of("Asia/Shanghai"))): WidgetSnapshot {
@@ -55,6 +56,15 @@ fun buildWidgetSnapshot(state: PersistedState, now: LocalDateTime = LocalDateTim
     val tomorrowWeek = DateUtils.currentWeek(settings, fallback = state.semester.currentWeek, today = tomorrow)
     val tomorrows = state.courses.filter { it.day == tomorrow.dayOfWeek.value && it.activeIn(tomorrowWeek) }.sortedBy { it.start }
     val tomorrowLines = tomorrows.take(3).map(::formatLine)
+    val pendingParcels = state.parcels.count { !it.picked }
+    val powerInsight = computePowerInsight(state)
+    val powerText = powerInsight.latestBalance?.let {
+        if (powerInsight.unit == "kWh") "电量 ${"%.1f".format(it)} 度" else "电费 ${"%.2f".format(it)} 元"
+    }.orEmpty()
+    val lifeSummary = listOfNotNull(
+        powerText.takeIf { it.isNotBlank() },
+        if (pendingParcels > 0) "待取 $pendingParcels 件" else null,
+    ).joinToString(" · ").ifBlank { "电量与快递暂无快照" }
     return WidgetSnapshot(
         dateLabel = "${today.monthValue}月${today.dayOfMonth}日 $weekday",
         weekLabel = "第${week}周",
@@ -65,5 +75,6 @@ fun buildWidgetSnapshot(state: PersistedState, now: LocalDateTime = LocalDateTim
         tomorrowLabel = "${tomorrow.monthValue}月${tomorrow.dayOfMonth}日 周${"一二三四五六日"[tomorrow.dayOfWeek.value - 1]}",
         tomorrowLines = tomorrowLines,
         todoSummary = if (dueTodos > 0) "$dueTodos 项待办到期" else "今日无到期待办",
+        lifeSummary = lifeSummary,
     )
 }

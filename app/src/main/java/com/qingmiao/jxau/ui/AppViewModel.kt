@@ -9,7 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.qingmiao.jxau.BuildConfig
 import com.qingmiao.jxau.data.BackupSnapshot
 import com.qingmiao.jxau.data.AppSettings
+import com.qingmiao.jxau.data.CrashLogBuffer
 import com.qingmiao.jxau.data.CampusRepository
+import com.qingmiao.jxau.data.DriftRecord
+import com.qingmiao.jxau.data.UpstreamDrift
 import com.qingmiao.jxau.data.CampusServiceEntry
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
@@ -98,6 +101,8 @@ data class UiState(
     val xxt: XxtUi = XxtUi(),
     val classrooms: ClassroomUi = ClassroomUi(),
     val diagnostic: DiagnosticUi = DiagnosticUi(),
+    val crashLogs: List<CrashLogBuffer.CrashEntry> = emptyList(),
+    val driftRecords: List<DriftRecord> = emptyList(),
     val privacy: PrivacyAuditReport? = null,
     val privacyBusy: Boolean = false,
     val pendingMerge: PendingMergeUi? = null,
@@ -222,8 +227,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshDiagnostic() {
-        _ui.update { it.copy(diagnostic = it.diagnostic.copy(sources = statusStore.snapshot(SyncStatusStore.DEFAULT_LABELS))) }
+        _ui.update {
+            it.copy(
+                diagnostic = it.diagnostic.copy(sources = statusStore.snapshot(SyncStatusStore.DEFAULT_LABELS)),
+                crashLogs = CrashLogBuffer.snapshot(),
+                driftRecords = UpstreamDrift.driftRecords(UpstreamDrift.load(getApplication())),
+            )
+        }
         refreshSecureSessionFlags()
+    }
+
+    fun diagnosticReportText(): String = CrashLogBuffer.renderDiagnosticReport(
+        BuildConfig.VERSION_NAME,
+        _ui.value.diagnostic.sources,
+        CrashLogBuffer.snapshot(),
+    ) + buildString {
+        val drift = UpstreamDrift.driftRecords(UpstreamDrift.load(getApplication()))
+        appendLine()
+        appendLine("【上游协议漂移预警】")
+        if (drift.isEmpty()) appendLine("暂无疑似漂移接口")
+        drift.forEach { d ->
+            appendLine("- ${d.label}（${d.endpoint}）：连续失败 ${d.consecutiveFailures} 次；结构指纹 ${d.structureHash.ifBlank { "未知" }}；最近检查 ${CrashLogBuffer.formatTime(d.lastCheckedAt)}；${d.lastError}")
+        }
+    }
+
+    fun clearCrashLogs() {
+        CrashLogBuffer.clear(getApplication())
+        UpstreamDrift.save(getApplication(), emptyMap())
+        refreshDiagnostic()
     }
 
     private fun refreshSecureSessionFlags() {
@@ -599,12 +630,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun migratePrivacyEncryption() {
+        viewModelScope.launch {
+            _ui.update { it.copy(privacyBusy = true) }
+            val ok = withContext(Dispatchers.IO) { privacyCenter.migratePlaintextToKeystore() }
+            val report = withContext(Dispatchers.IO) { privacyCenter.runAudit() }
+            _ui.update {
+                it.copy(
+                    privacy = report,
+                    privacyBusy = false,
+                    notice = if (ok) "已将本机明文快照与备份一键迁移为 Keystore AES-256-GCM 加密" else "迁移未完成：Keystore 不可用或存在损坏备份，原有数据保持不变",
+                )
+            }
+        }
+    }
+
+    fun openAccessibilitySettings(): Boolean = privacyCenter.openAccessibilitySettings()
+
     fun privacyReportText(): String {
         val r = _ui.value.privacy ?: privacyCenter.runAudit()
         return buildString {
             appendLine("江农helper v${BuildConfig.VERSION_NAME} 隐私自检报告")
             appendLine("评分：${r.score}/100 · 时间：${DateUtils.formatTimestampFull(r.lastCheckedAt)}")
             r.items.forEach { appendLine("[${it.status}] ${it.title}：${it.detail}") }
+            appendLine()
+            appendLine(diagnosticReportText())
         }
     }
 
@@ -1083,6 +1133,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             repo.save(persisted)
             state.copy(persisted = persisted, notice = "已删除取件信息")
         }
+    }
+
+    fun archiveOldParcels(days: Int = 3): Int {
+        val cutoff = System.currentTimeMillis() - days.toLong() * 86_400_000L
+        var archived = 0
+        _ui.update { state ->
+            val pending = state.persisted.parcels.filter { !it.picked && it.createdAt < cutoff }
+            archived = pending.size
+            if (pending.isEmpty()) return@update state.copy(notice = "没有超过 $days 天的待取件需要归档")
+            val persisted = state.persisted.copy(parcels = state.persisted.parcels.map { p ->
+                if (!p.picked && p.createdAt < cutoff) p.copy(picked = true) else p
+            })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已自动归档 $archived 条超期取件码（可在已取件列表恢复）")
+        }
+        return archived
     }
 
     fun addElectricityReading(balance: Double, note: String) {

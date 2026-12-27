@@ -2,6 +2,7 @@ package com.qingmiao.jxau.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,7 @@ import com.qingmiao.jxau.data.computeElectricityTrend
 import com.qingmiao.jxau.data.computePowerInsight
 import com.qingmiao.jxau.data.PowerInsight
 import com.qingmiao.jxau.data.PowerPoint
+import com.qingmiao.jxau.data.PowerReconcile
 import com.qingmiao.jxau.data.alertBody
 import com.qingmiao.jxau.data.ExpressQueryHelper
 import com.qingmiao.jxau.data.JXAU_PARCEL_PRESETS
@@ -48,7 +51,14 @@ import java.util.Locale
 private fun yuan(v: Double) = String.format(Locale.CHINA, "¥%.2f", v)
 
 @Composable
-fun ParcelsScreen(state: PersistedState, onAdd: (String) -> Boolean, onToggle: (String) -> Unit, onDelete: (String) -> Unit, onDismiss: () -> Unit) {
+fun ParcelsScreen(
+    state: PersistedState,
+    onAdd: (String) -> Boolean,
+    onToggle: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onArchiveOld: (Int) -> Int = { 0 },
+    onDismiss: () -> Unit,
+) {
     var raw by remember { mutableStateOf("") }
     var stationFilter by remember { mutableStateOf("") }
     var codeForBarcode by remember { mutableStateOf<String?>(null) }
@@ -67,8 +77,11 @@ fun ParcelsScreen(state: PersistedState, onAdd: (String) -> Boolean, onToggle: (
                     OutlinedTextField(value = raw, onValueChange = { raw = it.take(6000) }, label = { Text("短信内容（支持一次粘贴多条）") }, placeholder = { Text("例如：【菜鸟驿站】您的包裹已到南区驿站，凭取件码 3-2-1024 领取") }, minLines = 3, maxLines = 7, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { if (onAdd(raw)) raw = "" }, enabled = raw.isNotBlank(), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(47.dp)) { Text("批量解析并添加待取件", fontWeight = FontWeight.Bold) }
-                    val rh = state.settings.parcelReminderHours
-                    Text("短信只在本机解析与保存，不上传、不读取其他短信；同时提取运单号方便查物流。" + if (rh > 0) "超过 ${rh} 小时未取将推送提醒（可在「我的 → 提醒管理」调整）。" else "超时未取提醒当前已关闭。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 9.dp), lineHeight = 17.sp)
+            val rh = state.settings.parcelReminderHours
+            Text("短信只在本机解析与保存，不上传、不读取其他短信；同时提取运单号方便查物流。" + if (rh > 0) "超过 ${rh} 小时未取将推送提醒（可在「我的 → 提醒管理」调整）。" else "超时未取提醒当前已关闭。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 9.dp), lineHeight = 17.sp)
+            TextButton(onClick = { onArchiveOld(3) }, contentPadding = PaddingValues(top = 6.dp, bottom = 0.dp, start = 0.dp, end = 0.dp)) {
+                Text("归档超过 3 天的待取件码", fontSize = 12.sp)
+            }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -98,7 +111,7 @@ fun ParcelsScreen(state: PersistedState, onAdd: (String) -> Boolean, onToggle: (
                             Text("添加于 ${DateUtils.formatTimestamp(p.createdAt)} · 点卡片展开取件码条码", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
                             if (trackNo.isNotBlank()) Text("运单号：$trackNo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = QmMono, modifier = Modifier.padding(top = 2.dp))
                         }
-                        IconButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(p.pickupCode)) }) { Icon(Icons.Rounded.ContentCopy, "复制取件码", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        IconButton(onClick = { clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("取件码", p.pickupCode)) }) { Icon(Icons.Rounded.ContentCopy, "复制取件码", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         IconButton(onClick = { onToggle(p.id) }) { Icon(Icons.Rounded.CheckCircle, "标记已取件", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = { onDelete(p.id) }) { Icon(Icons.Rounded.Delete, "删除取件信息", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
@@ -115,13 +128,17 @@ fun ParcelsScreen(state: PersistedState, onAdd: (String) -> Boolean, onToggle: (
                         if (p.station.isNotBlank()) TextButton(onClick = { runCatching { uriHandler.openUri(ExpressQueryHelper.mapSearchUrl(p.station)) } }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) { Text("地图导航", fontSize = 12.sp) }
                         if (trackNo.isNotBlank()) {
                             TextButton(onClick = { runCatching { uriHandler.openUri(ExpressQueryHelper.kuaidi100Url(p.carrier.ifBlank { ExpressQueryHelper.guessCarrier(trackNo) }, trackNo)) } }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) { Text("查物流", fontSize = 12.sp) }
-                            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(trackNo)) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) { Text("复制运单", fontSize = 12.sp) }
+                            TextButton(onClick = { clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("运单号", trackNo)) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) { Text("复制运单", fontSize = 12.sp) }
                         }
                     }
                 }
             }
             if (picked.isNotEmpty()) {
-                Spacer(Modifier.height(15.dp)); Text("已取件", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(15.dp)); Text("已取件 / 已归档（${picked.size}）", style = MaterialTheme.typography.titleMedium)
+                val allCodes = picked.joinToString("\n") { it.pickupCode }
+                TextButton(onClick = { clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("取件码", allCodes)) }, contentPadding = PaddingValues(vertical = 2.dp, horizontal = 0.dp)) {
+                    Text("批量复制全部已取/归档取件码", fontSize = 12.sp)
+                }
                 picked.forEach { p ->
                     QmCard(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(13.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(p.pickupCode, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(p.station.ifBlank { "驿站待确认" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; TextButton(onClick = { onToggle(p.id) }) { Text("恢复待取") }; IconButton(onClick = { onDelete(p.id) }) { Icon(Icons.Rounded.Delete, "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant) } }
@@ -155,6 +172,17 @@ fun ElectricityScreen(
     val manualReadings = state.electricityReadings.filter { it.unit != "kWh" }
     val trend = remember(autoReadings, manualReadings, threshold) { computeElectricityTrend(if (autoReadings.isNotEmpty()) autoReadings else manualReadings, threshold) }
     val insight = remember(state.electricitySnapshots, state.electricityReadings, threshold) { computePowerInsight(state) }
+    val bills = remember(state.electricitySnapshots, state.electricityReadings, insight) {
+        PowerReconcile.monthlyBills(state, insight, months = 6)
+    }
+    val recharges = remember(state.electricitySnapshots, state.electricityReadings, insight) {
+        PowerReconcile.rechargeEvents(state, insight)
+    }
+    val dayDetails = remember(state.electricitySnapshots, state.electricityReadings, insight) {
+        PowerReconcile.dayDetails(state, insight)
+    }
+    var selectedDay by remember { mutableStateOf<String?>(null) }
+    var showBills by remember { mutableStateOf(false) }
     val meter = power.meter
     val usingKwh = insight.unit == "kWh" || autoReadings.isNotEmpty() || meter != null
     var account by rememberSaveable(state.lifeSettings.wanxiaoAccount) { mutableStateOf(state.lifeSettings.wanxiaoAccount.ifBlank { state.profile.studentId }) }
@@ -233,7 +261,22 @@ fun ElectricityScreen(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        PowerTrendBars(trendSeries)
+                        val detailByDay = dayDetails.associateBy { it.day }
+                        PowerTrendBars(trendSeries, detailByDay, selectedDay) { day ->
+                            selectedDay = if (selectedDay == day) null else day
+                        }
+                        selectedDay?.let { day ->
+                            val detail = detailByDay[day]
+                            Spacer(Modifier.height(8.dp))
+                            Surface(shape = RoundedCornerShape(12.dp), color = QmD.accentBg(), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("$day 用电明细", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = QmD.accent())
+                                    val rechargeKwh = detail?.rechargeKwh ?: 0.0
+                                    Text("当日用电 ${"%.2f".format(detail?.kwh ?: 0.0)} 度" + if (rechargeKwh > 0.0) " · 充值约 ${"%.2f".format(rechargeKwh)} 度" else "", style = MaterialTheme.typography.bodySmall, color = QmD.ink())
+                                    if (!detail?.note.isNullOrBlank()) Text(detail.note, style = MaterialTheme.typography.labelSmall, color = QmD.sub(), modifier = Modifier.padding(top = 2.dp))
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(9.dp))
                         Row(Modifier.fillMaxWidth()) {
                             val avg = insight.dailyAverage
@@ -253,16 +296,15 @@ fun ElectricityScreen(
                                 )
                             }
                         }
-                        if (insight.lastRechargeKwh != null && insight.lastRechargeAt != null) {
+                        if (recharges.isNotEmpty()) {
                             Spacer(Modifier.height(9.dp))
                             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    "识别到最近一次充值：约 ${"%.2f".format(insight.lastRechargeKwh)} 度（${DateUtils.formatTimestampFull(insight.lastRechargeAt)}），来自相邻查询快照余额上升，仅供参考。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(10.dp),
-                                    lineHeight = 18.sp,
-                                )
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("充值时间线（共 ${recharges.size} 次，来自相邻查询快照余额上升，仅供参考）", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    recharges.takeLast(5).asReversed().forEach { r ->
+                                        Text("${r.day} · 约 ${"%.2f".format(r.deltaKwh)} 度 → 余额 ${"%.2f".format(r.balanceAfter)} 度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                                    }
+                                }
                             }
                         }
                         insight.forecastMonthCost?.let { cost ->
@@ -270,6 +312,31 @@ fun ElectricityScreen(
                         }
                         if (insight.monthCost != null) {
                             Text("本月已产生电费 ${yuan(insight.monthCost)} · ${insight.monthKwh?.let { "已用 ${"%.2f".format(it)} 度" } ?: ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            QmCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("月度对账单", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("按本机快照估算每月用电、充值与月底预测 · 以学校结算为准", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), modifier = Modifier.padding(top = 2.dp))
+                        }
+                        TextButton(onClick = { showBills = !showBills }) { Text(if (showBills) "收起" else "展开") }
+                    }
+                    if (showBills) {
+                        Spacer(Modifier.height(6.dp))
+                        bills.forEach { b ->
+                            HorizontalDivider(color = QmD.borderSoft())
+                            Column(Modifier.padding(vertical = 8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(b.month, fontWeight = FontWeight.Bold, fontFamily = QmMono, color = QmD.ink())
+                                    Text("${"%.1f".format(b.kwh)} 度" + (b.cost?.let { " · ${yuan(it)}" } ?: ""), fontWeight = FontWeight.Bold, fontFamily = QmMono, color = QmD.accent())
+                                }
+                                Text("已覆盖 ${b.daysCovered} 天 · 日均 ${"%.2f".format(b.avgDaily)} 度 · 月底预计 ${"%.1f".format(b.forecastKwh)} 度 · 充值约 ${"%.2f".format(b.rechargeKwh)} 度", style = MaterialTheme.typography.labelSmall, color = QmD.sub(), modifier = Modifier.padding(top = 3.dp))
+                            }
                         }
                     }
                 }
@@ -404,7 +471,12 @@ fun ElectricityScreen(
 
 /** 近 7 / 30 天用电柱状图：纯 Compose 绘制，无第三方图表依赖。30 天时只显示隔几天的日期与用量标签，避免拥挤。 */
 @Composable
-private fun PowerTrendBars(series: List<PowerPoint>) {
+private fun PowerTrendBars(
+    series: List<PowerPoint>,
+    details: Map<String, com.qingmiao.jxau.data.PowerDayDetail> = emptyMap(),
+    selectedDay: String? = null,
+    onSelectDay: (String) -> Unit = {},
+) {
     val max = series.maxOfOrNull { it.kwh }?.coerceAtLeast(0.01) ?: 0.01
     val dense = series.size > 10
     val labelEvery = if (dense) 5 else 1
@@ -415,7 +487,7 @@ private fun PowerTrendBars(series: List<PowerPoint>) {
     ) {
         series.forEachIndexed { index, point ->
             Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1f).fillMaxHeight().clickable { onSelectDay(point.day) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom,
             ) {
@@ -425,8 +497,8 @@ private fun PowerTrendBars(series: List<PowerPoint>) {
                     color = QmD.sub(),
                     fontSize = if (dense) 8.sp else 9.sp,
                     maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Visible,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(3.dp))
                 Box(
@@ -438,8 +510,11 @@ private fun PowerTrendBars(series: List<PowerPoint>) {
                             .fillMaxWidth(0.72f)
                             .fillMaxHeight((point.kwh / max).toFloat().coerceIn(0.03f, 1f))
                             .background(
-                                if (point.kwh >= max) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                when {
+                                    selectedDay == point.day || point.kwh >= max -> MaterialTheme.colorScheme.primary
+                                    (details[point.day]?.rechargeKwh ?: 0.0) > 0.0 -> QmD.Warn
+                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                },
                                 RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp),
                             ),
                     )
@@ -452,8 +527,8 @@ private fun PowerTrendBars(series: List<PowerPoint>) {
                     fontSize = if (dense) 7.sp else 9.sp,
                     fontFamily = QmMono,
                     maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Visible,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
                 )
             }
         }

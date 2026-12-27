@@ -137,6 +137,27 @@ class BackupStore(context: Context) {
         return toRemove.size
     }
 
+    /** 一键加密迁移：将旧版明文备份文件原地重写为 Keystore AES-GCM 密文，返回是否全部成功。 */
+    @Synchronized
+    fun migratePlaintextFiles(): Boolean {
+        val items = readIndex()
+        var ok = true
+        for (snap in items) {
+            val file = File(dir, snap.fileName)
+            val bytes = runCatching { file.readBytes() }.getOrNull()
+            if (bytes == null) { ok = false; continue }
+            if (bytes.isEmpty() || bytes[0] != '{'.code.toByte()) continue
+            val packed = KeystoreCrypto.encrypt(INDEX_ALIAS, bytes)
+            if (packed == null) {
+                ok = false
+            } else {
+                ok = runCatching { file.writeBytes(packed) }.isSuccess && ok
+            }
+        }
+        writeIndex(items)
+        return ok
+    }
+
     companion object {
         private const val INDEX_ALIAS = "qingmiao_jxau_backup_key"
     }

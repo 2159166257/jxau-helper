@@ -19,8 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,6 +60,8 @@ fun PrivacyCenterScreen(
     busy: Boolean,
     onRefresh: () -> Unit,
     onCleanCacheAndBackups: () -> Unit,
+    onMigrateEncryption: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
     onClearAllSessions: () -> Unit,
     onExportReport: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -65,6 +69,7 @@ fun PrivacyCenterScreen(
 ) {
     var confirmClean by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmMigrate by remember { mutableStateOf(false) }
     if (report == null && !busy) {
         androidx.compose.runtime.LaunchedEffect(Unit) { onRefresh() }
     }
@@ -189,6 +194,27 @@ fun PrivacyCenterScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    if (report?.hasLegacyPlaintext == true) {
+                        OutlinedButton(
+                            onClick = { confirmMigrate = true },
+                            enabled = !busy,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("一键加密迁移明文快照与备份", fontSize = 12.5.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (report?.accessibilityEnabled == true) {
+                        OutlinedButton(onClick = onOpenAccessibilitySettings, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Settings, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("无障碍服务已开启 · 前往系统设置关闭", fontSize = 12.5.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     OutlinedButton(onClick = onOpenDiagnostics, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                         Text("进入同步诊断与上游异常详情", fontSize = 12.5.sp)
                     }
@@ -218,6 +244,17 @@ fun PrivacyCenterScreen(
                 TextButton(onClick = { confirmLogout = false; onClearAllSessions() }) { Text("确认清除", color = QmD.danger()) }
             },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("取消") } },
+        )
+    }
+    if (confirmMigrate) {
+        AlertDialog(
+            onDismissRequest = { confirmMigrate = false },
+            title = { Text("一键加密迁移？") },
+            text = { Text("将旧版明文快照与备份逐一使用 Android Keystore AES-256-GCM 重新加密；若 Keystore 不可用会保留原数据并提示失败，不会静默落明文。") },
+            confirmButton = {
+                TextButton(onClick = { confirmMigrate = false; onMigrateEncryption() }) { Text("开始迁移") }
+            },
+            dismissButton = { TextButton(onClick = { confirmMigrate = false }) { Text("取消") } },
         )
     }
 }

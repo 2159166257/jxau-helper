@@ -120,7 +120,7 @@ fun FriendsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Button(onClick = {
                             val code = TimetableShare.encode(state.profile.displayName, state.courses)
-                            clipboard.setText(AnnotatedString(code))
+                            clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("好友课表分享码", code))
                             notify("好友课表分享码已复制，发给好友即可")
                         }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("复制分享码") }
                         OutlinedButton(onClick = { exportLauncher.launch("hamburger-friend-${state.profile.displayName}.json") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.FileUpload, null, Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("导出文件") }

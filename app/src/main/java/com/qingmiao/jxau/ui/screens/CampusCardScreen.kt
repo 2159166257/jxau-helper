@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +46,7 @@ fun CampusCardScreen(
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageHero(
             title = if (tab == 0) "校园卡与官方校园码" else "我的卡码包",
@@ -116,7 +115,7 @@ fun CampusCardScreen(
                     code = state.profile.studentId,
                     format = BarcodeFormat.CODE_128,
                     note = "仅作学号出示与自助终端手工核对，不可代替学校官方校园码消费",
-                    onCopy = { clipboard.setText(AnnotatedString(it)); onNotify("学号已复制") },
+                    onCopy = { clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("学号", it)); onNotify("学号已复制") },
                 )
                 Spacer(Modifier.height(12.dp))
                 LibraryCardWallet(profileName = state.profile.name, studentId = state.profile.studentId)
@@ -153,7 +152,7 @@ private fun CardWalletCard(title: String, subtitle: String, code: String, format
 @Composable
 private fun LibraryCardWallet(profileName: String, studentId: String) {
     var customBarcode by rememberSaveable { mutableStateOf("") }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     var showQr by remember { mutableStateOf(false) }
     Column {
         Text("自定义借书证 / 门卡条码", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
@@ -161,7 +160,7 @@ private fun LibraryCardWallet(profileName: String, studentId: String) {
         Spacer(Modifier.height(8.dp))
         val value = customBarcode.trim().ifBlank { studentId.trim() }
         if (value.isNotEmpty()) {
-            CardWalletCard(title = "自用条码卡 · ${profileName.ifBlank { "江农学子" }}", subtitle = "把实体借书证/借阅条码录入后出示", code = value, format = if (showQr) BarcodeFormat.QR_CODE else BarcodeFormat.CODE_128, note = "本机 ZXing 生成静态条码，仅辅助自助设备识别", onCopy = { clipboard.setText(AnnotatedString(it)) })
+            CardWalletCard(title = "自用条码卡 · ${profileName.ifBlank { "江农学子" }}", subtitle = "把实体借书证/借阅条码录入后出示", code = value, format = if (showQr) BarcodeFormat.QR_CODE else BarcodeFormat.CODE_128, note = "本机 ZXing 生成静态条码，仅辅助自助设备识别", onCopy = { clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("条码", it)) })
             TextButton(onClick = { showQr = !showQr }) { Text(if (showQr) "切换为条形码（推荐扫码枪）" else "切换为二维码", fontSize = 12.sp) }
         } else {
             Text("输入条码号或先登录教务同步学号后即可生成自用条码。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

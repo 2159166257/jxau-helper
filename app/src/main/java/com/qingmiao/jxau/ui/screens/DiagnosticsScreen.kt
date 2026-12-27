@@ -18,8 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -56,6 +58,10 @@ fun DiagnosticsScreen(
     onClearAllSessions: () -> Unit,
     onDismiss: () -> Unit,
     onOpenPrivacy: () -> Unit = {},
+    crashLogs: List<com.qingmiao.jxau.data.CrashLogBuffer.CrashEntry> = emptyList(),
+    driftRecords: List<com.qingmiao.jxau.data.DriftRecord> = emptyList(),
+    onExportDiagnostic: () -> Unit = {},
+    onClearCrashLogs: () -> Unit = {},
 ) {
     var refresh by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -156,6 +162,62 @@ fun DiagnosticsScreen(
                         Text("检查加密落盘、云备份隔离与一键清理缓存/旧备份", style = MaterialTheme.typography.bodySmall, color = QmD.sub())
                     }
                     Text("›", color = QmD.accent(), fontWeight = FontWeight.Bold)
+                }
+            }
+            if (driftRecords.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                SectionHeader("上游协议漂移预警", subtitle = "连续失败 ≥2 次或检测到结构变化，优先怀疑上游接口调整")
+                Spacer(Modifier.height(8.dp))
+                driftRecords.forEach { d ->
+                    QmCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("${d.label} · ${d.endpoint}", style = MaterialTheme.typography.titleSmall, color = QmD.ink())
+                            Pill("连续失败 ${d.consecutiveFailures}", QmD.dangerBg(), QmD.danger())
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("结构指纹：${d.structureHash.ifBlank { "未知" }} · 最近检查 ${DateUtils.formatTimestampFull(d.lastCheckedAt)}", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
+                        Text(d.lastError, style = MaterialTheme.typography.bodySmall, color = QmD.warn())
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            SectionHeader("异常日志与诊断导出", subtitle = "最近 ${crashLogs.size} 条脱敏异常；不含 Cookie、密码、token、学号与手机号")
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onExportDiagnostic,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.Share, null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("导出脱敏诊断")
+                }
+                OutlinedButton(
+                    onClick = onClearCrashLogs,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.DeleteSweep, null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("清空日志")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            QmCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                if (crashLogs.isEmpty()) {
+                    Text("暂无异常记录，运行状态良好。", style = MaterialTheme.typography.bodySmall, color = QmD.sub())
+                } else {
+                    crashLogs.takeLast(8).asReversed().forEach { e ->
+                        Text(
+                            "[${e.level}] ${DateUtils.formatTimestampFull(e.at)} · ${e.source}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (e.level == "FATAL") QmD.danger() else QmD.warn(),
+                        )
+                        Text(e.message, style = MaterialTheme.typography.bodySmall, color = QmD.ink(), maxLines = 2)
+                        Spacer(Modifier.height(6.dp))
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

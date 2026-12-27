@@ -47,7 +47,7 @@ class TodayWidget : GlanceAppWidget() {
         val snapshot = withContext(Dispatchers.IO) {
             val state = LocalStore(context).load()
             if (state == null) {
-                WidgetSnapshot("江农helper", "", emptyList(), "打开应用登录教务后显示今日课表")
+                WidgetSnapshot("江农helper", "", emptyList(), "打开应用登录教务后显示今日课表", lifeSummary = "电量与快递暂无快照")
             } else {
                 buildWidgetSnapshot(state)
             }
@@ -104,6 +104,7 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
                         }
                         Spacer(GlanceModifier.height(4.dp))
                         Text(snapshot.todoSummary, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
+                        Text(snapshot.lifeSummary, style = TextStyle(color = accent, fontSize = 10.sp), maxLines = 1)
                     }
                 }
             }
@@ -112,7 +113,7 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
                 Spacer(GlanceModifier.height(4.dp))
                 val first = snapshot.lines.firstOrNull()
                 if (first != null) Text(first, style = TextStyle(color = sub, fontSize = 11.sp), maxLines = 1)
-                Text(snapshot.todoSummary, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
+                Text(listOf(snapshot.todoSummary, snapshot.lifeSummary).joinToString(" · "), style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
             }
             else -> {
                 if (snapshot.todayLines.isEmpty()) {
@@ -125,6 +126,7 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
                 }
                 Spacer(GlanceModifier.height(4.dp))
                 Text(snapshot.footer, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
+                Text(snapshot.lifeSummary, style = TextStyle(color = accent, fontSize = 10.sp), maxLines = 1)
             }
         }
     }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.LocalLaundryService
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -243,7 +244,7 @@ fun UJingScreen(
                 }
             }
             Text("会话已使用设备独立 Keystore 密钥加密保存；账单、课程、成绩等本地备份不包含 U净 token。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 14.dp), lineHeight = 17.sp)
-            OutlinedButton(onClick = onLogout, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp)) { Icon(Icons.Rounded.ExitToApp, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("退出 U净并清除本机会话") }
+            OutlinedButton(onClick = onLogout, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp)) { Icon(Icons.AutoMirrored.Rounded.ExitToApp, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("退出 U净并清除本机会话") }
         }
     }
 }

@@ -232,6 +232,31 @@ fun TimetableScreen(
                 }
             }
 
+            val conflicts = remember(state.courses) { com.qingmiao.jxau.data.AcademicInsights.detectCourseConflicts(state.courses) }
+            if (conflicts.isNotEmpty()) {
+                val weekConflicts = conflicts.filter { it.week == week }
+                var conflictExpanded by remember { mutableStateOf(false) }
+                Surface(
+                    onClick = { conflictExpanded = !conflictExpanded },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    color = QmD.dangerBg(),
+                ) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        Text(
+                            "课表冲突检测：全学期 ${conflicts.size} 处 · 本周 ${weekConflicts.size} 处" + if (conflictExpanded) "" else "（点击展开）",
+                            color = QmD.danger(), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        )
+                        if (conflictExpanded) {
+                            Spacer(Modifier.height(6.dp))
+                            (if (weekConflicts.isNotEmpty()) weekConflicts else conflicts.take(6)).forEach {
+                                Text("第 ${it.week} 周 ${it.description}", color = QmD.danger(), fontSize = 10.sp, lineHeight = 15.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
             // 周一至周日日期条
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),

@@ -31,9 +31,10 @@ object AlertEvaluator {
         state: PersistedState,
         works: List<XxtWork> = emptyList(),
         now: Long = System.currentTimeMillis(),
+        ujingRunningOrders: List<UJingOrder> = emptyList(),
     ): List<CampusAlert> {
         val zoned = java.time.Instant.ofEpochMilli(now).atZone(SHANGHAI)
-        return evaluate(state, works, zoned.toLocalDate(), zoned.toLocalTime(), now)
+        return evaluate(state, works, zoned.toLocalDate(), zoned.toLocalTime(), now, ujingRunningOrders = ujingRunningOrders)
     }
 
     /** 纯日期重载，保留给单测与前台面板使用。 */
@@ -50,6 +51,7 @@ object AlertEvaluator {
         time: LocalTime,
         now: Long = System.currentTimeMillis(),
         lastBackupAt: Long = 0L,
+        ujingRunningOrders: List<UJingOrder> = emptyList(),
     ): List<CampusAlert> {
         val alerts = mutableListOf<CampusAlert>()
         val settings = state.settings
@@ -112,7 +114,7 @@ object AlertEvaluator {
                 )
             }
         }
-        alerts += legacyAlerts(state, works, today, now)
+        alerts += legacyAlerts(state, works, today, now, ujingRunningOrders)
         return filterAndSort(alerts, settings, time)
     }
 
@@ -121,6 +123,7 @@ object AlertEvaluator {
         works: List<XxtWork>,
         today: LocalDate,
         now: Long = System.currentTimeMillis(),
+        ujingRunningOrders: List<UJingOrder> = emptyList(),
     ): List<CampusAlert> {
         val alerts = mutableListOf<CampusAlert>()
         val settings = state.settings
@@ -225,6 +228,24 @@ object AlertEvaluator {
                     title = "快递待取已超过 ${ageH} 小时",
                     body = "取件码 ${p.pickupCode}" + (if (p.station.isNotBlank()) " · ${p.station}" else "") + "，记得及时去驿站取件",
                     route = "parcels",
+                    priority = 3,
+                )
+            }
+        }
+        // U净进行中订单：剩余 10 分钟提醒下机/取衣，仅当订单仍在运行时触发。
+        val ujing = ujingRunningOrders
+        if (ujing.isNotEmpty()) {
+            val active = ujing.filter { it.isActive }
+            val soon = active.filter { it.remainSeconds in 1..600 }
+            if (soon.isNotEmpty()) {
+                val first = soon.minByOrNull { it.remainSeconds }!!
+                val minutes = (first.remainSeconds + 59) / 60
+                alerts += CampusAlert(
+                    id = "ujing:finish:${first.orderKey.ifBlank { first.id.toString() }}:${first.remainSeconds / 60}",
+                    kind = "ujing",
+                    title = "U净订单约 $minutes 分钟后结束",
+                    body = listOfNotNull(first.storeName.takeIf { it.isNotBlank() }, "${first.deviceName.ifBlank { "洗衣设备" }} ${first.deviceNo}".takeIf { it.isNotBlank() }, "记得及时下机/取衣").joinToString(" · "),
+                    route = "ujing",
                     priority = 3,
                 )
             }

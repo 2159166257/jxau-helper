@@ -13,7 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SmartXgScreen(onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var input by rememberSaveable { mutableStateOf("") }
     var token by rememberSaveable { mutableStateOf("") }
@@ -59,7 +59,13 @@ fun SmartXgScreen(onDismiss: () -> Unit) {
                     OutlinedTextField(input, { input = it.trim() }, Modifier.fillMaxWidth(), label = { Text("学工 token") }, minLines = 3, maxLines = 5, shape = RoundedCornerShape(14.dp))
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { input = clipboard.getText()?.text?.trim().orEmpty() }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("从剪贴板粘贴", fontSize = 12.sp) }
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    clipboard.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                                }.onSuccess { input = it }.onFailure { error = "读取剪贴板失败" }
+                            }
+                        }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("从剪贴板粘贴", fontSize = 12.sp) }
                         Button(onClick = { load(input.trim()) }, enabled = input.isNotBlank() && !loading, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); else Text("读取学工数据", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                     }
                     error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = scheme.error, fontSize = 12.sp, lineHeight = 18.sp) }

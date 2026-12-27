@@ -44,6 +44,8 @@ fun EmptyClassroomScreen(
     var weeksInput by rememberSaveable { mutableStateOf("") }
     var onlyFavorites by rememberSaveable { mutableStateOf(false) }
     var selectedBuildings by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var startTime by rememberSaveable { mutableStateOf(1) }
+    var endTime by rememberSaveable { mutableStateOf(2) }
     val slots = listOf(1 to 2, 3 to 4, 5 to 6, 7 to 8, 9 to 10, 11 to 12)
 
     val allBuildings = remember(ui.availableBuildings, favoriteBuildings) {
@@ -52,7 +54,7 @@ fun EmptyClassroomScreen(
     val favRoomSet = remember(favoriteRooms) { favoriteRooms.toSet() }
     val favBuildingSet = remember(favoriteBuildings) { favoriteBuildings.toSet() }
 
-    fun triggerQuery() = onQuery(day, slots[slot].first, slots[slot].second, weeksInput, selectedBuildings)
+    fun triggerQuery() = onQuery(day, startTime, endTime, weeksInput, selectedBuildings)
 
     val displayedRooms = remember(ui.emptyRooms, onlyFavorites, favoriteRooms, favoriteBuildings) {
         if (!onlyFavorites) ui.emptyRooms
@@ -83,9 +85,33 @@ fun EmptyClassroomScreen(
                     Text("节次", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         slots.forEachIndexed { i, p ->
-                            FilterChip(selected = slot == i, onClick = { slot = i }, label = { Text("${p.first}-${p.second}", fontSize = 12.sp) })
+                            FilterChip(selected = startTime == p.first && endTime == p.second, onClick = { startTime = p.first; endTime = p.second; slot = i }, label = { Text("${p.first}-${p.second}", fontSize = 12.sp) })
                         }
                     }
+                    Text("自定义跨节次区间", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        (1..12).forEach { p ->
+                            FilterChip(
+                                selected = startTime == p,
+                                onClick = { startTime = p; if (endTime < p) endTime = p },
+                                label = { Text("起$p", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        (1..12).forEach { p ->
+                            FilterChip(
+                                selected = endTime == p,
+                                onClick = { endTime = p; if (startTime > p) startTime = p },
+                                label = { Text("止$p", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    Text("当前查询：第 $startTime-$endTime 节" + if (endTime - startTime >= 1) "（跨 ${
+                        (startTime..endTime).windowed(2).count { (a, b) -> b == a + 1 } + 1
+                    } 个预设时段，需逐段都为无课）" else "", fontSize = 11.sp, color = scheme.onSurfaceVariant)
 
                     OutlinedTextField(
                         value = weeksInput,

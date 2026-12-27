@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -839,7 +839,7 @@ private fun QuickGrid(
         QuickItem("图书馆", Icons.Rounded.AutoStories, "馆藏找书", onOpenLibrary),
         QuickItem("取件码", Icons.Rounded.LocalLaundryService, "${state.parcels.count { !it.picked }} 件待取", onOpenParcels),
         QuickItem("U净洗衣", Icons.Rounded.LocalLaundryService, "空闲与扫码", onOpenUJing),
-        QuickItem("作业", Icons.Rounded.Assignment, "${agenda.pendingWorks} 项待做", onOpenXxt),
+        QuickItem("作业", Icons.AutoMirrored.Rounded.Assignment, "${agenda.pendingWorks} 项待做", onOpenXxt),
         QuickItem("账本", Icons.Rounded.AccountBalanceWallet, "本月 ¥${String.format(Locale.US, "%.0f", monthExpense)}", onOpenLife),
         QuickItem("校园卡", Icons.Rounded.CreditCard, "一卡通入口", onOpenCampusCard),
         QuickItem("校园码", Icons.Rounded.QrCode2, "官方码直达", onOpenCampusCode),
