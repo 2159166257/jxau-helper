@@ -28,11 +28,65 @@ data class PowerInsight(
     val updatedAt: Long = 0L,
     val lowBalance: Boolean = false,
     val series: List<PowerPoint> = emptyList(),
+    /** 近 30 天每日用电（按日期升序），供电费页 7/30 天趋势切换。 */
+    val series30: List<PowerPoint> = emptyList(),
     val hasSnapshot: Boolean = false,
+    /** 最近一天用电是否异常突增（≥ 前 7 日均值 2 倍且 ≥ 3 度）。 */
+    val usageSurge: Boolean = false,
+    val surgeDay: String? = null,
+    val surgeKwh: Double? = null,
+    val surgeMultiple: Double? = null,
+    /** 同一房间相邻快照余额明显上升时识别到的最近一次充值。 */
+    val lastRechargeKwh: Double? = null,
+    val lastRechargeAt: Long? = null,
 )
 
 /** 低于日均用量 3 天视为电量偏低（动态阈值）。 */
 const val POWER_LOW_DAYS = 3.0
+
+/** 用电突增判定：最新一天 ≥ 前 7 日均值的倍数阈值，且绝对用量不低于该值。 */
+const val POWER_SURGE_RATIO = 2.0
+const val POWER_SURGE_MIN_KWH = 3.0
+
+/** 相邻快照余额上升超过该值（度）视为一次充值。 */
+const val POWER_RECHARGE_MIN_KWH = 1.0
+
+/** 从最新一天的用电与前 7 日均值判断是否突增。 */
+fun detectUsageSurge(daily: List<WanxiaoUsage>): Triple<String, Double, Double>? {
+    val sorted = daily.filter { it.day.isNotBlank() && it.kwh.isFinite() && it.kwh >= 0.0 }.sortedBy { it.day }
+    val latest = sorted.lastOrNull() ?: return null
+    val prior = sorted.dropLast(1).takeLast(7)
+    if (prior.size < 3) return null
+    val avg = prior.map { it.kwh }.average()
+    if (avg <= 0.0 || latest.kwh < POWER_SURGE_MIN_KWH) return null
+    val ratio = latest.kwh / avg
+    return if (ratio >= POWER_SURGE_RATIO) Triple(latest.day, latest.kwh, ratio) else null
+}
+
+/** 找出同一房间按时间排序的快照里最近一次余额上升（充值）。 */
+fun findLastRecharge(room: List<ElectricitySnapshot>): Pair<Double, Long>? {
+    val sorted = room.sortedBy { it.capturedAt }
+    var last: Pair<Double, Long>? = null
+    for (i in 1 until sorted.size) {
+        val delta = sorted[i].remainingKwh - sorted[i - 1].remainingKwh
+        if (delta >= POWER_RECHARGE_MIN_KWH) last = delta to sorted[i].capturedAt
+    }
+    return last
+}
+
+/**
+ * 合并同一房间多次快照的每日用量，按日期去重（较新的快照覆盖旧值）并按日期升序。
+ * 完美校园单次只返回近几天明细，靠本机快照逐日累积才能得到 30 天趋势。
+ */
+fun mergeDailyUsage(room: List<ElectricitySnapshot>): List<PowerPoint> {
+    val byDay = sortedMapOf<String, Double>()
+    room.sortedBy { it.capturedAt }.forEach { snap ->
+        snap.dailyUse
+            .filter { it.day.isNotBlank() && it.kwh.isFinite() && it.kwh >= 0.0 }
+            .forEach { byDay[it.day] = it.kwh }
+    }
+    return byDay.map { PowerPoint(it.key, it.value) }
+}
 
 /** 同一天同一房间只保留一条快照（以最新一次查询为准），并按房间最多保留 60 条。 */
 fun appendElectricitySnapshot(
@@ -76,6 +130,8 @@ fun computePowerInsight(
             .filter { it.day.isNotBlank() && it.kwh.isFinite() && it.kwh >= 0.0 }
             .sortedBy { it.day }
         val recent = daily.takeLast(7)
+        val recent30 = mergeDailyUsage(room).takeLast(30)
+        val mergedDaily = mergeDailyUsage(room).map { WanxiaoUsage(it.day, "", it.kwh) }
         var dailyAvg: Double? = recent.takeIf { it.isNotEmpty() }?.map { it.kwh }?.average()?.takeIf { it > 0.0 }
 
         if (dailyAvg == null && room.size >= 2) {
@@ -114,6 +170,8 @@ fun computePowerInsight(
             dailyAvg != null && dailyAvg > 0.0 -> balance < dailyAvg * POWER_LOW_DAYS
             else -> threshold > 0.0 && balance <= threshold
         }
+        val surge = detectUsageSurge(mergedDaily)
+        val recharge = findLastRecharge(room)
         return PowerInsight(
             roomKey = latest.roomKey,
             roomName = latest.roomName,
@@ -130,7 +188,14 @@ fun computePowerInsight(
             updatedAt = latest.capturedAt,
             lowBalance = low,
             series = recent.map { PowerPoint(it.day, it.kwh) },
+            series30 = recent30.map { PowerPoint(it.day, it.kwh) },
             hasSnapshot = true,
+            usageSurge = surge != null,
+            surgeDay = surge?.first,
+            surgeKwh = surge?.second,
+            surgeMultiple = surge?.third,
+            lastRechargeKwh = recharge?.first,
+            lastRechargeAt = recharge?.second,
         )
     }
 

@@ -332,4 +332,120 @@ class PowerInsightsTest {
         // 时钟回拨不进入退避，避免长期跳过
         assertFalse(shouldSkipPowerQuery(t, 5, t - 60_000L))
     }
+
+    // ---------- v2.15.0 30 天趋势 / 用电突增 / 充值识别 ----------
+
+    private fun day(n: Int): String = LocalDate.of(2026, 12, 1).plusDays(n.toLong()).toString()
+
+    @Test
+    fun mergeDailyUsage_dedupesByDayLatestWinsAndSortsAscending() {
+        val older = snapshot("2026-12-01", 50.0, daily = usage(day(0) to 1.5, day(1) to 2.0))
+        val newer = snapshot("2026-12-02", 48.0, daily = usage(day(1) to 2.4, day(2) to 1.8))
+        val merged = mergeDailyUsage(listOf(newer, older))
+        assertEquals(listOf(day(0), day(1), day(2)), merged.map { it.day })
+        assertEquals(1.5, merged[0].kwh, 0.0001)
+        assertEquals(2.4, merged[1].kwh, 0.0001)
+        assertEquals(1.8, merged[2].kwh, 0.0001)
+        assertTrue(mergeDailyUsage(emptyList()).isEmpty())
+        // 非法日期/负数/NaN 被丢弃
+        val dirty = snapshot("2026-12-03", 46.0, daily = listOf(WanxiaoUsage("", "", 1.0), WanxiaoUsage(day(3), "", -1.0), WanxiaoUsage(day(4), "", Double.NaN), WanxiaoUsage(day(5), "", 2.0)))
+        assertEquals(listOf(day(5)), mergeDailyUsage(listOf(dirty)).map { it.day })
+    }
+
+    @Test
+    fun detectUsageSurge_requiresThreePriorDaysRatioAndMinimumKwh() {
+        val base = usage(day(0) to 1.0, day(1) to 1.0, day(2) to 1.0)
+        // 2 倍且 ≥ 3 度 → 突增
+        val hit = detectUsageSurge(base + WanxiaoUsage(day(3), "", 3.0))
+        assertNotNull(hit)
+        assertEquals(day(3), hit!!.first)
+        assertEquals(3.0, hit.second, 0.0001)
+        assertEquals(3.0, hit.third, 0.0001)
+        // 不足 2 倍 → 不提醒
+        assertNull(detectUsageSurge(base + WanxiaoUsage(day(3), "", 1.9)))
+        // 2 倍但绝对值 < 3 度 → 不提醒
+        assertNull(detectUsageSurge(usage(day(0) to 0.5, day(1) to 0.5, day(2) to 0.5, day(3) to 1.2)))
+        // 前 7 天不足 3 天 → 不提醒
+        assertNull(detectUsageSurge(usage(day(0) to 1.0, day(1) to 1.0, day(2) to 5.0)))
+        // 空 / 零均值 → 不提醒
+        assertNull(detectUsageSurge(emptyList()))
+        assertNull(detectUsageSurge(usage(day(0) to 0.0, day(1) to 0.0, day(2) to 0.0, day(3) to 4.0)))
+        // 乱序输入也能按日期取最新
+        val unordered = listOf(day(3) to 4.0, day(0) to 1.0, day(2) to 1.0, day(1) to 1.0).map { WanxiaoUsage(it.first, "", it.second) }
+        assertEquals(day(3), detectUsageSurge(unordered)?.first)
+    }
+
+    @Test
+    fun findLastRecharge_detectsBalanceIncreaseOnlyForSameRoomSeries() {
+        val a = snapshot("2026-12-01", 10.0)
+        val b = snapshot("2026-12-02", 8.0)
+        val c = snapshot("2026-12-03", 58.0)
+        val recharge = findLastRecharge(listOf(a, b, c))
+        assertNotNull(recharge)
+        assertEquals(50.0, recharge!!.first, 0.0001)
+        assertEquals(c.capturedAt, recharge.second)
+        // 只有下降 → 无充值
+        assertNull(findLastRecharge(listOf(a, b)))
+        // 上升不足 1 度 → 视为波动，不算充值
+        assertNull(findLastRecharge(listOf(snapshot("2026-12-01", 10.0), snapshot("2026-12-02", 10.6))))
+        // 乱序也能按 capturedAt 排序；两次充值取最近一次
+        val d = snapshot("2026-12-04", 70.0)
+        val last = findLastRecharge(listOf(d, c, b, a))
+        assertNotNull(last)
+        assertEquals(d.capturedAt, last!!.second)
+        assertNull(findLastRecharge(listOf(a)))
+    }
+
+    @Test
+    fun insight_accumulates30DaySeriesAcrossSnapshotsAndFlagsSurge() {
+        val s1 = snapshot("2026-12-01", 60.0, daily = listOf(WanxiaoUsage(day(0), "", 1.0), WanxiaoUsage(day(1), "", 1.0), WanxiaoUsage(day(2), "", 1.0)))
+        val s2 = snapshot("2026-12-02", 56.0, daily = listOf(WanxiaoUsage(day(2), "", 1.0), WanxiaoUsage(day(3), "", 5.0)))
+        val insight = computePowerInsight(state(snapshots = listOf(s1, s2)), millis("2026-12-04"), zone)
+        assertEquals(4, insight.series30.size)
+        assertEquals(listOf(day(0), day(1), day(2), day(3)), insight.series30.map { it.day })
+        // 同一日期取较新快照的值
+        assertEquals(1.0, insight.series30.first { it.day == day(2) }.kwh, 0.0001)
+        // 最新一天 5.0 度，前 3 天均值 1.0 → 5 倍，突增
+        assertTrue(insight.usageSurge)
+        assertEquals(day(3), insight.surgeDay)
+        assertEquals(5.0, insight.surgeKwh!!, 0.0001)
+        assertEquals(5.0, insight.surgeMultiple!!, 0.0001)
+        // 近 7 天 series 仍来自最新快照（与旧行为兼容）
+        assertEquals(listOf(day(2), day(3)), insight.series.map { it.day })
+        // 突增提醒生成一条 electricity 告警，同一天重复评估不重复
+        val now = millis("2026-12-04")
+        val alerts = AlertEvaluator.evaluate(state(snapshots = listOf(s1, s2)), emptyList(), now)
+        val surge = alerts.filter { it.id.startsWith("power_surge:") }
+        assertEquals(1, surge.size)
+        assertEquals("electricity", surge[0].kind)
+        assertEquals("用电量异常增加", surge[0].title)
+        assertTrue(surge[0].body.contains("5.00"))
+        assertTrue(surge[0].body.contains("5.0 倍"))
+        assertEquals(1, AlertEvaluator.evaluate(state(snapshots = listOf(s1, s2)), emptyList(), now + 3_600_000L).count { it.id.startsWith("power_surge:") })
+    }
+
+    @Test
+    fun insight_noSurgeAlertWhenUsageNormal() {
+        val s1 = snapshot("2026-12-01", 60.0, daily = listOf(WanxiaoUsage(day(0), "", 1.0), WanxiaoUsage(day(1), "", 1.0), WanxiaoUsage(day(2), "", 1.0)))
+        val s2 = snapshot("2026-12-02", 58.0, daily = listOf(WanxiaoUsage(day(3), "", 1.2)))
+        val insight = computePowerInsight(state(snapshots = listOf(s1, s2)), millis("2026-12-04"), zone)
+        assertFalse(insight.usageSurge)
+        assertNull(insight.surgeDay)
+        assertTrue(AlertEvaluator.evaluate(state(snapshots = listOf(s1, s2)), emptyList(), millis("2026-12-04")).none { it.id.startsWith("power_surge:") })
+    }
+
+    @Test
+    fun insight_exposesLastRechargeFromSnapshots() {
+        val s1 = snapshot("2026-12-01", 10.0)
+        val s2 = snapshot("2026-12-02", 8.0)
+        val s3 = snapshot("2026-12-03", 58.0)
+        val insight = computePowerInsight(state(snapshots = listOf(s1, s2, s3)), millis("2026-12-04"), zone)
+        assertEquals(50.0, insight.lastRechargeKwh!!, 0.0001)
+        assertEquals(s3.capturedAt, insight.lastRechargeAt)
+        // 不同房间的余额不参与同一房间的充值识别
+        val other = snapshot("2026-12-03", 999.0, roomKey = "V-402")
+        val isolated = computePowerInsight(state(snapshots = listOf(s1, s2, other)), millis("2026-12-04"), zone)
+        assertNull(isolated.lastRechargeKwh)
+        assertNull(isolated.lastRechargeAt)
+    }
 }

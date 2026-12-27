@@ -200,6 +200,20 @@ object AlertEvaluator {
                 priority = 2,
             )
         }
+        // 用电突增：最新一天用量 ≥ 前 7 日均值 2 倍且 ≥ 3 度时提醒，同一天同一房间只提醒一次。
+        if (powerInsight.usageSurge && powerInsight.surgeDay != null) {
+            val dayKey = java.time.Instant.ofEpochMilli(now).atZone(SHANGHAI).toLocalDate()
+            val name = powerInsight.roomName.ifBlank { "当前房间" }
+            alerts += CampusAlert(
+                id = "power_surge:${powerInsight.source}:${powerInsight.roomKey}:$dayKey",
+                kind = "electricity",
+                title = "用电量异常增加",
+                body = "$name ${powerInsight.surgeDay} 用电 ${String.format(java.util.Locale.US, "%.2f", powerInsight.surgeKwh ?: 0.0)} 度，" +
+                    "约为前 7 日均值的 ${String.format(java.util.Locale.US, "%.1f", powerInsight.surgeMultiple ?: 0.0)} 倍，请留意电器是否忘记关闭",
+                route = "electricity",
+                priority = 3,
+            )
+        }
 
         val remindMs = settings.parcelReminderHours.toLong() * 3_600_000L
         if (remindMs > 0L) {

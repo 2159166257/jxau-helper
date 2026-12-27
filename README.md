@@ -4,8 +4,17 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.14.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.15.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.15.0：电量洞察深化（30 天趋势 / 异常突增 / 充值识别）
+
+`versionCode 25 / versionName 2.15.0`。沿用与 v2.5.1–v2.14.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **近 30 天用电趋势**：同一房间多次查询的每日明细按日期合并去重（较新快照覆盖旧值），靠本机快照逐日累积最多 30 天；电费页可在「近 7 天 / 近 30 天」间切换，30 天柱状图每 5 天显示一组日期与用量标签避免拥挤。
+- **用电异常突增提醒**：最新一天用电 ≥ 前 7 日均值 2 倍且 ≥ 3 度时，在电费页显示提示并生成通知中心告警「用电量异常增加」，同一天同一房间只提醒一次；前 7 天不足 3 天或均值为 0 时不误报。
+- **充值记录识别**：同一房间相邻快照余额上升 ≥ 1 度时识别为一次充值，展示最近一次充值电量与时间（来自本机快照余额变化，仅供参考）。
+- **测试**：新增 6 项单测覆盖跨快照 30 天合并去重、突增边界（倍数/绝对量/天数/零均值/乱序）、充值识别与房间隔离、告警去重。
 
 ## v2.14.0：用电趋势、月账单预测与低电量动态提醒
 

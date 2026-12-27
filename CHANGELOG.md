@@ -2,6 +2,15 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.15.0：电量洞察深化（30 天趋势 / 异常突增 / 充值识别）
+
+`versionCode 25 / versionName 2.15.0`。沿用 v2.5.1–v2.14.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。
+
+- **近 30 天用电趋势**：`mergeDailyUsage` 将同一房间多次快照的每日明细按日期合并去重（较新快照覆盖旧值）并升序排列，`PowerInsight.series30` 取最近 30 天；电费页新增「近 7 天 / 近 30 天」切换，30 天柱状图每 5 天显示一组标签避免拥挤。
+- **用电异常突增提醒**：`detectUsageSurge` 在最新一天用电 ≥ 前 7 日均值 2 倍（`POWER_SURGE_RATIO`）且 ≥ 3 度（`POWER_SURGE_MIN_KWH`）、前 7 天至少 3 天且均值 > 0 时命中；电费页显示异常提示，`AlertEvaluator` 生成 `power_surge:` 告警（同一天同一房间去重、受免打扰控制）。
+- **充值记录识别**：`findLastRecharge` 在同一房间相邻快照余额上升 ≥ 1 度时记为一次充值，`PowerInsight.lastRechargeKwh / lastRechargeAt` 展示最近一次充值估算，仅供参考。
+- **测试**：`PowerInsightsTest` 新增 6 项（跨快照合并去重、突增边界、充值识别与房间隔离、告警去重），共 23 项通过。
+
 ## v2.14.0：用电趋势、月账单预测与低电量动态提醒
 
 `versionCode 24 / versionName 2.14.0`。沿用 v2.5.1–v2.13.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。

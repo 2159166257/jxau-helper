@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.DateUtils
@@ -193,24 +194,76 @@ fun ElectricityScreen(
                 }
             }
             if (insight.series.isNotEmpty()) {
+                var trendDays by rememberSaveable { mutableStateOf(7) }
+                val trendSeries = if (trendDays == 30) insight.series30 else insight.series
+                val has30 = insight.series30.size > insight.series.size
                 Spacer(Modifier.height(14.dp))
                 QmCard(Modifier.fillMaxWidth()) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("近 7 天用电趋势", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("来自完美校园电表返回的每日用量 · 单位：度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                                Text("近 ${if (trendDays == 30) "30" else "7"} 天用电趋势", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (trendDays == 30) "最近 ${trendSeries.size} 天每日用量（随查询快照累积）· 单位：度"
+                                    else "来自完美校园电表返回的每日用量 · 单位：度",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
+                                )
                             }
                             insight.monthKwh?.let { Pill("本月 ${"%.1f".format(it)} 度", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) }
                         }
+                        if (has30) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                listOf(7 to "近 7 天", 30 to "近 30 天").forEach { (days, label) ->
+                                    val selected = trendDays == days
+                                    Surface(
+                                        onClick = { trendDays = days },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
-                        PowerTrendBars(insight.series)
+                        PowerTrendBars(trendSeries)
                         Spacer(Modifier.height(10.dp)); HorizontalDivider(); Spacer(Modifier.height(9.dp))
                         Row(Modifier.fillMaxWidth()) {
                             val avg = insight.dailyAverage
                             StatMini("日均", avg?.let { "${"%.2f".format(it)} 度" } ?: "—", Modifier.weight(1f))
                             StatMini("预计可用", insight.daysLeft?.let { "${"%.1f".format(it)} 天" } ?: "待积累", Modifier.weight(1f))
                             StatMini("月底预计用量", insight.forecastMonthKwh?.let { "${"%.1f".format(it)} 度" } ?: "待积累", Modifier.weight(1f))
+                        }
+                        if (insight.usageSurge && insight.surgeDay != null) {
+                            Spacer(Modifier.height(9.dp))
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "用电异常提醒：${insight.surgeDay} 用电 ${"%.2f".format(insight.surgeKwh ?: 0.0)} 度，约为前 7 日均值的 ${"%.1f".format(insight.surgeMultiple ?: 0.0)} 倍，请留意电器是否忘记关闭。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(10.dp),
+                                    lineHeight = 18.sp,
+                                )
+                            }
+                        }
+                        if (insight.lastRechargeKwh != null && insight.lastRechargeAt != null) {
+                            Spacer(Modifier.height(9.dp))
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "识别到最近一次充值：约 ${"%.2f".format(insight.lastRechargeKwh)} 度（${DateUtils.formatTimestampFull(insight.lastRechargeAt)}），来自相邻查询快照余额上升，仅供参考。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(10.dp),
+                                    lineHeight = 18.sp,
+                                )
+                            }
                         }
                         insight.forecastMonthCost?.let { cost ->
                             Text("按当前日均与本月已用推算，月底电费约 ${yuan(cost)}（仅供参考，以学校结算为准）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp), lineHeight = 17.sp)
@@ -349,27 +402,31 @@ fun ElectricityScreen(
     }
 }
 
-/** 近 7 天用电柱状图：纯 Compose 绘制，无第三方图表依赖。 */
+/** 近 7 / 30 天用电柱状图：纯 Compose 绘制，无第三方图表依赖。30 天时只显示隔几天的日期与用量标签，避免拥挤。 */
 @Composable
 private fun PowerTrendBars(series: List<PowerPoint>) {
     val max = series.maxOfOrNull { it.kwh }?.coerceAtLeast(0.01) ?: 0.01
+    val dense = series.size > 10
+    val labelEvery = if (dense) 5 else 1
     Row(
         modifier = Modifier.fillMaxWidth().height(132.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (dense) 1.5.dp else 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        series.forEach { point ->
+        series.forEachIndexed { index, point ->
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom,
             ) {
                 Text(
-                    "%.1f".format(point.kwh),
+                    if (!dense || index == series.lastIndex || index % labelEvery == 0) "%.1f".format(point.kwh) else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = QmD.sub(),
-                    fontSize = 9.sp,
+                    fontSize = if (dense) 8.sp else 9.sp,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
                 )
                 Spacer(Modifier.height(3.dp))
                 Box(
@@ -389,12 +446,14 @@ private fun PowerTrendBars(series: List<PowerPoint>) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    point.day.takeLast(5),
+                    if (!dense || index == series.lastIndex || index % labelEvery == 0) point.day.takeLast(5) else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = QmD.sub(),
-                    fontSize = 9.sp,
+                    fontSize = if (dense) 7.sp else 9.sp,
                     fontFamily = QmMono,
                     maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
                 )
             }
         }
