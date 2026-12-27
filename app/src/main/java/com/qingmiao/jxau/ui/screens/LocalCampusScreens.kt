@@ -215,7 +215,7 @@ fun ElectricityScreen(
             QmCard(Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text("完美校园智能水电（备用线路）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("通过完美校园 SWAE 接口查询绑定房间；部分学校/账号未启用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
+                        Column(Modifier.weight(1f)) { Text("完美校园智能水电（加密通道）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("通过完美校园 SWAE 加密接口只读查询绑定房间；部分学校/账号未启用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
                         Pill("江农 284", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                     Spacer(Modifier.height(10.dp))
@@ -225,7 +225,10 @@ fun ElectricityScreen(
                         Button(onClick = { onQuery(account) }, enabled = !power.querying && account.isNotBlank(), shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(46.dp)) { if (power.querying) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)) }; Text(if (power.querying) "查询中…" else "查询绑定房间与电量", fontWeight = FontWeight.Bold) }
                         OutlinedButton(onClick = onRefresh, enabled = !power.querying, shape = RoundedCornerShape(14.dp)) { Text("刷新") }
                     }
-                    power.message?.let { msg -> Surface(shape = RoundedCornerShape(12.dp), color = if (msg.contains("失败") || msg.contains("没有查到")) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 9.dp)) { Text(msg, style = MaterialTheme.typography.bodySmall, color = if (msg.contains("失败") || msg.contains("没有查到")) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(10.dp), lineHeight = 18.sp) } }
+                    power.message?.let { msg ->
+                        val isError = msg.contains("失败") || msg.contains("没有查到") || msg.contains("繁忙") || msg.contains("异常") || msg.contains("暂时不可用")
+                        Surface(shape = RoundedCornerShape(12.dp), color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 9.dp)) { Text(msg, style = MaterialTheme.typography.bodySmall, color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(10.dp), lineHeight = 18.sp) }
+                    }
                     if (power.rooms.isNotEmpty()) {
                         Spacer(Modifier.height(11.dp)); Text("已绑定的水电房间", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         power.rooms.forEach { room ->
@@ -245,6 +248,19 @@ fun ElectricityScreen(
                             meter.weekUse.forEach { u ->
                                 val max = meter.weekUse.maxOf { it.kwh }.coerceAtLeast(0.01)
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) { Text(u.day.takeLast(5), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp)); Box(Modifier.weight(1f).height(7.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(99.dp))) { Box(Modifier.fillMaxWidth((u.kwh / max).toFloat().coerceIn(0.02f, 1f)).height(7.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(99.dp))) }; Spacer(Modifier.width(7.dp)); Text("%.2f".format(u.kwh), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp)) }
+                            }
+                        }
+                        val extras = meter.meters.drop(1)
+                        if (extras.isNotEmpty()) {
+                            Spacer(Modifier.height(11.dp)); HorizontalDivider(); Spacer(Modifier.height(9.dp))
+                            Text("该房间其他表计", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            extras.forEach { m ->
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) {
+                                    Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) { Text(m.name.ifBlank { "智能电表" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("剩余 ${"%.2f".format(m.remainingKwh)} 度", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }
+                                        Text("今日用电 ${"%.2f".format(m.todayUse)} 度" + if (m.deviceMac.isNotBlank()) " · MAC ${m.deviceMac}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                                    }
+                                }
                             }
                         }
                     }

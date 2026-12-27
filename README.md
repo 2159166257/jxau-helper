@@ -4,8 +4,17 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.12.0.apk`，已签名 Release，可直接覆盖升级，R8 压缩后体积约 2.7 MB）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.13.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.13.0：完美校园智能水电切换加密通道
+
+`versionCode 23 / versionName 2.13.0`。沿用与 v2.5.1–v2.12.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **加密协议升级**：完美校园 284 学校的智能水电接口从明文 `SWAEServlet` 迁移到 `SWAEEncryptServlet`，请求参数 AES-128-ECB（PKCS5Padding）加密后 Base64 放入 `jmData`，配合 `randomStr`、`timestamp`、`method` 表单提交；响应同样支持 `jmData` 解密。密钥由时间戳逐位累加取模 8 的奇偶结果决定取时间戳前/后 6 位拼接 10 位随机串。
+- **多表计与房间解析**：重写绑定房间解析（兼容 `existflag=1` 单房间、`existflag=2` / `roomlist` 多房间、`detaillist` 优先取电表条目）；房间内 `modlist` 全部表计按「主电表 → 其余电表 → 水表等非电表」排序，首页指标取主电表，新增「该房间其他表计」列表显示每块表的剩余、今日与 MAC。
+- **可读错误文案**：对上游 9004 熔断保护、8099 返回体格式错误、8003 命令校验失败、-20003 学号不存在、学校未开通服务等分别给出中文提示，避免暴露底层异常。
+- **验证**：新增 `WanxiaoContractTest` 12 项 JVM 单测（密钥派生奇偶向量、AES 参考向量往返、加密表单结构、加密响应解密、多房间与多表计解析、错误文案），全量 111 项单测通过。
 
 ## v2.12.0：U净深度接入、取件码体验升级与校园卡入口
 
