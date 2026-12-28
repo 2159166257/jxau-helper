@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -104,6 +105,7 @@ fun TimetableScreen(
     onEditCourse: (Course) -> Unit,
     onDeleteCourse: (Course) -> Unit,
     onSync: () -> Unit,
+    onOpenShare: () -> Unit = {},
 ) {
     val totalWeeks = state.settings.totalWeeks.coerceAtLeast(1)
     val currentWeek = DateUtils.currentWeek(state.settings, state.semester.currentWeek)
@@ -161,6 +163,8 @@ fun TimetableScreen(
                     "${state.semester.termName.ifBlank { "当前学期" }} · 第 $week 周"
                 },
                 trailing = {
+                    HeroIconButton(Icons.Rounded.Share, "分享课表长图", onOpenShare)
+                    Spacer(Modifier.width(6.dp))
                     HeroIconButton(Icons.Rounded.Tune, "同步教务数据", onSync, enabled = !syncing)
                     Spacer(Modifier.width(6.dp))
                     Surface(

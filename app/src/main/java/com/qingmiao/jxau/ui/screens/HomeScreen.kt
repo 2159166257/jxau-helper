@@ -26,10 +26,13 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.LocalLaundryService
 import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -122,6 +125,11 @@ fun HomeScreen(
     onOpenCampusCard: () -> Unit = {},
     onOpenCampusCode: () -> Unit = {},
     onOpenClassroom: () -> Unit = {},
+    onOpenSearch: () -> Unit = onOpenServices,
+    onOpenJwc: () -> Unit = onOpenServices,
+    onOpenSchoolCalendar: () -> Unit = onOpenCountdown,
+    onOpenChanges: () -> Unit = onOpenServices,
+    onOpenFitness: () -> Unit = onOpenServices,
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -185,7 +193,7 @@ fun HomeScreen(
             )
         }
         item(key = "cmdbar") {
-            HomeCommandBar(onClick = onOpenServices)
+            HomeCommandBar(onClick = onOpenSearch)
         }
         item(key = "clock_card") {
             ClockInstrumentCard(
@@ -247,6 +255,10 @@ fun HomeScreen(
                 onOpenMine = onOpenMine,
                 onOpenCampusCard = onOpenCampusCard,
                 onOpenCampusCode = onOpenCampusCode,
+                onOpenJwc = onOpenJwc,
+                onOpenSchoolCalendar = onOpenSchoolCalendar,
+                onOpenChanges = onOpenChanges,
+                onOpenFitness = onOpenFitness,
             )
         }
         item(key = "agenda") {
@@ -833,6 +845,10 @@ private fun QuickGrid(
     onOpenMine: () -> Unit,
     onOpenCampusCard: () -> Unit = onOpenServices,
     onOpenCampusCode: () -> Unit = onOpenServices,
+    onOpenJwc: () -> Unit = onOpenServices,
+    onOpenSchoolCalendar: () -> Unit = onOpenServices,
+    onOpenChanges: () -> Unit = onOpenServices,
+    onOpenFitness: () -> Unit = onOpenServices,
 ) {
     val items = listOf(
         QuickItem("空教室", Icons.Rounded.School, "空闲查询", onOpenClassroom),
@@ -843,6 +859,10 @@ private fun QuickGrid(
         QuickItem("账本", Icons.Rounded.AccountBalanceWallet, "本月 ¥${String.format(Locale.US, "%.0f", monthExpense)}", onOpenLife),
         QuickItem("校园卡", Icons.Rounded.CreditCard, "一卡通入口", onOpenCampusCard),
         QuickItem("校园码", Icons.Rounded.QrCode2, "官方码直达", onOpenCampusCode),
+        QuickItem("教务处", Icons.Rounded.AccountBalanceWallet, "公告与选课", onOpenJwc),
+        QuickItem("校历", Icons.Rounded.DateRange, "校历与假期", onOpenSchoolCalendar),
+        QuickItem("调课提醒", Icons.Rounded.Notifications, "变动与闹钟", onOpenChanges),
+        QuickItem("体测乐跑", Icons.Rounded.DirectionsRun, "国标自测", onOpenFitness),
     )
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),

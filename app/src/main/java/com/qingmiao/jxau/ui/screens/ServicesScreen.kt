@@ -28,9 +28,12 @@ import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Group
@@ -41,10 +44,12 @@ import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
@@ -97,6 +102,11 @@ private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = lis
     ServiceEntry("library", "图书馆馆藏", "免登录查馆藏与找书", Icons.Rounded.LocalLibrary, "ACADEMIC", "检索"),
     ServiceEntry("gqek", "赣青二课", "第二课堂学分学时", Icons.Rounded.School, "ACADEMIC", "只读"),
     ServiceEntry("friends", "好友课表", "分享码导入与共同空闲", Icons.Rounded.Group, "ACADEMIC", "${state.friends.size} 位"),
+    ServiceEntry("jwc", "教务处通知", "十栏目聚合 · 关键词订阅", Icons.Rounded.Campaign, "ACADEMIC", "订阅"),
+    ServiceEntry("school_calendar", "校历与倒计时", "2026-2027 官方校历原图", Icons.Rounded.DateRange, "ACADEMIC", "校历"),
+    ServiceEntry("schedule_changes", "调课与课前闹钟", "课表变动记录 · 精确闹钟", Icons.Rounded.Notifications, "ACADEMIC", "提醒"),
+    ServiceEntry("timetable_share", "课表分享图", "生成本周高清长图", Icons.Rounded.Share, "ACADEMIC", "长图"),
+    ServiceEntry("fitness", "体测与乐跑", "国标体测评分 · 乐跑记账", Icons.Rounded.DirectionsRun, "LIFE", "自测"),
     ServiceEntry("electricity", "宿舍电费", "余额、用电趋势与提醒", Icons.Rounded.Bolt, "LIFE", "查询"),
     ServiceEntry("ujing", "U净洗衣", "门店空闲 · 扫码查机", Icons.Rounded.LocalLaundryService, "LIFE", "实时"),
     ServiceEntry("huishui", "惠生活798", "饮水设备只读镜像", Icons.Rounded.LocalDrink, "LIFE", "只读"),

@@ -2,6 +2,18 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.19.0：校历倒计时、教务通知订阅、课表变更、精确课前提醒、体测与全局搜索
+
+`versionCode 29 / versionName 2.19.0`。沿用 v2.5.1–v2.18.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。
+
+- **2026-2027 官方校历与倒计时**：新增 `SchoolCalendar` 与「校历与倒计时」页，内置教务处校历封面与内页原图（离线可用）并支持联网刷新与查看原文；按校历边界精确换算第一学期（2026-08-31 至 2027-01-17，第 1–20 周）与第二学期（2027-02-22 起，第 1–20 周）周次，提供开学/节假日/寒暑假/考试周倒计时与一键校准开学日期。
+- **教务处通知聚合与订阅**：新增 `JwcNotices`（10 个免登录公开栏目聚合、`JwcNoticeParser` 兼容 `content.jsp?...wbnewsid=` 与 `info/` 链接、真实 `download.jsp?wbfileid=` 附件解析、`JwcSubscriptionEngine` 首次基线+关键词增量去重、WorkManager 每 3 小时订阅轮询、`JwcNoticeStore` 缓存与已读管理）与 `JwcScreen`（分类筛选、未读过滤、正文与附件展示、关键词订阅设置、`jwc?notice=id` 深链直达）。修复 `../content.jsp` 相对路径与无前导 `/` 的 `info/` 链接解析。
+- **课表变更 Diff 与记录**：新增 `ScheduleDiff`（仅教务来源，区分换教室/调时间/换老师/调周次/停课/新增，`buildAlert` 通知与 `ScheduleChangeStore` 最近 20 条记录），接入手动同步与后台同步并新增 `schedule` 提醒开关；「课表变更记录」页可查看历史前后对照。
+- **精确课前闹钟**：新增 `ClassAlarms`（`ClassAlarmPlanner` 按周次/上课节次/提前分钟生成精确触发计划，`ClassAlarmScheduler` 使用 `setExactAndAllowWhileIdle`，Android 12+ 无精确闹钟权限自动降级 `setAndAllowWhileIdle`，`ClassAlarmReceiver` 发通知、排下一次并监听开机/时间变更重排），Manifest 声明 `SCHEDULE_EXACT_ALARM` 与 `USE_EXACT_ALARM`。
+- **体测标准评分与乐跑自查**：新增 `FitnessScore`（2014 国标大学男/女大一大二与大三大四全表、BMI 区间分、附加分、`parsePerformance` 支持分秒格式、`evaluate` 总分等级与 `RunProgress` 乐跑自查记录）与「体测与乐跑」页（结果明确标注为自测估算）。
+- **全局搜索、快捷指令与课表长图**：新增 `GlobalSearch` 与全局搜索页（中文/拼音首字母/服务别名检索、快捷指令与「记 xxx」一句话待办，待办跳转「生活」页、日历同步入口跳转「我的」对应导出区），课表分享页支持 Canvas 绘制导出 PNG 长图至相册（`MediaStore`）与口令分享；首页、服务大厅、课表页均接入新入口。
+- **设置迁移与验证**：`AppSettings` 新增 `alertKindsV219Migrated`（默认 `true`，旧 JSON 缺失该字段时自动补 `jwc`、`schedule` 并标记已迁移，用户手动关闭后不补回，备份往返摘要一致）；新增 `ReleaseV219Test` 15 项，全量 **166 项 JVM 单测通过**，Lint **0 errors**，`assembleRelease`、`assembleDebug`、`assembleDebugAndroidTest` 通过。
+
 ## v2.18.0：登录态续期、缓存校验、订单闭环与自动化回归
 
 `versionCode 28 / versionName 2.18.0`。沿用 v2.5.1–v2.17.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。

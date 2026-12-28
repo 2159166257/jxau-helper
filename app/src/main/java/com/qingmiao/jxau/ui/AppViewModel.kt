@@ -336,9 +336,45 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            _ui.update { it.copy(syncing = true) }
+                _ui.update { it.copy(syncing = true) }
             try {
-                val outcome = repo.refresh(_ui.value.persisted)
+                val beforeState = _ui.value.persisted
+                val outcome = repo.refresh(beforeState)
+                var scheduleChangeCount = 0
+                if (!beforeState.isDemo && !outcome.upstreamIssue) {
+                    val changes = com.qingmiao.jxau.data.ScheduleDiff.diff(beforeState.courses, outcome.state.courses)
+                    if (changes.isNotEmpty()) {
+                        scheduleChangeCount = changes.size
+                        runCatching {
+                            com.qingmiao.jxau.data.ScheduleChangeStore(getApplication()).add(changes, "手动同步教务课表")
+                            val alert = com.qingmiao.jxau.data.ScheduleDiff.buildAlert(changes, System.currentTimeMillis())
+                            if (alert != null) {
+                                NotificationCenter(getApplication()).postAlerts(listOf(alert), System.currentTimeMillis(), outcome.state.settings)
+                            }
+                        }
+                    }
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.qingmiao.jxau.data.ClassAlarmScheduler(getApplication()).syncFromState(outcome.state) }
+                    runCatching {
+                        val jwcStore = com.qingmiao.jxau.data.JwcNoticeStore(getApplication())
+                        val fetched = com.qingmiao.jxau.data.JwcNoticeApi().fetchNotices()
+                        val matched = jwcStore.ingest(fetched)
+                        jwcStore.recordSync()
+                        if (jwcStore.subscribeEnabled && "jwc" in outcome.state.settings.alertKinds && matched.isNotEmpty()) {
+                            NotificationCenter(getApplication()).postAlerts(
+                                matched.take(2).map { n ->
+                                    com.qingmiao.jxau.data.CampusAlert(
+                                        id = "jwc:${n.id}", kind = "jwc", title = "教务处 · ${n.category}",
+                                        body = n.title, route = "jwc", priority = 3,
+                                    )
+                                },
+                                System.currentTimeMillis(),
+                                outcome.state.settings,
+                            )
+                        }
+                    }
+                }
                 if (outcome.upstreamIssue) {
                     NotificationCenter(getApplication()).postAlerts(
                         listOf(
@@ -362,6 +398,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         selectedWeek = null,
                         notice = when {
                             outcome.upstreamIssue -> "已同步，部分数据源触发上游保护并已保留原数据（详情见同步诊断）"
+                            scheduleChangeCount > 0 -> "已同步课表，检测到 $scheduleChangeCount 处调课/变动（详见「调课记录与课前闹钟」）"
                             outcome.warnings.isEmpty() -> "已同步 ${outcome.state.courses.size} 条课程记录"
                             else -> "同步完成，另有 ${outcome.warnings.size} 项提示可在「同步诊断」查看"
                         },
@@ -396,6 +433,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             repo.save(persisted)
             state.copy(persisted = persisted, notice = "已保存《${course.name}》")
         }
+        refreshClassAlarmsAsync()
     }
 
     fun deleteCourse(courseId: String) {
@@ -404,6 +442,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val persisted = state.persisted.copy(courses = state.persisted.courses.filterNot { it.id == courseId })
             repo.save(persisted)
             state.copy(persisted = persisted, notice = removed?.let { "已删除《${it.name}》" } ?: "课程已删除")
+        }
+        refreshClassAlarmsAsync()
+    }
+
+    private fun refreshClassAlarmsAsync() {
+        val snapshot = _ui.value.persisted
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.qingmiao.jxau.data.ClassAlarmScheduler(getApplication()).syncFromState(snapshot) }
         }
     }
 
@@ -421,6 +467,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             repo.save(persisted)
             state.copy(persisted = persisted, selectedWeek = null, notice = "已把当前教学周校准为第 $week 周")
         }
+        refreshClassAlarmsAsync()
+    }
+
+    fun setSemesterStartDate(startDate: String) {
+        if (startDate.isBlank()) return
+        val computedWeek = DateUtils.currentWeek(
+            _ui.value.persisted.settings.copy(semesterStartDate = startDate),
+            _ui.value.persisted.semester.currentWeek,
+        ).coerceIn(1, _ui.value.persisted.settings.totalWeeks.coerceAtLeast(1))
+        _ui.update { state ->
+            val newSettings = state.persisted.settings.copy(semesterStartDate = startDate)
+            val persisted = state.persisted.copy(
+                settings = newSettings,
+                semester = state.persisted.semester.copy(currentWeek = computedWeek),
+            )
+            repo.save(persisted)
+            state.copy(persisted = persisted, selectedWeek = null, notice = "已按校历设置学期起始日：$startDate")
+        }
+        refreshClassAlarmsAsync()
     }
 
     fun setTotalWeeks(weeks: Int) {
@@ -434,6 +499,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val week = state.selectedWeek?.coerceAtMost(target)
             state.copy(persisted = persisted, selectedWeek = week, notice = "学期总周数已设为 $target 周")
         }
+        refreshClassAlarmsAsync()
     }
 
     fun setPeriodTime(index: Int, start: String, end: String) {
@@ -446,6 +512,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             repo.save(persisted)
             state.copy(persisted = persisted, notice = "第 ${index + 1} 节上课时间已更新")
         }
+        refreshClassAlarmsAsync()
     }
 
     fun resetPeriodTimes() {
@@ -761,6 +828,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             repo.save(persisted)
             state.copy(persisted = persisted)
         }
+        refreshClassAlarmsAsync()
     }
 
     fun setAlertKind(kind: String, enabled: Boolean) = updateSettings { s ->

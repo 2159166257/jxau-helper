@@ -90,6 +90,12 @@ import com.qingmiao.jxau.ui.screens.LifeScreen
 import com.qingmiao.jxau.ui.screens.LoginScreen
 import com.qingmiao.jxau.ui.screens.MineScreen
 import com.qingmiao.jxau.ui.screens.TimetableScreen
+import com.qingmiao.jxau.ui.screens.JwcScreen
+import com.qingmiao.jxau.ui.screens.SchoolCalendarScreen
+import com.qingmiao.jxau.ui.screens.GlobalSearchScreen
+import com.qingmiao.jxau.ui.screens.ScheduleChangesScreen
+import com.qingmiao.jxau.ui.screens.TimetableShareScreen
+import com.qingmiao.jxau.ui.screens.FitnessScreen
 import com.qingmiao.jxau.ui.screens.WelcomeScreen
 import com.qingmiao.jxau.ui.theme.QingmiaoTheme
 import com.qingmiao.jxau.ui.theme.QmD
@@ -164,6 +170,92 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var servicesVisible by rememberSaveable { mutableStateOf(false) }
             var diagnosticVisible by rememberSaveable { mutableStateOf(false) }
             var privacyVisible by rememberSaveable { mutableStateOf(false) }
+            var jwcVisible by rememberSaveable { mutableStateOf(false) }
+            var schoolCalendarVisible by rememberSaveable { mutableStateOf(false) }
+            var searchVisible by rememberSaveable { mutableStateOf(false) }
+            var changesVisible by rememberSaveable { mutableStateOf(false) }
+            var shareTimetableVisible by rememberSaveable { mutableStateOf(false) }
+            var fitnessVisible by rememberSaveable { mutableStateOf(false) }
+            var jwcInitialNoticeId by rememberSaveable { mutableStateOf<String?>(null) }
+
+            val notifyToast: (String) -> Unit = { msg ->
+                android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_SHORT).show()
+            }
+
+            fun resetSubPages() {
+                editorVisible = false
+                friendsVisible = false
+                backupVisible = false
+                ujingVisible = false
+                parcelsVisible = false
+                electricityVisible = false
+                countdownVisible = false
+                xxtVisible = false
+                classroomVisible = false
+                huishuiVisible = false
+                smartXgVisible = false
+                gqekVisible = false
+                fusionVisible = false
+                campusCardVisible = false
+                libraryVisible = false
+                servicesVisible = false
+                diagnosticVisible = false
+                privacyVisible = false
+                jwcVisible = false
+                schoolCalendarVisible = false
+                searchVisible = false
+                changesVisible = false
+                shareTimetableVisible = false
+                fitnessVisible = false
+                jwcInitialNoticeId = null
+            }
+
+            fun openRouteKey(rawKey: String) {
+                val cleaned = rawKey.removePrefix("route:")
+                val key = cleaned.substringBefore("?")
+                val param = cleaned.substringAfter("?", "").split("&")
+                    .firstNotNullOfOrNull { p ->
+                        val kv = p.split("=", limit = 2)
+                        if (kv.size == 2 && kv[0] == "notice") kv[1] else null
+                    }
+                resetSubPages()
+                when (key) {
+                    "timetable" -> tabName = MainTab.TIMETABLE.name
+                    "grades", "grades_stats" -> tabName = MainTab.GRADES.name
+                    "exams", "exam" -> tabName = MainTab.EXAMS.name
+                    "life", "todos" -> tabName = MainTab.LIFE.name
+                    "calendar_sync" -> tabName = MainTab.MINE.name
+                    "mine" -> tabName = MainTab.MINE.name
+                    "home" -> tabName = MainTab.HOME.name
+                    "jwc" -> { jwcInitialNoticeId = param; jwcVisible = true }
+                    "school_calendar", "calendar" -> schoolCalendarVisible = true
+                    "schedule_changes" -> changesVisible = true
+                    "timetable_share" -> shareTimetableVisible = true
+                    "fitness" -> fitnessVisible = true
+                    "search" -> searchVisible = true
+                    "xxt" -> xxtVisible = true
+                    "classrooms", "classroom" -> classroomVisible = true
+                    "parcels", "parcel" -> parcelsVisible = true
+                    "ujing" -> ujingVisible = true
+                    "campus_card" -> { campusCardTab = 1; campusCardVisible = true }
+                    "campus_code" -> { campusCardTab = 0; campusCardVisible = true }
+                    "electricity", "wanxiao" -> electricityVisible = true
+                    "countdown" -> countdownVisible = true
+                    "backup" -> backupVisible = true
+                    "library" -> libraryVisible = true
+                    "services" -> servicesVisible = true
+                    "diagnostics" -> diagnosticVisible = true
+                    "privacy" -> privacyVisible = true
+                    "friends" -> friendsVisible = true
+                    "gqek" -> gqekVisible = true
+                    "huishui" -> huishuiVisible = true
+                    "smartxg" -> smartXgVisible = true
+                    "fusion" -> { fusionInitialUrl = "https://portal.jxau.edu.cn/"; fusionVisible = true }
+                    "login" -> vm.openLogin()
+                    "editor", "add_course" -> { editingCourse = null; editorVisible = true }
+                    else -> tabName = MainTab.HOME.name
+                }
+            }
             val calendarPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
             ) { result ->
@@ -179,26 +271,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             // 通知、桌面小组件、长按快捷方式通过 Intent extra 指定目标页面。
             LaunchedEffect(route) {
                 val target = route ?: return@LaunchedEffect
-                when (target) {
-                    "timetable" -> tabName = MainTab.TIMETABLE.name
-                    "grades" -> tabName = MainTab.GRADES.name
-                    "exams" -> tabName = MainTab.EXAMS.name
-                    "life" -> tabName = MainTab.LIFE.name
-                    "mine" -> tabName = MainTab.MINE.name
-                    "home" -> tabName = MainTab.HOME.name
-                    "xxt" -> xxtVisible = true
-                    "classrooms" -> classroomVisible = true
-                    "parcels" -> parcelsVisible = true
-                    "ujing" -> ujingVisible = true
-                    "campus_card" -> campusCardVisible = true
-                    "electricity" -> electricityVisible = true
-                    "countdown" -> countdownVisible = true
-                    "backup" -> backupVisible = true
-                    "library" -> libraryVisible = true
-                    "services" -> servicesVisible = true
-                    "diagnostics" -> diagnosticVisible = true
-                    "privacy" -> privacyVisible = true
-                }
+                openRouteKey(target)
                 onRouteConsumed()
             }
 
@@ -397,31 +470,66 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     ServicesScreen(
                         state = ui.persisted,
                         onBack = { servicesVisible = false },
-                        onNavigate = { key ->
-                            servicesVisible = false
-                            when (key) {
-                                "grades" -> tabName = MainTab.GRADES.name
-                                "exams" -> tabName = MainTab.EXAMS.name
-                                "timetable" -> tabName = MainTab.TIMETABLE.name
-                                "life" -> tabName = MainTab.LIFE.name
-                                "mine" -> tabName = MainTab.MINE.name
-                                "classroom" -> classroomVisible = true
-                                "xxt" -> xxtVisible = true
-                                "library" -> libraryVisible = true
-                                "gqek" -> gqekVisible = true
-                                "friends" -> friendsVisible = true
-                                "electricity" -> electricityVisible = true
-                                "ujing" -> ujingVisible = true
-                                "huishui" -> huishuiVisible = true
-                                "parcels" -> parcelsVisible = true
-                                "countdown" -> countdownVisible = true
-                                "smartxg" -> smartXgVisible = true
-                                "fusion" -> { fusionInitialUrl = "https://portal.jxau.edu.cn/"; fusionVisible = true }
-                                "campus_card" -> { campusCardTab = 1; campusCardVisible = true }
-                                "campus_code" -> { campusCardTab = 0; campusCardVisible = true }
-                                "backup" -> backupVisible = true
-                            }
+                        onNavigate = { key -> openRouteKey(key) },
+                    )
+                }
+                jwcVisible -> {
+                    BackHandler { jwcVisible = false }
+                    JwcScreen(
+                        settings = ui.persisted.settings,
+                        onToggleJwcAlert = { on -> vm.setAlertKind("jwc", on) },
+                        onBack = { jwcVisible = false },
+                        onNotify = notifyToast,
+                        initialNoticeId = jwcInitialNoticeId,
+                    )
+                }
+                schoolCalendarVisible -> {
+                    BackHandler { schoolCalendarVisible = false }
+                    SchoolCalendarScreen(
+                        semesterStartDate = ui.persisted.settings.semesterStartDate,
+                        onApplySemesterStart = { date -> vm.setSemesterStartDate(date) },
+                        onBack = { schoolCalendarVisible = false },
+                        onNotify = notifyToast,
+                    )
+                }
+                searchVisible -> {
+                    BackHandler { searchVisible = false }
+                    GlobalSearchScreen(
+                        state = ui.persisted,
+                        onBack = { searchVisible = false },
+                        onNavigateRoute = { key -> openRouteKey(key) },
+                        onQuickAddTodo = { title, dueDate ->
+                            vm.saveTodo(com.qingmiao.jxau.data.TodoItem(title = title, category = "学习", dueDate = dueDate))
+                            notifyToast("已添加待办：$title")
                         },
+                    )
+                }
+                changesVisible -> {
+                    BackHandler { changesVisible = false }
+                    ScheduleChangesScreen(
+                        state = ui.persisted,
+                        syncing = ui.syncing,
+                        onSync = { vm.sync() },
+                        onSetClassAlert = { on -> vm.setAlertKind("class", on) },
+                        onSetLeadMinutes = { mins -> vm.setClassBeforeMinutes(mins) },
+                        onBack = { changesVisible = false },
+                        onNotify = notifyToast,
+                    )
+                }
+                shareTimetableVisible -> {
+                    BackHandler { shareTimetableVisible = false }
+                    TimetableShareScreen(
+                        state = ui.persisted,
+                        initialWeek = ui.selectedWeek ?: ui.persisted.semester.currentWeek,
+                        onBack = { shareTimetableVisible = false },
+                        onNotify = notifyToast,
+                    )
+                }
+                fitnessVisible -> {
+                    BackHandler { fitnessVisible = false }
+                    FitnessScreen(
+                        onBack = { fitnessVisible = false },
+                        onNotify = notifyToast,
                     )
                 }
                 else -> {
@@ -470,6 +578,12 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                             pendingEncryptedText = text
                             encryptedBackupMode = mode
                         },
+                        onOpenSearch = { searchVisible = true },
+                        onOpenJwc = { openRouteKey("jwc") },
+                        onOpenSchoolCalendar = { schoolCalendarVisible = true },
+                        onOpenScheduleChanges = { changesVisible = true },
+                        onOpenShareTimetable = { shareTimetableVisible = true },
+                        onOpenFitness = { fitnessVisible = true },
                     )
                 }
             }
@@ -542,6 +656,12 @@ private fun MainScaffold(
     onOpenPrivacy: () -> Unit = {},
     onSyncCalendar: () -> Unit = {},
     onOpenEncryptedBackup: (String, String?) -> Unit,
+    onOpenSearch: () -> Unit = onOpenServices,
+    onOpenJwc: () -> Unit = onOpenServices,
+    onOpenSchoolCalendar: () -> Unit = onOpenCountdown,
+    onOpenScheduleChanges: () -> Unit = onOpenServices,
+    onOpenShareTimetable: () -> Unit = onOpenServices,
+    onOpenFitness: () -> Unit = onOpenServices,
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -592,6 +712,11 @@ private fun MainScaffold(
                     onOpenCampusCard = onOpenCampusCard,
                     onOpenCampusCode = onOpenCampusCode,
                     onOpenClassroom = onOpenClassroom,
+                    onOpenSearch = onOpenSearch,
+                    onOpenJwc = onOpenJwc,
+                    onOpenSchoolCalendar = onOpenSchoolCalendar,
+                    onOpenChanges = onOpenScheduleChanges,
+                    onOpenFitness = onOpenFitness,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
                     state = state,
@@ -602,6 +727,7 @@ private fun MainScaffold(
                     onEditCourse = onEditCourse,
                     onDeleteCourse = { vm.deleteCourse(it.id) },
                     onSync = vm::sync,
+                    onOpenShare = onOpenShareTimetable,
                 )
                 MainTab.GRADES -> GradesScreen(
                     state = state,

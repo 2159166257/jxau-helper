@@ -27,15 +27,24 @@ class NotificationCenter(private val context: Context) {
         val sync = NotificationChannel(CHANNEL_SYNC, "后台同步", NotificationManager.IMPORTANCE_LOW).apply {
             description = "后台同步教务与学习通数据时使用"
         }
+        val classAlarm = NotificationChannel(CHANNEL_CLASS_ALARM, "课前精确闹钟", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "按精确时间提醒即将上课的课程、教室与剩余分钟数，不受普通免打扰时段限制"
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
         manager.createNotificationChannel(alerts)
         manager.createNotificationChannel(sync)
+        manager.createNotificationChannel(classAlarm)
     }
 
-    /** 返回实际发出的通知条数（无权限、重复提醒、免打扰时段会被跳过）。 */
+    /**
+     * 返回实际发出的通知条数（无权限、重复提醒、免打扰时段会被跳过）。
+     * [force] 仅用于已由 AlarmManager 到点精确触发的课前闹钟：跳过免打扰时段与 20h 去重（由闹钟唯一 key 自行去重），使用高优先级渠道。
+     */
     fun postAlerts(
         alerts: List<CampusAlert>,
         now: Long = System.currentTimeMillis(),
         settings: AppSettings = AppSettings(),
+        force: Boolean = false,
     ): Int {
         if (alerts.isEmpty()) return 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -55,10 +64,10 @@ class NotificationCenter(private val context: Context) {
         val editor = prefs.edit()
         for (alert in alerts.distinctBy { it.id }.take(MAX_PER_RUN)) {
             if (alert.kind !in settings.alertKinds) continue
-            if (inQuiet && alert.kind != "session") continue
+            if (!force && inQuiet && alert.kind != "session") continue
             val key = "seen_" + alert.id
             val last = prefs.getLong(key, 0L)
-            if (last > 0L && now - last < AlertEvaluator.DEDUPE_WINDOW_MS) continue
+            if (!force && last > 0L && now - last < AlertEvaluator.DEDUPE_WINDOW_MS) continue
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(EXTRA_ROUTE, alert.route)
@@ -67,15 +76,16 @@ class NotificationCenter(private val context: Context) {
                 context, alert.id.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            val notification = NotificationCompat.Builder(context, if (force) CHANNEL_CLASS_ALARM else CHANNEL_ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_jxau)
                 .setContentTitle(alert.title)
                 .setContentText(alert.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(alert.body))
                 .setContentIntent(pending)
                 .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(if (force) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(if (force) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+                .setDefaults(if (force) NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE else 0)
                 .build()
             runCatching { manager.notify(alert.id.hashCode(), notification) }
                 .onSuccess { posted++; editor.putLong(key, now) }
@@ -92,6 +102,7 @@ class NotificationCenter(private val context: Context) {
     companion object {
         const val CHANNEL_ALERTS = "jxau_alerts"
         const val CHANNEL_SYNC = "jxau_sync"
+        const val CHANNEL_CLASS_ALARM = "jxau_class_alarm"
         const val EXTRA_ROUTE = "jxau_route"
         private const val MAX_PER_RUN = 6
     }

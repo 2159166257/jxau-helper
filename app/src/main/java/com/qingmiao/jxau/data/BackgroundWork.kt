@@ -57,6 +57,8 @@ object BackgroundScheduler {
     fun scheduleAll(context: Context) {
         scheduleDailyBackup(context)
         scheduleSync(context)
+        scheduleJwcSubscription(context)
+        runCatching { ClassAlarmScheduler(context).rescheduleFromLocalState() }
     }
 
     /** 数据保存后刷新桌面小组件（合并短时间内的多次保存）。 */
@@ -251,6 +253,27 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 id = "session:expired", kind = "session", title = "教务登录已过期",
                 body = "后台同步已暂停，请打开江农helper 重新登录教务账号", route = "mine", priority = 2,
             )
+        }
+        // v2.19.0：后台同步顺带完成课表差异对比与教务通知增量订阅，并重建未来 7 天精确课前闹钟。
+        val changes = ScheduleDiff.diff(state.courses, current.courses)
+        if (changes.isNotEmpty() && !state.isDemo) {
+            ScheduleChangeStore(context).add(changes, "后台教务同步", now)
+            ScheduleDiff.buildAlert(changes, now)?.let { alerts += it }
+        }
+        runCatching { ClassAlarmScheduler(context).syncFromState(current) }
+        runCatching {
+            if (JwcNoticeStore(context).subscribeEnabled && "jwc" in current.settings.alertKinds) {
+                val jwcStore = JwcNoticeStore(context)
+                val fetched = JwcNoticeApi().fetchNotices()
+                val matched = jwcStore.ingest(fetched)
+                jwcStore.recordSync(now)
+                matched.take(2).forEach { n ->
+                    alerts += CampusAlert(
+                        id = "jwc:${n.id}", kind = "jwc", title = "教务处 · ${n.category}",
+                        body = n.title, route = "jwc", priority = 3,
+                    )
+                }
+            }
         }
         NotificationCenter(context).postAlerts(alerts, now, current.settings)
         status.recordSuccess(SyncStatusStore.SOURCE_ALERTS, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_ALERTS))
