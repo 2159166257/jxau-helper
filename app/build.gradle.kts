@@ -4,12 +4,20 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val robolectricSdk28 by configurations.creating
+val robolectricMaxSdk by configurations.creating
+
+val prepareRobolectricOffline by tasks.registering(Sync::class) {
+    description = "Pre-resolve Robolectric android-all jars via Gradle so unit tests never fetch them over raw HTTP"
+    from({ robolectricSdk28.files })
+    from({ robolectricMaxSdk.files })
+    into(layout.buildDirectory.dir("robolectric-offline"))
+}
+
 tasks.withType<Test>().configureEach {
-    doFirst {
-        val homeDir = layout.buildDirectory.dir("robolectric-home").get().asFile
-        homeDir.mkdirs()
-        systemProperty("user.home", homeDir.absolutePath)
-    }
+    dependsOn(prepareRobolectricOffline)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-offline").get().asFile.absolutePath)
 }
 
 android {
@@ -86,6 +94,9 @@ dependencies {
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
+    // Robolectric 运行沙箱与 targetSdk 资源解析所需的 android-all（i7 = Robolectric 4.14.1 插桩后缀）；拆成独立 configuration 避免 Gradle 版本冲突消解丢掉低版本
+    robolectricSdk28("org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i7")
+    robolectricMaxSdk("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.1")

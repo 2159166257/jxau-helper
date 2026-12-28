@@ -106,7 +106,16 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val hasJwCredential = credential != null && credential.username.isNotBlank()
         val powerAccount = state.lifeSettings.wanxiaoAccount.trim().ifBlank { state.profile.studentId.trim() }
         val hasPowerAccount = state.lifeSettings.wanxiaoRoomVerify.isNotBlank() && powerAccount.isNotBlank()
-        if (!hasJwCredential && !hasPowerAccount) return Result.success()
+        // 注意：即便未绑定教务/电费凭据，也不要提前 return——下面的本地提醒（借阅到期、倒计时、课表/待办、闹钟重排）仍需照常评估。
+        if (!hasJwCredential && !hasPowerAccount) {
+            val nowLocal = System.currentTimeMillis()
+            val localAlerts = AlertEvaluator.evaluate(state, emptyList(), java.time.Instant.ofEpochMilli(nowLocal).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate()).toMutableList()
+            runCatching { localAlerts += LibraryBorrowStore(context).dueAlerts().take(3) }
+            runCatching { ClassAlarmScheduler(context).syncFromState(state) }
+            runCatching { NotificationCenter(context).postAlerts(localAlerts, nowLocal, state.settings) }
+            BackgroundScheduler.refreshWidget(context)
+            return Result.success()
+        }
 
         val repo = CampusRepository(context)
         val status = SyncStatusStore(context)

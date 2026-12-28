@@ -113,8 +113,17 @@ fun TimetableScreen(
 ) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     val holidayStore = remember { com.qingmiao.jxau.data.HolidayAdjustStore(appCtx) }
-    val holidayRules = remember(holidayStore) { if (holidayStore.enabled) holidayStore.rules() else emptyMap() }
-    val holidayWeeks = remember(holidayStore) { holidayStore.weekOverrides() }
+    var holidayRefreshTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) holidayRefreshTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    val holidayRules = remember(holidayStore, holidayRefreshTick) { if (holidayStore.enabled) holidayStore.rules() else emptyMap() }
+    val holidayWeeks = remember(holidayStore, holidayRefreshTick) { holidayStore.weekOverrides() }
     val totalWeeks = state.settings.totalWeeks.coerceAtLeast(1)
     val currentWeek = DateUtils.currentWeek(state.settings, state.semester.currentWeek)
     val week = (selectedWeek ?: currentWeek).coerceIn(1, totalWeeks)

@@ -48,7 +48,12 @@ fun EmptyClassroomScreen(
 ) {
     val scheme = MaterialTheme.colorScheme
     var day by rememberSaveable { mutableStateOf((initialDay ?: defaultDay).coerceIn(1, 7)) }
-    var slot by rememberSaveable { mutableStateOf(0) }
+    var slot by rememberSaveable {
+        val s0 = (initialStart ?: 1).coerceIn(1, 12)
+        val e0 = (initialEnd ?: 2).coerceIn(s0, 12)
+        val idx0 = listOf(1 to 2, 3 to 4, 5 to 6, 7 to 8, 9 to 10, 11 to 12).indexOfFirst { it.first == s0 && it.second == e0 }
+        mutableStateOf(if (idx0 >= 0) idx0 else 0)
+    }
     var weeksInput by rememberSaveable { mutableStateOf(initialWeek?.toString().orEmpty()) }
     var onlyFavorites by rememberSaveable { mutableStateOf(false) }
     var selectedBuildings by remember { mutableStateOf<Set<String>>(initialBuilding?.takeIf { it.isNotBlank() }?.let { setOf(it) } ?: emptySet()) }
