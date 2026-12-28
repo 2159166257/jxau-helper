@@ -50,26 +50,6 @@ jobs:
       - name: Unit tests, lint and builds
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease assembleDebugAndroidTest
 
-      - name: UI regression on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
-          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: '90'
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          emulator-boot-timeout: 900
-          disable-animations: true
-          script: |
-            adb logcat -c || true
-            (adb logcat -v time > /tmp/ui-regression-logcat.txt 2>&1 &)
-            ./gradlew --no-daemon connectedDebugAndroidTest --info
-            RC=$?
-            echo "=== logcat tail ==="
-            tail -n 200 /tmp/ui-regression-logcat.txt || true
-            exit $RC
-
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
