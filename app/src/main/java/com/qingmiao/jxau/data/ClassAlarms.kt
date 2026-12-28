@@ -39,6 +39,9 @@ object ClassAlarmPlanner {
         nowMs: Long,
         horizonDays: Long = 7,
         leadMinutesOverride: Int? = null,
+        holidayRules: Map<String, Int> = emptyMap(),
+        weekOverrides: Map<String, Int> = emptyMap(),
+        skipOfficialBreaks: Boolean = false,
     ): List<PlannedAlarm> {
         val nowDateTime = Instant.ofEpochMilli(nowMs).atZone(SHANGHAI)
         val today = nowDateTime.toLocalDate()
@@ -49,9 +52,10 @@ object ClassAlarmPlanner {
 
         for (offset in 0L..horizonDays) {
             val date = today.plusDays(offset)
-            val week = DateUtils.currentWeek(settings, 1, date)
+            val day = HolidayAdjust.effectiveDayOfWeek(date, holidayRules, skipOfficialBreaks)
+            if (day == HolidayAdjust.OFF) continue
+            val week = HolidayAdjust.effectiveWeek(settings, 1, date, weekOverrides)
             if (week !in 1..totalWeeks) continue
-            val day = date.dayOfWeek.value
             val dayCourses = courses.filter { it.day == day && it.start in 1..20 && it.activeIn(week) }
             for (c in dayCourses) {
                 val startText = settings.periodTimes.getOrNull(c.start - 1)?.start ?: continue
@@ -67,7 +71,7 @@ object ClassAlarmPlanner {
                     triggerAtMs = triggerMs,
                     courseName = c.name,
                     room = c.room,
-                    dayLabel = "周" + "一二三四五六日".getOrElse(day - 1) { '一' },
+                    dayLabel = (if (day != date.dayOfWeek.value) "调休·周" else "周") + "一二三四五六日".getOrElse(day - 1) { '一' },
                     dateText = date.format(DateTimeFormatter.ofPattern("MM-dd")),
                     startPeriod = c.start,
                     leadMinutes = lead,
@@ -111,7 +115,9 @@ class ClassAlarmScheduler(private val context: Context) {
             prefs.edit().putInt("last_count", 0).apply()
             return
         }
-        schedule(plans = ClassAlarmPlanner.plan(settings, courses, System.currentTimeMillis()))
+        val hs = HolidayAdjustStore(app)
+        val rules = if (hs.enabled) hs.rules() else emptyMap()
+        schedule(plans = ClassAlarmPlanner.plan(settings, courses, System.currentTimeMillis(), holidayRules = rules, weekOverrides = hs.weekOverrides(), skipOfficialBreaks = hs.enabled && hs.skipOfficialBreaks))
     }
 
     fun syncFromState(state: PersistedState) {
@@ -123,7 +129,9 @@ class ClassAlarmScheduler(private val context: Context) {
             .putString("settings_json", state.settings.toJson().toString())
             .apply()
         if (isEnabled() && "class" in state.settings.alertKinds && state.settings.classBeforeMinutes > 0) {
-            val plans = ClassAlarmPlanner.plan(state.settings, state.courses, System.currentTimeMillis())
+            val hs = HolidayAdjustStore(app)
+            val rules = if (hs.enabled) hs.rules() else emptyMap()
+            val plans = ClassAlarmPlanner.plan(state.settings, state.courses, System.currentTimeMillis(), holidayRules = rules, weekOverrides = hs.weekOverrides(), skipOfficialBreaks = hs.enabled && hs.skipOfficialBreaks)
             schedule(plans)
         } else {
             cancelAllTracked()
@@ -244,6 +252,8 @@ class ClassAlarmReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 ClassAlarmScheduler(context).rescheduleFromLocalState()
                 scheduleJwcSubscription(context)
+                scheduleSportsSubscription(context)
+                NowPlayingNotifier.scheduleNextIfEnabled(context)
                 BackgroundScheduler.scheduleAll(context)
             }
         }

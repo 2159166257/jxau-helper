@@ -1,6 +1,14 @@
 # 江农教务接口调研与适配记录
 
-调研日期：2026-12-21。所有探测均为匿名只读请求或无效占位凭据，没有使用任何真实学生账号。
+调研日期：2026-12-21（v2.20.0 增补体育部栏目实测 2026-12-28）。所有探测均为匿名只读请求或无效占位凭据，没有使用任何真实学生账号。
+
+## 0. v2.20.0 新增公开栏目调研（2026-12-28 实测）
+
+| 来源 | URL | 实测结果与解析要点 |
+| --- | --- | --- |
+| 体育部官网（江农体测与体育教学通知主发布站） | `https://junti.jxau.edu.cn/` | HTTP 200，UTF-8（服务端 `text/html;charset=UTF-8`），免登录可直接访问。栏目页（体育通知、体测通知与政策 `https://junti.jxau.edu.cn/tcgz/tcgz1.htm` 等）列表项使用维普 CMS `<li id="line_u10_0"><span>2026-12-20</span><a href="../info/1441/xxxx.htm" title="...">` 结构，`../info/...` 相对路径按 RFC 3986 解析为 `https://junti.jxau.edu.cn/info/1441/xxxx.htm`（实测旧通知 `../info/1441/4759.htm`「体质测试免测申请表」正常返回）。正文与附件复用 `JwcNoticeApi.fetchDetail`。 |
+| 教务处列表链接兼容（v2.19.0 实测修正延续） | `https://jwc.jxau.edu.cn/tzgg.htm`、`https://jwc.jxau.edu.cn/tzgg/26.htm` | 首页分页 `tzgg/26.htm` 对应 `../content.jsp?urltype=news.NewsContentUrl&wbtreeid=1121&wbnewsid=14231`，内嵌列表 `list.jsp?urltype=tree.TreeTempUrl&wbtreeid=1111` 对应 `content.jsp?...`，均已纳入解析与测试夹具。 |
+| 图书馆借阅与体育部账号 | — | 「我的借阅」不做模拟登录抓取或验证码绕过，由用户复制官方「我的借阅」文本一键智能识别导入，数据仅存本机 `SharedPreferences`（不上传）；续借跳转图书馆官方统一认证入口。学分审计仅离线基于本地成绩与自定义培养模板估算，明确提示以学院正式培养方案为准。 |
 
 ## 1. 两个参考仓库
 

@@ -86,6 +86,7 @@ fun GradesScreen(
     onSync: () -> Unit,
     onLogin: () -> Unit,
     onSetTargetCredits: (Double) -> Unit = {},
+    onOpenCreditAudit: () -> Unit = {},
 ) {
     val stats = remember(state.grades) { computeGradeStats(state.grades) }
     val progress = remember(state.grades, state.settings.targetCredits) { AlertEvaluator.academicProgress(state) }
@@ -140,6 +141,17 @@ fun GradesScreen(
                     gpaScope = gpaScope,
                     onScopeChange = { gpaScope = it },
                 )
+            }
+            item(key = "credit_audit_entry") {
+                QmCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp), onClick = onOpenCreditAudit) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("毕业学分审计", fontWeight = FontWeight.SemiBold, color = QmD.ink())
+                            Text("按专业模板核对各类学分桶与毕业缺口（自评估算）", style = MaterialTheme.typography.bodySmall, color = QmD.sub())
+                        }
+                        Text("查看 →", color = QmD.accent(), fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
             if (state.grades.isNotEmpty()) {
                 item(key = "academic_flags") {

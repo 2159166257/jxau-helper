@@ -68,6 +68,26 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".data.ClassPeriodReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.qingmiao.jxau.ACTION_PERIOD_TICK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".data.LibrarySeatReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.qingmiao.jxau.ACTION_LIBRARY_SEAT_DUE" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".data.TodayWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_label">

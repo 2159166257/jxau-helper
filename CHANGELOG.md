@@ -2,6 +2,19 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.20.0：当前上课胶囊、调休日历、图书借阅与座位、体育部通知、毕业学分审计
+
+`versionCode 30 / versionName 2.20.0`。沿用 v2.5.1–v2.19.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。
+
+- **现在上课 / 课间空教室胶囊**：新增 `CurrentClassEngine`（纯 Kotlin 计算当前节次、课间、放学、放假状态及连堂课下课后的目标节次）、`CurrentClassRuntime`（本地空教室快照缓存 `ClassroomCacheStore` 推荐 + 一键实时查询空教室深链 `classroom?day=..&start=..&end=..&week=..&auto=1`）、`NowPlayingNotifier`（独立低优先级静音渠道 `jxau_now_playing` 的常驻通知，按节次开始/结束时间边界排下一次 `AlarmManager` 唤醒）与 `ClassPeriodReceiver`（监听 `BOOT_COMPLETED`、`TIME_CHANGED`、`MY_PACKAGE_REPLACED` 自动恢复胶囊），配套 `NowClassScreen` 页面展示当前状态、下节课程与推荐空教室（附推荐理由），并可从课表/首页/服务大厅/全局搜索进入。
+- **调休放假日历**：新增 `HolidayAdjust`（规则 `0`=放假、`1..7`=按周 X 上课，可选替代周次；支持批量输入解析 `YYYY-MM-DD 放假/补周X`、`YYYY年M月D日` 等格式；`vacationRanges()` 基于校历官方寒暑假区间自动跳过，显式规则优先于校历推断）与 `HolidayAdjustScreen`；`ClassAlarmPlanner.plan`、`CurrentClassEngine.compute` 均接入 `holidayRules`、`weekOverrides` 与 `skipOfficialBreaks`，放假不排课前闹钟、补课按替代日星期与周次排课前闹钟（标签「调休·周X」）；首页新增调休提示卡与入口，全局搜索支持「调休」与放假天数查询。
+- **图书借阅到期与座位计时**：新增 `LibraryBorrow`（`LibraryBorrowRecord` JSON 持久化、`LibraryBorrowParser` 从多行粘贴文本提取《书名》/日期/`应还`/`还剩 X 天` 信息、同名同到期日去重合并条码、`dueAlerts` 生成 `library` 类提醒接入后台同步通知），UI 在 `LibraryScreen` 新增「我的借阅」标签（手动增删改、粘贴导入预览、一键标记已还、一键去官方页续借、添加待办）以及「座位计时」卡片（`LibrarySeatTimer` + `LibrarySeatReceiver`）。
+- **体育部与体测通知**：新增 `SportsNotice`（`SportsColumn.DEFAULT_COLUMNS` 4 个免登录栏目、`SportsNoticeParser` 针对 `li[id^=line_u]` 与 `info/`/`content.jsp` 链接的解析、复用 `JwcNoticeApi.fetchDetail` 抓取详情与附件、`SportsSubscriptionEngine` 基线初始化+关键词过滤、`SportsNoticeApi` 异步多栏目抓取与 UTF-8/GBK 自适应、`SportsNoticeStore` 缓存/已读/关键词/详情缓存持久化、`scheduleSportsSubscription` WorkManager 3 小时间隔轮询与 `SportsSubscriptionWorker`），UI 为 `SportsNoticeScreen`（分类筛选、订阅开关与关键词编辑、详情正文与附件打开）；`FitnessScreen` 增加体育部通知入口卡。
+- **毕业学分审计**：新增 `CreditAudit`（`CreditBucket`/`CreditTemplate`/`CreditAuditResult`/`CreditBucketResult` 数据模型、`CreditAuditEngine.audit` 按 `AcademicInsights.courseKey` 去重重修记录且优先保留学分记录、`classifyCategory` 先按教务课程类别精确词再按课程名关键词归类、已修/在修/未估算学分课程/未通过课程/未归类课程分桶统计与总缺口计算、`templates()` 提供理工农与经管文法等参考模板；`CreditAuditStore` 保存自定义桶列表、所选模板、二课手动学分并支持一键重置当前模板），UI 为 `CreditAuditScreen`（总览卡片、桶进度条与缺口/超修状态、点击桶查看已修与在修课程明细、模板切换与逐项目标学分/关键词编辑、手动录入赣青二课学分、导出纯文本审计报告并标注估算性质）。
+- **全局搜索与路由**：`GlobalSearch` 新增空教室查询指令（解析「明天/后天/周X」「第X节/上午/下午/晚上」「C 栋 / X 教」并生成带 `auto=1` 的 `route:classroom?...` 直达链接）、还书/借阅到期指令、调休指令，新增 `library`、`library_borrow`、`credit_audit`、`holiday_adjust`、`sports_notice`、`now_class` 服务别名；`EmptyClassroomScreen` 支持初始参数与 `auto=1` 自动触发查询并展示楼栋匹配提示；`LibraryScreen` 支持 `initialTab` 参数（`library_borrow` 深链直达「我的借阅」）；`QingmiaoApp` 完成全部新页面的状态保存、返回栈、参数解析（含 `now_class`、`holiday_adjust`、`library_borrow`/`library?tab=borrow`、`credit_audit`、`sports_notice`/`sports`、`classroom?...`）与路由映射。
+- **设置与缺陷修复**：`DEFAULT_ALERT_KINDS` 扩充至 17 项（新增 `period`「课间自动推空教室」、`library`「图书借阅到期」、`sport`「体育部/体测通知」，自动出现在「我的」提醒开关列表），新增 `alertKindsV220Migrated` 一次性迁移；修复 `AppSettings.fromJson` 将显式空 `alertKinds: []` 当成缺失字段从而重开全部提醒的问题（改为仅当 `optJSONArray("alertKinds") == null` 时补默认值）；修复 `BackgroundScheduler.scheduleAll` 对 `scheduleJwcSubscription`/`scheduleSportsSubscription` 未包 `runCatching` 导致 WorkManager 未就绪时启动异常的问题；`ClassAlarmReceiver` 在开机/改时事件补充 `scheduleSportsSubscription` 与 `NowPlayingNotifier.scheduleNextIfEnabled`。
+- **测试与质量**：引入 `org.robolectric:robolectric:4.14.1` 与 `androidx.test:core:1.6.1`，配置 JVM 单测隔离的 `user.home` 目录；新增 `ReleaseV220Test` 14 项测试（覆盖调休规则/校历寒暑假跳过/闹钟调休计算/批量导入与存储、当前节次与课间目标节次与空教室过滤与整点对齐、借阅解析/到期提醒/持久化与座位计时、学分重修去重与归类与模板、体育 HTML 解析与订阅基线、全局搜索新指令、提醒开关迁移与全关持久化），全量 **180 项单测通过**，Lint **0 errors**。
+
 ## v2.19.0：校历倒计时、教务通知订阅、课表变更、精确课前提醒、体测与全局搜索
 
 `versionCode 29 / versionName 2.19.0`。沿用 v2.5.1–v2.18.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。

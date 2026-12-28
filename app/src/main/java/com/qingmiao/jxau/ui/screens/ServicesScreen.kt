@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -106,7 +107,12 @@ private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = lis
     ServiceEntry("school_calendar", "校历与倒计时", "2026-2027 官方校历原图", Icons.Rounded.DateRange, "ACADEMIC", "校历"),
     ServiceEntry("schedule_changes", "调课与课前闹钟", "课表变动记录 · 精确闹钟", Icons.Rounded.Notifications, "ACADEMIC", "提醒"),
     ServiceEntry("timetable_share", "课表分享图", "生成本周高清长图", Icons.Rounded.Share, "ACADEMIC", "长图"),
+    ServiceEntry("holiday_adjust", "调休放假日历", "放假停课 · 补课周次重排", Icons.Rounded.DateRange, "ACADEMIC", "调休"),
+    ServiceEntry("now_class", "当前上课胶囊", "状态栏教室 · 课间推空教室", Icons.Rounded.Schedule, "ACADEMIC", "实时"),
+    ServiceEntry("library_borrow", "借阅到期提醒", "还书倒计时 · 一键加待办", Icons.Rounded.LocalLibrary, "ACADEMIC", "借阅"),
+    ServiceEntry("credit_audit", "毕业学分审计", "学分桶与毕业缺口估算", Icons.Rounded.School, "ACADEMIC", "自查"),
     ServiceEntry("fitness", "体测与乐跑", "国标体测评分 · 乐跑记账", Icons.Rounded.DirectionsRun, "LIFE", "自测"),
+    ServiceEntry("sports_notice", "体育部与体测通知", "体测通知订阅 · 场馆公告", Icons.Rounded.Notifications, "LIFE", "订阅"),
     ServiceEntry("electricity", "宿舍电费", "余额、用电趋势与提醒", Icons.Rounded.Bolt, "LIFE", "查询"),
     ServiceEntry("ujing", "U净洗衣", "门店空闲 · 扫码查机", Icons.Rounded.LocalLaundryService, "LIFE", "实时"),
     ServiceEntry("huishui", "惠生活798", "饮水设备只读镜像", Icons.Rounded.LocalDrink, "LIFE", "只读"),

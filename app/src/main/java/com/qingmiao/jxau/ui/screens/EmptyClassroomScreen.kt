@@ -37,16 +37,31 @@ fun EmptyClassroomScreen(
     onToggleFavoriteBuilding: (String) -> Unit,
     onToggleFavoriteRoom: (String) -> Unit,
     onDismiss: () -> Unit,
+    initialDay: Int? = null,
+    initialStart: Int? = null,
+    initialEnd: Int? = null,
+    initialWeek: Int? = null,
+    initialBuilding: String? = null,
+    initialRoom: String? = null,
+    autoQuery: Boolean = false,
+    autoQueryKey: String = "",
 ) {
     val scheme = MaterialTheme.colorScheme
-    var day by rememberSaveable { mutableStateOf(defaultDay.coerceIn(1, 7)) }
+    var day by rememberSaveable { mutableStateOf((initialDay ?: defaultDay).coerceIn(1, 7)) }
     var slot by rememberSaveable { mutableStateOf(0) }
-    var weeksInput by rememberSaveable { mutableStateOf("") }
+    var weeksInput by rememberSaveable { mutableStateOf(initialWeek?.toString().orEmpty()) }
     var onlyFavorites by rememberSaveable { mutableStateOf(false) }
-    var selectedBuildings by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var startTime by rememberSaveable { mutableStateOf(1) }
-    var endTime by rememberSaveable { mutableStateOf(2) }
+    var selectedBuildings by remember { mutableStateOf<Set<String>>(initialBuilding?.takeIf { it.isNotBlank() }?.let { setOf(it) } ?: emptySet()) }
+    var startTime by rememberSaveable { mutableStateOf((initialStart ?: 1).coerceIn(1, 12)) }
+    var endTime by rememberSaveable { mutableStateOf((initialEnd ?: 2).coerceIn((initialStart ?: 1).coerceIn(1, 12), 12)) }
     val slots = listOf(1 to 2, 3 to 4, 5 to 6, 7 to 8, 9 to 10, 11 to 12)
+
+    androidx.compose.runtime.LaunchedEffect(autoQueryKey, autoQuery) {
+        if (autoQuery) {
+            kotlinx.coroutines.delay(150)
+            onQuery(day, startTime, endTime, weeksInput, selectedBuildings)
+        }
+    }
 
     val allBuildings = remember(ui.availableBuildings, favoriteBuildings) {
         (favoriteBuildings + ui.availableBuildings).distinct()

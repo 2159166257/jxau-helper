@@ -44,13 +44,30 @@ object GlobalSearch {
         Triple("calendar_sync", "日历同步与 .ics 导出", "日历 同步到日历 ics 导出日历 rl"),
         Triple("countdown", "我的倒计时", "倒计时 纪念日 四六级 考研 生日 djs"),
         Triple("grades_stats", "成绩分析与目标学分", "绩点 学分 均分 重修 目标学分 gj"),
-    )
+        Triple("library", "图书馆馆藏检索", "图书馆 馆藏 找书 检索 书目 tsj ts"),
+        Triple("library_borrow", "我的借阅与到期提醒", "借阅 还书 图书到期 续借 借书 jy"),
+        Triple("credit_audit", "毕业学分审计", "学分审计 毕业学分 培养方案 学分要求 xy"),
+        Triple("holiday_adjust", "调休放假日历", "调休 放假 补课 节假日 日历 tj"),
+        Triple("sports_notice", "体育部与体测通知", "体育部 体测通知 运动会 体育竞赛 ty"),
+        Triple("now_class", "现在上课与课间空教室", "当前上课 正在上课 下一节 课间空教室 zk"),
+        Triple("holiday_adjust", "调休与放假设置", "调休 放假 补课 补周 节假日 假期 hdj"),
+        Triple("now_class", "当前上课与空教室胶囊", "状态栏 胶囊 当前上课 课间 下一节空教室 现在上什么课 zskj"),
+        Triple("library_borrow", "图书借阅与座位计时", "借书 还书 借阅到期 图书归还 座位计时 暂离 ts"),
+        Triple("sports_notice", "体育部与体测通知", "体育 体测通知 体育部 竞赛 场馆 跑步比赛 ty"),
+        Triple("credit_audit", "毕业学分审计", "毕业学分 培养方案 学分够不够 学分审计 还差多少学分 xf"),
+        Triple("sports_notice", "体育部与体测通知", "体质健康测试通知 运动会 体测成绩标准"),
+    ).distinctBy { it.first }
 
     fun search(
         query: String,
         state: PersistedState,
         jwcNotices: List<JwcNotice> = emptyList(),
         limit: Int = 40,
+        holidayRules: Map<String, Int> = emptyMap(),
+        weekOverrides: Map<String, Int> = emptyMap(),
+        skipOfficialBreaks: Boolean = false,
+        libraryBorrows: List<LibraryBorrowRecord> = emptyList(),
+        sportsNotices: List<JwcNotice> = emptyList(),
     ): List<SearchHit> {
         val raw = query.trim()
         val hits = LinkedHashMap<String, SearchHit>()
@@ -61,7 +78,7 @@ object GlobalSearch {
         }
 
         // 0. 指令优先
-        for (h in parseCommand(raw, state)) add(h, 1000)
+        for (h in parseCommand(raw, state, holidayRules, weekOverrides, skipOfficialBreaks, libraryBorrows)) add(h, 1000)
 
         if (raw.isEmpty()) {
             // 空查询推荐
@@ -157,6 +174,22 @@ object GlobalSearch {
             }
         }
 
+        // 8. 图书馆借阅清单
+        for (b in libraryBorrows.take(80)) {
+            val r = matchRank(b.title, b.barcode, "借书 还书")
+            if (r > 0) {
+                add(SearchHit("borrow:${b.id}", "借阅", b.title, "${b.urgencyLabel()} · 应还 ${b.dueDate}", "route:library_borrow"), r + 25)
+            }
+        }
+
+        // 9. 体育部/体测通知缓存
+        for (n in sportsNotices.take(80)) {
+            val r = matchRank(n.title, n.category, "体测 体育")
+            if (r > 0) {
+                add(SearchHit("sport:${n.id}", "体育通知", n.title, "${n.category} · ${n.publishedAt}", "route:sports_notice?notice=${n.id}"), r + 20)
+            }
+        }
+
         return hits.values.sortedByDescending { it.score }.take(limit)
     }
 
@@ -192,7 +225,14 @@ object GlobalSearch {
         }
     }
 
-    private fun parseCommand(raw: String, state: PersistedState): List<SearchHit> {
+    private fun parseCommand(
+        raw: String,
+        state: PersistedState,
+        holidayRules: Map<String, Int> = emptyMap(),
+        weekOverrides: Map<String, Int> = emptyMap(),
+        skipOfficialBreaks: Boolean = false,
+        libraryBorrows: List<LibraryBorrowRecord> = emptyList(),
+    ): List<SearchHit> {
         if (raw.isBlank()) return emptyList()
         val today = LocalDate.now()
         val now = LocalTime.now()
@@ -218,8 +258,9 @@ object GlobalSearch {
         val asksCourses = listOf("有什么课", "课表", "上什么课", "有课吗", "什么课", "哪节课", "几节课").any { raw.contains(it) }
         if (asksCourses) {
             val target = dayFromQuery(raw) ?: today
-            val week = DateUtils.currentWeek(state.settings, state.semester.currentWeek, target)
-            val courses = state.courses.filter { it.activeIn(week) && it.day == target.dayOfWeek.value }
+            val effDay = HolidayAdjust.effectiveDayOfWeek(target, holidayRules, skipOfficialBreaks)
+            val week = HolidayAdjust.effectiveWeek(state.settings, state.semester.currentWeek, target, weekOverrides)
+            val courses = state.courses.filter { effDay != HolidayAdjust.OFF && it.activeIn(week) && it.day == effDay }
                 .sortedBy { it.start }
             val label = when (target) {
                 today -> "今天"
@@ -230,7 +271,91 @@ object GlobalSearch {
                 val st = state.settings.periodTimes.getOrNull(c.start - 1)?.start.orEmpty()
                 "第${c.start}-${c.end}节${if (st.isNotBlank()) " ($st)" else ""} ${c.name}${if (c.room.isNotBlank()) " @ ${c.room}" else ""}"
             }
-            out += SearchHit("cmd:day_courses", "快捷指令", "${label}有 ${courses.size} 门课（第 $week 周）", body, "route:timetable")
+            val adjustedTag = if (effDay != target.dayOfWeek.value) "（调休按周${"一二三四五六日"[effDay - 1]}）" else ""
+            out += SearchHit("cmd:day_courses", "快捷指令", "${label}${adjustedTag}有 ${courses.size} 门课（第 $week 周）", body, "route:timetable")
+        }
+
+        // 自然语言查空教室：「明天空教室」「周三 5-6 节 C 栋空教室」「下午一教空教室」
+        if (raw.contains("空教室") || (raw.contains("自习") && (raw.contains("教室") || raw.contains("找")))) {
+            val target = dayFromQuery(raw) ?: today
+            val week = HolidayAdjust.effectiveWeek(state.settings, state.semester.currentWeek, target, weekOverrides)
+            val rangeRegex = Regex("""(\d{1,2})\s*[-~—到至]\s*(\d{1,2})\s*节?""")
+            val singleRegex = Regex("""第\s*(\d{1,2})\s*节""")
+            val (s, e) = when {
+                rangeRegex.find(raw) != null -> {
+                    val m = rangeRegex.find(raw)!!
+                    val a = m.groupValues[1].toInt().coerceIn(1, 12)
+                    val b = m.groupValues[2].toInt().coerceIn(a, 12)
+                    a to b
+                }
+                singleRegex.find(raw) != null -> {
+                    val p = singleRegex.find(raw)!!.groupValues[1].toInt().coerceIn(1, 12)
+                    p to p
+                }
+                raw.contains("早八") || raw.contains("第一节") -> 1 to 2
+                raw.contains("上午") -> 1 to 4
+                raw.contains("下午") -> 5 to 8
+                raw.contains("晚上") || raw.contains("晚自习") -> 9 to 12
+                else -> {
+                    // 默认当前/下一时段（当前时刻未超过时段下课时间）
+                    val slots = listOf(1 to 2, 3 to 4, 5 to 6, 7 to 8, 9 to 10, 11 to 12)
+                    val curMin = now.hour * 60 + now.minute
+                    slots.firstOrNull { (_, ep) ->
+                        val endM = DateUtils.parseMinutes(state.settings.periodTimes.getOrNull(ep - 1)?.end.orEmpty())
+                        endM != null && endM > curMin
+                    } ?: (1 to 2)
+                }
+            }
+            val bMatch = Regex("""([A-Za-z]\d?|[一二三四五六七八九十]+|[1-9]\d?)\s*(?:栋|号楼)""").find(raw)
+            val jiaoMatch = Regex("""([一二三四五六七八九十])教""").find(raw)
+            val building = when {
+                bMatch != null -> bMatch.value.replace(" ", "")
+                jiaoMatch != null -> jiaoMatch.groupValues[1] + "教"
+                else -> ""
+            }
+            val label = when (target) {
+                today -> "今天"
+                today.plusDays(1) -> "明天"
+                today.plusDays(2) -> "后天"
+                else -> "周" + "一二三四五六日"[target.dayOfWeek.value - 1]
+            }
+            val bParam = java.net.URLEncoder.encode(building, "UTF-8")
+            out += SearchHit(
+                "cmd:empty_room",
+                "快捷指令",
+                "${label}${if (building.isNotBlank()) " · $building" else ""}空教室（第${s}-${e}节）",
+                "第 $week 周 · 点击立即联网查询并筛选${if (building.isNotBlank()) building else "全部楼栋"}空闲教室",
+                "route:classroom?day=${target.dayOfWeek.value}&start=$s&end=$e&week=$week&auto=1&building=$bParam",
+            )
+        }
+
+        if (raw.contains("哪天没课") || raw.contains("哪一天没课") || raw.contains("哪天课少") || raw.contains("哪天课最少") || raw.contains("什么时候没课")) {
+            val w = DateUtils.currentWeek(state.settings, state.semester.currentWeek)
+            val counts = (1..7).map { d ->
+                d to state.courses.count { c -> c.day == d && c.activeIn(w) }
+            }
+            val minCount = counts.minOf { it.second }
+            val freest = counts.filter { it.second == minCount }.joinToString("、") { "周" + "一二三四五六日"[it.first - 1] }
+            out += SearchHit("cmd:freetestday", "快捷指令",
+                "本周课最少/没课：$freest（$minCount 门）",
+                counts.joinToString("  ") { "周" + "一二三四五六日"[it.first - 1] + " " + it.second + "门" },
+                "route:timetable")
+        }
+
+        if (raw.contains("补周") || raw.contains("调休") || raw.contains("补星期")) {
+            val target = dayFromQuery(raw) ?: today
+            val effDay = HolidayAdjust.effectiveDayOfWeek(target, holidayRules, skipOfficialBreaks)
+            val desc = HolidayAdjust.describeRule(target, effDay, weekOverrides[target.toString()], state.settings, state.semester.currentWeek, skipOfficialBreaks)
+            out += SearchHit("cmd:holiday_rule", "快捷指令", desc,
+                "调休规则保存在本机，点击查看/修改放假与补课安排", "route:holiday_adjust")
+        }
+
+        if (raw.contains("还书") || raw.contains("借的书") || raw.contains("借阅到期") || (raw.contains("图书") && (raw.contains("到期") || raw.contains("还")))) {
+            val active = libraryBorrows.filter { !it.returned }.sortedBy { it.dueDate }
+            out += SearchHit("cmd:borrows", "快捷指令",
+                "在借 ${active.size} 本${active.firstOrNull()?.let { " · 最近应还 ${it.dueDate}" }.orEmpty()}",
+                active.take(5).joinToString("\n") { "· ${it.title}（${it.urgencyLabel()}）" }.ifBlank { "暂无记录，可去图书馆『我的借阅』粘贴导入" },
+                "route:library_borrow")
         }
 
         if (raw.contains("现在") && raw.contains("上") && raw.contains("课")) {
@@ -282,5 +407,5 @@ object GlobalSearch {
         return out
     }
 
-    val COMMANDS_HINTS = listOf("明天有什么课", "今天的课表", "还有几天放假", "还有多少作业", "绩点多少")
+    val COMMANDS_HINTS = listOf("明天有什么课", "明天 C 栋空教室", "本周哪天没课", "还有几天放假", "还有多少作业", "还书到期")
 }

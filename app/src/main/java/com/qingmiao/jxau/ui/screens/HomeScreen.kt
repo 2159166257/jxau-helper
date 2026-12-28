@@ -130,6 +130,10 @@ fun HomeScreen(
     onOpenSchoolCalendar: () -> Unit = onOpenCountdown,
     onOpenChanges: () -> Unit = onOpenServices,
     onOpenFitness: () -> Unit = onOpenServices,
+    onOpenNowClass: () -> Unit = onOpenServices,
+    onOpenHolidayAdjust: () -> Unit = onOpenServices,
+    onOpenSportsNotice: () -> Unit = onOpenServices,
+    onOpenCreditAudit: () -> Unit = onOpenServices,
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -259,6 +263,10 @@ fun HomeScreen(
                 onOpenSchoolCalendar = onOpenSchoolCalendar,
                 onOpenChanges = onOpenChanges,
                 onOpenFitness = onOpenFitness,
+                onOpenNowClass = onOpenNowClass,
+                onOpenHolidayAdjust = onOpenHolidayAdjust,
+                onOpenSportsNotice = onOpenSportsNotice,
+                onOpenCreditAudit = onOpenCreditAudit,
             )
         }
         item(key = "agenda") {
@@ -849,6 +857,10 @@ private fun QuickGrid(
     onOpenSchoolCalendar: () -> Unit = onOpenServices,
     onOpenChanges: () -> Unit = onOpenServices,
     onOpenFitness: () -> Unit = onOpenServices,
+    onOpenNowClass: () -> Unit = onOpenServices,
+    onOpenHolidayAdjust: () -> Unit = onOpenServices,
+    onOpenSportsNotice: () -> Unit = onOpenServices,
+    onOpenCreditAudit: () -> Unit = onOpenServices,
 ) {
     val items = listOf(
         QuickItem("空教室", Icons.Rounded.School, "空闲查询", onOpenClassroom),
@@ -861,8 +873,12 @@ private fun QuickGrid(
         QuickItem("校园码", Icons.Rounded.QrCode2, "官方码直达", onOpenCampusCode),
         QuickItem("教务处", Icons.Rounded.AccountBalanceWallet, "公告与选课", onOpenJwc),
         QuickItem("校历", Icons.Rounded.DateRange, "校历与假期", onOpenSchoolCalendar),
+        QuickItem("调休安排", Icons.Rounded.DateRange, "放假与补课", onOpenHolidayAdjust),
+        QuickItem("当前上课", Icons.Rounded.EventAvailable, "教室与胶囊", onOpenNowClass),
         QuickItem("调课提醒", Icons.Rounded.Notifications, "变动与闹钟", onOpenChanges),
         QuickItem("体测乐跑", Icons.Rounded.DirectionsRun, "国标自测", onOpenFitness),
+        QuickItem("体育通知", Icons.Rounded.EmojiEvents, "体测与场馆", onOpenSportsNotice),
+        QuickItem("学分审计", Icons.Rounded.School, "毕业缺口", onOpenCreditAudit),
     )
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),

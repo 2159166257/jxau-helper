@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -106,7 +108,13 @@ fun TimetableScreen(
     onDeleteCourse: (Course) -> Unit,
     onSync: () -> Unit,
     onOpenShare: () -> Unit = {},
+    onOpenHolidayAdjust: () -> Unit = {},
+    onOpenNowClass: () -> Unit = {},
 ) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
+    val holidayStore = remember { com.qingmiao.jxau.data.HolidayAdjustStore(appCtx) }
+    val holidayRules = remember(holidayStore) { if (holidayStore.enabled) holidayStore.rules() else emptyMap() }
+    val holidayWeeks = remember(holidayStore) { holidayStore.weekOverrides() }
     val totalWeeks = state.settings.totalWeeks.coerceAtLeast(1)
     val currentWeek = DateUtils.currentWeek(state.settings, state.semester.currentWeek)
     val week = (selectedWeek ?: currentWeek).coerceIn(1, totalWeeks)
@@ -124,12 +132,15 @@ fun TimetableScreen(
         weekChipState.animateScrollToItem((week - 3).coerceAtLeast(0).coerceAtMost(totalWeeks - 1))
     }
 
-    val days = remember(state.courses, state.settings, week, nowMinute, today) {
+    val days = remember(state.courses, state.settings, week, nowMinute, today, holidayRules, holidayWeeks, holidayStore.skipOfficialBreaks) {
         (1..7).map { day ->
             val date = DateUtils.dateFor(state.settings, week, day - 1)
+            if (date == null) return@map Triple(day, null, emptyList<DaySlot>())
             val isToday = date == today
-            val items = state.courses
-                .filter { it.day == day && it.activeIn(week) && it.start in 1..12 && it.end in it.start..12 }
+            val effDay = com.qingmiao.jxau.data.HolidayAdjust.effectiveDayOfWeek(date, holidayRules, holidayStore.skipOfficialBreaks)
+            val effWeek = com.qingmiao.jxau.data.HolidayAdjust.effectiveWeek(state.settings, state.semester.currentWeek, date, holidayWeeks)
+            val items = if (effDay == com.qingmiao.jxau.data.HolidayAdjust.OFF) emptyList() else state.courses
+                .filter { it.day == effDay && it.activeIn(effWeek) && it.start in 1..12 && it.end in it.start..12 }
                 .sortedWith(compareBy<Course> { it.start }.thenBy { it.end }.thenBy { it.name })
                 .map { course ->
                     val startText = state.settings.periodTimes.getOrNull(course.start - 1)?.start.orEmpty()
@@ -163,6 +174,10 @@ fun TimetableScreen(
                     "${state.semester.termName.ifBlank { "当前学期" }} · 第 $week 周"
                 },
                 trailing = {
+                    HeroIconButton(Icons.Rounded.DateRange, "调休与放假安排", onOpenHolidayAdjust)
+                    Spacer(Modifier.width(6.dp))
+                    HeroIconButton(Icons.Rounded.Notifications, "当前上课与胶囊", onOpenNowClass)
+                    Spacer(Modifier.width(6.dp))
                     HeroIconButton(Icons.Rounded.Share, "分享课表长图", onOpenShare)
                     Spacer(Modifier.width(6.dp))
                     HeroIconButton(Icons.Rounded.Tune, "同步教务数据", onSync, enabled = !syncing)

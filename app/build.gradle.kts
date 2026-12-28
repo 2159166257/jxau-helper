@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+tasks.withType<Test>().configureEach {
+    doFirst {
+        val homeDir = layout.buildDirectory.dir("robolectric-home").get().asFile
+        homeDir.mkdirs()
+        systemProperty("user.home", homeDir.absolutePath)
+    }
+}
+
 android {
     namespace = "com.qingmiao.jxau"
     compileSdk = 36
@@ -13,8 +21,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "2.19.0"
+        versionCode = 30
+        versionName = "2.20.0"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -40,6 +48,9 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
     // Windows 上 lintVital 的迁移缓存会触发 FileSystemException；发布构建跳过 lintVital，改由 CI 的 lintDebug 阻断。
     lint {
@@ -73,6 +84,8 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.1")

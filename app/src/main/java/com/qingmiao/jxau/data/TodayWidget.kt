@@ -49,7 +49,13 @@ class TodayWidget : GlanceAppWidget() {
             if (state == null) {
                 WidgetSnapshot("江农helper", "", emptyList(), "打开应用登录教务后显示今日课表", lifeSummary = "电量与快递暂无快照")
             } else {
-                buildWidgetSnapshot(state)
+                val hs = HolidayAdjustStore(context)
+                buildWidgetSnapshot(
+                    state,
+                    holidayRules = if (hs.enabled) hs.rules() else emptyMap(),
+                    weekOverrides = hs.weekOverrides(),
+                    skipOfficialBreaks = hs.enabled && hs.skipOfficialBreaks,
+                )
             }
         }
         provideContent { WidgetBody(context, snapshot, LocalSize.current) }

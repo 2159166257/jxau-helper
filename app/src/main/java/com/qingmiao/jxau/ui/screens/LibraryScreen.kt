@@ -36,6 +36,8 @@ import com.qingmiao.jxau.data.LibraryApi
 import com.qingmiao.jxau.data.LibraryBook
 import com.qingmiao.jxau.data.LibraryBookDetail
 import com.qingmiao.jxau.data.LibraryBookQuery
+import com.qingmiao.jxau.data.LibraryBorrowStore
+import com.qingmiao.jxau.data.NotificationCenter
 import com.qingmiao.jxau.data.LibraryFavoritesStore
 import com.qingmiao.jxau.data.LibraryHolding
 import com.qingmiao.jxau.data.LibraryLogic
@@ -56,6 +58,8 @@ import kotlinx.coroutines.withContext
 fun LibraryScreen(
     onDismiss: () -> Unit,
     onAddTodo: (TodoItem) -> Unit,
+    initialTab: Int = 0,
+    settings: com.qingmiao.jxau.data.AppSettings = com.qingmiao.jxau.data.AppSettings(),
 ) {
     val s = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -67,7 +71,7 @@ fun LibraryScreen(
 
     var query by remember { mutableStateOf("") }
     var field by remember { mutableStateOf(LibraryBookQuery.FIELD_KEYWORD) }
-    var tab by remember { mutableStateOf(0) } // 0 检索 1 找书清单 2 个人借阅说明
+    var tab by remember { mutableStateOf(initialTab) } // 0 检索 1 找书清单 2 个人借阅与到期提醒
     var searching by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var numFound by remember { mutableStateOf(0) }
@@ -505,6 +509,16 @@ fun LibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
+                        LibraryBorrowTabSection(
+                            settings = settings,
+                            onAddTodo = onAddTodo,
+                            onNotify = { toast(it) },
+                        )
+                    }
+                    item {
+                        LibrarySeatTimerCard(onNotify = { toast(it) })
+                    }
+                    item {
                         QmCard(Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("查「我的借阅 / 到期时间」", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -543,6 +557,43 @@ fun LibraryScreen(
             }
         }
     }
+}
+
+@Composable
+private fun LibraryBorrowTabSection(
+    settings: com.qingmiao.jxau.data.AppSettings,
+    onAddTodo: (TodoItem) -> Unit,
+    onNotify: (String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val store = remember { LibraryBorrowStore(ctx) }
+    var tick by remember { mutableStateOf(0) }
+    val records = remember(tick) { store.all() }
+    val remindDays = remember(tick) { store.remindDaysBefore }
+    LibraryBorrowPanel(
+        records = records,
+        remindDaysBefore = remindDays,
+        onRemindDaysChange = { d -> store.remindDaysBefore = d; tick++ },
+        onAddManual = { title, due ->
+            store.upsert(com.qingmiao.jxau.data.LibraryBorrowRecord(id = "b_${System.currentTimeMillis()}", title = title, dueDate = due))
+            tick++
+        },
+        onImportText = { text ->
+            val res = store.importParsed(com.qingmiao.jxau.data.LibraryBorrowParser.parse(text))
+            tick++
+            res
+        },
+        onMarkReturned = { id, returned -> store.markReturned(id, returned); tick++ },
+        onDelete = { id -> store.delete(id); tick++ },
+        onAddTodo = onAddTodo,
+        onNotify = { msg ->
+            runCatching {
+                val alerts = store.dueAlerts()
+                if (alerts.isNotEmpty()) NotificationCenter(ctx).postAlerts(alerts, System.currentTimeMillis(), settings)
+            }
+            onNotify(msg)
+        },
+    )
 }
 
 @Composable

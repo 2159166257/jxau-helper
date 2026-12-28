@@ -31,9 +31,15 @@ class NotificationCenter(private val context: Context) {
             description = "按精确时间提醒即将上课的课程、教室与剩余分钟数，不受普通免打扰时段限制"
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
+        val nowPlaying = NotificationChannel(CHANNEL_NOW_PLAYING, "当前上课与空教室胶囊", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "在状态栏持续显示当前上课教室或下一节推荐空教室，默认静音不震动"
+            setShowBadge(false)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        }
         manager.createNotificationChannel(alerts)
         manager.createNotificationChannel(sync)
         manager.createNotificationChannel(classAlarm)
+        manager.createNotificationChannel(nowPlaying)
     }
 
     /**
@@ -103,6 +109,7 @@ class NotificationCenter(private val context: Context) {
         const val CHANNEL_ALERTS = "jxau_alerts"
         const val CHANNEL_SYNC = "jxau_sync"
         const val CHANNEL_CLASS_ALARM = "jxau_class_alarm"
+        const val CHANNEL_NOW_PLAYING = "jxau_now_playing"
         const val EXTRA_ROUTE = "jxau_route"
         private const val MAX_PER_RUN = 6
     }

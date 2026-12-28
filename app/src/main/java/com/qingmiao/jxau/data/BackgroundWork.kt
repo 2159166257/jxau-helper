@@ -23,7 +23,7 @@ class JxauApplication : Application() {
         super.onCreate()
         NotificationCenter(this).ensureChannels()
         CrashLogBuffer.install(this)
-        BackgroundScheduler.scheduleAll(this)
+        runCatching { BackgroundScheduler.scheduleAll(this) }
     }
 }
 
@@ -57,7 +57,9 @@ object BackgroundScheduler {
     fun scheduleAll(context: Context) {
         scheduleDailyBackup(context)
         scheduleSync(context)
-        scheduleJwcSubscription(context)
+        runCatching { scheduleJwcSubscription(context) }
+        runCatching { scheduleSportsSubscription(context) }
+        runCatching { NowPlayingNotifier.scheduleNextIfEnabled(context) }
         runCatching { ClassAlarmScheduler(context).rescheduleFromLocalState() }
     }
 
@@ -274,6 +276,9 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                     )
                 }
             }
+        }
+        runCatching {
+            alerts += LibraryBorrowStore(context).dueAlerts().take(3)
         }
         NotificationCenter(context).postAlerts(alerts, now, current.settings)
         status.recordSuccess(SyncStatusStore.SOURCE_ALERTS, SyncStatusStore.DEFAULT_LABELS.getValue(SyncStatusStore.SOURCE_ALERTS))

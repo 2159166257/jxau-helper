@@ -97,6 +97,11 @@ import com.qingmiao.jxau.ui.screens.ScheduleChangesScreen
 import com.qingmiao.jxau.ui.screens.TimetableShareScreen
 import com.qingmiao.jxau.ui.screens.FitnessScreen
 import com.qingmiao.jxau.ui.screens.WelcomeScreen
+import com.qingmiao.jxau.ui.screens.HolidayAdjustScreen
+import com.qingmiao.jxau.ui.screens.NowClassScreen
+import com.qingmiao.jxau.ui.screens.LibraryBorrowScreen
+import com.qingmiao.jxau.ui.screens.SportsNoticeScreen
+import com.qingmiao.jxau.ui.screens.CreditAuditScreen
 import com.qingmiao.jxau.ui.theme.QingmiaoTheme
 import com.qingmiao.jxau.ui.theme.QmD
 
@@ -177,6 +182,14 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var shareTimetableVisible by rememberSaveable { mutableStateOf(false) }
             var fitnessVisible by rememberSaveable { mutableStateOf(false) }
             var jwcInitialNoticeId by rememberSaveable { mutableStateOf<String?>(null) }
+            var holidayAdjustVisible by rememberSaveable { mutableStateOf(false) }
+            var nowClassVisible by rememberSaveable { mutableStateOf(false) }
+            var libraryBorrowVisible by rememberSaveable { mutableStateOf(false) }
+            var sportsVisible by rememberSaveable { mutableStateOf(false) }
+            var creditAuditVisible by rememberSaveable { mutableStateOf(false) }
+            var sportsInitialNoticeId by rememberSaveable { mutableStateOf<String?>(null) }
+            var libraryInitialTab by rememberSaveable { mutableStateOf(0) }
+            var classroomParams by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
             val notifyToast: (String) -> Unit = { msg ->
                 android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_SHORT).show()
@@ -208,16 +221,28 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 shareTimetableVisible = false
                 fitnessVisible = false
                 jwcInitialNoticeId = null
+                holidayAdjustVisible = false
+                nowClassVisible = false
+                libraryBorrowVisible = false
+                sportsVisible = false
+                creditAuditVisible = false
+                sportsInitialNoticeId = null
+                libraryInitialTab = 0
+                classroomParams = emptyMap()
             }
 
             fun openRouteKey(rawKey: String) {
                 val cleaned = rawKey.removePrefix("route:")
                 val key = cleaned.substringBefore("?")
-                val param = cleaned.substringAfter("?", "").split("&")
-                    .firstNotNullOfOrNull { p ->
+                val paramsMap = cleaned.substringAfter("?", "").split("&")
+                    .mapNotNull { p ->
                         val kv = p.split("=", limit = 2)
-                        if (kv.size == 2 && kv[0] == "notice") kv[1] else null
-                    }
+                        if (kv.size == 2 && kv[0].isNotBlank()) {
+                            val decoded = runCatching { java.net.URLDecoder.decode(kv[1], "UTF-8") }.getOrDefault(kv[1])
+                            kv[0] to decoded
+                        } else null
+                    }.toMap()
+                val param = paramsMap["notice"]
                 resetSubPages()
                 when (key) {
                     "timetable" -> tabName = MainTab.TIMETABLE.name
@@ -228,13 +253,18 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "mine" -> tabName = MainTab.MINE.name
                     "home" -> tabName = MainTab.HOME.name
                     "jwc" -> { jwcInitialNoticeId = param; jwcVisible = true }
+                    "sports_notice", "sports", "sport" -> { sportsInitialNoticeId = param; sportsVisible = true }
                     "school_calendar", "calendar" -> schoolCalendarVisible = true
+                    "holiday_adjust", "holiday" -> holidayAdjustVisible = true
+                    "now_class", "current_class", "capsule" -> nowClassVisible = true
+                    "library_borrow", "borrow" -> libraryBorrowVisible = true
+                    "credit_audit", "credits" -> creditAuditVisible = true
                     "schedule_changes" -> changesVisible = true
                     "timetable_share" -> shareTimetableVisible = true
                     "fitness" -> fitnessVisible = true
                     "search" -> searchVisible = true
                     "xxt" -> xxtVisible = true
-                    "classrooms", "classroom" -> classroomVisible = true
+                    "classrooms", "classroom" -> { classroomParams = paramsMap; classroomVisible = true }
                     "parcels", "parcel" -> parcelsVisible = true
                     "ujing" -> ujingVisible = true
                     "campus_card" -> { campusCardTab = 1; campusCardVisible = true }
@@ -242,7 +272,10 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "electricity", "wanxiao" -> electricityVisible = true
                     "countdown" -> countdownVisible = true
                     "backup" -> backupVisible = true
-                    "library" -> libraryVisible = true
+                    "library" -> {
+                        libraryInitialTab = paramsMap["tab"]?.let { t -> if (t == "borrow") 2 else t.toIntOrNull() } ?: 0
+                        libraryVisible = true
+                    }
                     "services" -> servicesVisible = true
                     "diagnostics" -> diagnosticVisible = true
                     "privacy" -> privacyVisible = true
@@ -427,6 +460,14 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onToggleFavoriteBuilding = vm::toggleFavoriteBuilding,
                         onToggleFavoriteRoom = vm::toggleFavoriteRoom,
                         onDismiss = { classroomVisible = false },
+                        initialDay = classroomParams["day"]?.toIntOrNull(),
+                        initialStart = classroomParams["start"]?.toIntOrNull(),
+                        initialEnd = classroomParams["end"]?.toIntOrNull(),
+                        initialWeek = classroomParams["week"]?.toIntOrNull(),
+                        initialBuilding = classroomParams["building"]?.takeIf { it.isNotBlank() },
+                        initialRoom = classroomParams["room"]?.takeIf { it.isNotBlank() },
+                        autoQuery = classroomParams["auto"] == "1",
+                        autoQueryKey = classroomParams.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" },
                     )
                 }
                 huishuiVisible -> {
@@ -463,6 +504,8 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     LibraryScreen(
                         onDismiss = { libraryVisible = false },
                         onAddTodo = { vm.saveTodo(it) },
+                        initialTab = libraryInitialTab,
+                        settings = ui.persisted.settings,
                     )
                 }
                 servicesVisible -> {
@@ -532,6 +575,53 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onNotify = notifyToast,
                     )
                 }
+                holidayAdjustVisible -> {
+                    BackHandler { holidayAdjustVisible = false }
+                    HolidayAdjustScreen(
+                        settings = ui.persisted.settings,
+                        courses = ui.persisted.courses,
+                        onBack = { holidayAdjustVisible = false },
+                        onNotify = notifyToast,
+                        onOpenSchoolCalendar = { holidayAdjustVisible = false; schoolCalendarVisible = true },
+                    )
+                }
+                nowClassVisible -> {
+                    BackHandler { nowClassVisible = false }
+                    NowClassScreen(
+                        state = ui.persisted,
+                        onBack = { nowClassVisible = false },
+                        onNotify = notifyToast,
+                        onOpenClassroom = { key -> openRouteKey(key) },
+                        onOpenHolidayAdjust = { nowClassVisible = false; holidayAdjustVisible = true },
+                    )
+                }
+                libraryBorrowVisible -> {
+                    BackHandler { libraryBorrowVisible = false }
+                    LibraryBorrowScreen(
+                        state = ui.persisted,
+                        onBack = { libraryBorrowVisible = false },
+                        onNotify = notifyToast,
+                        onAddTodo = { todo -> vm.saveTodo(todo); notifyToast("已加入待办：${todo.title}") },
+                    )
+                }
+                sportsVisible -> {
+                    BackHandler { sportsVisible = false }
+                    SportsNoticeScreen(
+                        settings = ui.persisted.settings,
+                        onToggleSportAlert = { on -> vm.setAlertKind("sport", on) },
+                        onBack = { sportsVisible = false },
+                        onNotify = notifyToast,
+                        initialNoticeId = sportsInitialNoticeId,
+                    )
+                }
+                creditAuditVisible -> {
+                    BackHandler { creditAuditVisible = false }
+                    CreditAuditScreen(
+                        state = ui.persisted,
+                        onBack = { creditAuditVisible = false },
+                        onNotify = notifyToast,
+                    )
+                }
                 else -> {
                     BackHandler(enabled = tab != MainTab.HOME) { tabName = MainTab.HOME.name }
                     MainScaffold(
@@ -584,6 +674,10 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenScheduleChanges = { changesVisible = true },
                         onOpenShareTimetable = { shareTimetableVisible = true },
                         onOpenFitness = { fitnessVisible = true },
+                        onOpenHolidayAdjust = { openRouteKey("holiday_adjust") },
+                        onOpenNowClass = { openRouteKey("now_class") },
+                        onOpenSportsNotice = { openRouteKey("sports_notice") },
+                        onOpenCreditAudit = { openRouteKey("credit_audit") },
                     )
                 }
             }
@@ -662,6 +756,10 @@ private fun MainScaffold(
     onOpenScheduleChanges: () -> Unit = onOpenServices,
     onOpenShareTimetable: () -> Unit = onOpenServices,
     onOpenFitness: () -> Unit = onOpenServices,
+    onOpenHolidayAdjust: () -> Unit = onOpenServices,
+    onOpenNowClass: () -> Unit = onOpenServices,
+    onOpenSportsNotice: () -> Unit = onOpenServices,
+    onOpenCreditAudit: () -> Unit = onOpenServices,
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -717,6 +815,10 @@ private fun MainScaffold(
                     onOpenSchoolCalendar = onOpenSchoolCalendar,
                     onOpenChanges = onOpenScheduleChanges,
                     onOpenFitness = onOpenFitness,
+                    onOpenNowClass = onOpenNowClass,
+                    onOpenHolidayAdjust = onOpenHolidayAdjust,
+                    onOpenSportsNotice = onOpenSportsNotice,
+                    onOpenCreditAudit = onOpenCreditAudit,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
                     state = state,
@@ -728,12 +830,15 @@ private fun MainScaffold(
                     onDeleteCourse = { vm.deleteCourse(it.id) },
                     onSync = vm::sync,
                     onOpenShare = onOpenShareTimetable,
+                    onOpenHolidayAdjust = onOpenHolidayAdjust,
+                    onOpenNowClass = onOpenNowClass,
                 )
                 MainTab.GRADES -> GradesScreen(
                     state = state,
                     syncing = ui.syncing,
                     onSync = vm::sync,
                     onLogin = vm::openLogin,
+                    onOpenCreditAudit = onOpenCreditAudit,
                     onSetTargetCredits = vm::setTargetCredits,
                 )
                 MainTab.LIFE -> LifeScreen(

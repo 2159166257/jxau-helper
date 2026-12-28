@@ -50,8 +50,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.GlobalSearch
+import com.qingmiao.jxau.data.HolidayAdjustStore
 import com.qingmiao.jxau.data.JwcNoticeStore
+import com.qingmiao.jxau.data.LibraryBorrowStore
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.SportsNoticeStore
 import com.qingmiao.jxau.data.SearchHit
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.theme.QmD
@@ -83,8 +86,18 @@ fun GlobalSearchScreen(
     }
 
     val jwcNotices = remember { runCatching { JwcNoticeStore(ctx).cached().take(120) }.getOrDefault(emptyList()) }
-    val hits: List<SearchHit> = remember(query, state, jwcNotices) {
-        runCatching { GlobalSearch.search(query, state, jwcNotices, 45) }.getOrDefault(emptyList())
+    val sportsNotices = remember { runCatching { SportsNoticeStore(ctx).cached().take(80) }.getOrDefault(emptyList()) }
+    val libraryBorrows = remember { runCatching { LibraryBorrowStore(ctx).all() }.getOrDefault(emptyList()) }
+    val holidayStore = remember { HolidayAdjustStore(ctx) }
+    val holidayRules = remember { if (holidayStore.enabled) holidayStore.rules() else emptyMap() }
+    val weekOverrides = remember { holidayStore.weekOverrides() }
+    val skipOfficialBreaks = remember { holidayStore.enabled && holidayStore.skipOfficialBreaks }
+    val hits: List<SearchHit> = remember(query, state, jwcNotices, sportsNotices, libraryBorrows, holidayRules, weekOverrides, skipOfficialBreaks) {
+        runCatching {
+            GlobalSearch.search(
+                query, state, jwcNotices, 45, holidayRules, weekOverrides, skipOfficialBreaks, libraryBorrows, sportsNotices,
+            )
+        }.getOrDefault(emptyList())
     }
 
     val trimmed = query.trim()
