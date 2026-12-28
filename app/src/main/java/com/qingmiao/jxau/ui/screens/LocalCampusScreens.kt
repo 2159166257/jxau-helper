@@ -40,6 +40,7 @@ import com.qingmiao.jxau.ui.components.BarcodeImage
 import com.google.zxing.BarcodeFormat
 import com.qingmiao.jxau.data.WanxiaoRoom
 import com.qingmiao.jxau.data.EnergyRoom
+import com.qingmiao.jxau.data.LightingNode
 import com.qingmiao.jxau.ui.PowerUi
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
@@ -166,6 +167,16 @@ fun ElectricityScreen(
     onDelete: (String) -> Unit,
     onThreshold: (Double) -> Unit,
     onDismiss: () -> Unit,
+    onEnergyDirect: (String) -> Unit = {},
+    onEnergyCostType: (Int) -> Unit = {},
+    onLightingLoadAreas: (Boolean) -> Unit = {},
+    onLightingSelectArea: (LightingNode, Boolean) -> Unit = { _, _ -> },
+    onLightingSelectBuilding: (LightingNode, Boolean) -> Unit = { _, _ -> },
+    onLightingSelectLevel: (LightingNode, Boolean) -> Unit = { _, _ -> },
+    onLightingSelectRoom: (LightingNode) -> Unit = {},
+    onLightingRefresh: () -> Unit = {},
+    onLightingParseLink: (String) -> Unit = {},
+    initialFocus: String = "",
 ) {
     val threshold = state.lifeSettings.lowBalanceThreshold
     val autoReadings = state.electricityReadings.filter { it.unit == "kWh" }
@@ -189,9 +200,231 @@ fun ElectricityScreen(
     var energyPhone by rememberSaveable(state.lifeSettings.energyPhone) { mutableStateOf(state.lifeSettings.energyPhone) }
     var balanceText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf(when (initialFocus) { "aircon", "energy" -> "aircon"; "lighting" -> "lighting"; else -> "all" }) }
+    LaunchedEffect(initialFocus) { section = when (initialFocus) { "aircon", "energy" -> "aircon"; "lighting" -> "lighting"; else -> "all" } }
+    var showLegacy by rememberSaveable { mutableStateOf(false) }
+    var energyLinkText by rememberSaveable { mutableStateOf("") }
+    var showEnergyLink by rememberSaveable { mutableStateOf(false) }
+    var lightingLinkText by rememberSaveable { mutableStateOf("") }
+    var showLightingLink by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { onLightingLoadAreas(false) }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PageHero("宿舍电费", "完美校园智能水电自动查询 · 趋势与低余额提醒", onBack = onDismiss)
+        PageHero("宿舍电费", "空调电费（智慧能源）· 照明电费（云缴费免登录）", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                FilterChip(selected = section == "all", onClick = { section = "all" }, label = { Text("全部") })
+                FilterChip(selected = section == "aircon", onClick = { section = "aircon" }, label = { Text("空调电费") })
+                FilterChip(selected = section == "lighting", onClick = { section = "lighting" }, label = { Text("照明电费") })
+            }
+
+            if (section == "aircon" || section == "all") {
+                QmCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("空调电费（江农智慧能源）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("宿舍空调计费平台 · 按绑定手机号查询，也支持公众号链接直查", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), modifier = Modifier.padding(top = 2.dp))
+                            }
+                            Pill("空调", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = energyPhone,
+                            onValueChange = { energyPhone = it.take(80) },
+                            label = { Text("绑定手机号（或粘贴公众号链接）") },
+                            placeholder = { Text("11 位手机号（非学号）") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(9.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Button(onClick = { onEnergyQuery(energyPhone) }, enabled = !power.energyBusy && energyPhone.isNotBlank(), shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(46.dp)) {
+                                if (power.energyBusy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)) }
+                                Text(if (power.energyBusy) "查询中…" else "查询空调电费", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(onClick = onEnergyRefresh, enabled = !power.energyBusy, shape = RoundedCornerShape(14.dp)) { Text("刷新") }
+                        }
+                        TextButton(onClick = { showEnergyLink = !showEnergyLink }, modifier = Modifier.padding(top = 2.dp)) {
+                            Text(if (showEnergyLink) "收起「链接直查（免手机号）」" else "不知道绑定手机号？点这里用公众号链接直查", fontSize = 12.sp)
+                        }
+                        if (showEnergyLink) {
+                            Spacer(Modifier.height(4.dp))
+                            OutlinedTextField(value = energyLinkText, onValueChange = { energyLinkText = it.take(500) }, label = { Text("粘贴含 roomId 和 userId 的链接或文本") }, minLines = 2, maxLines = 4, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = { onEnergyDirect(energyLinkText) }, enabled = energyLinkText.isNotBlank() && !power.energyBusy, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("识别链接并查询空调", fontWeight = FontWeight.SemiBold) }
+                        }
+                        power.energyMessage?.let { msg ->
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(10.dp), lineHeight = 18.sp)
+                            }
+                        }
+                        if (power.energyRooms.size > 1 || (power.energyRooms.size == 1 && power.energy == null)) {
+                            Spacer(Modifier.height(9.dp)); Text("选择要查询的空调房间", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            power.energyRooms.forEach { room ->
+                                val selected = power.energy?.roomName == room.fullName
+                                Surface(onClick = { onEnergySelectRoom(room) }, enabled = !power.energyBusy, shape = RoundedCornerShape(13.dp), color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) {
+                                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(room.fullName.ifBlank { room.roomName }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        if (selected) Pill("当前", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+                                    }
+                                }
+                            }
+                        }
+                        power.energy?.let { e ->
+                            Spacer(Modifier.height(12.dp)); HorizontalDivider(); Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(e.roomName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Pill("计费类型 ${e.costType}", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("剩余电量", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text("${"%.2f".format(e.capacityKwh)} 度", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    }
+                                }
+                                Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("账户余额", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(yuan(e.balanceYuan), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("${e.monthLabel.ifBlank { "本月" }}空调用量：${"%.2f".format(e.monthKwh)} 度 · 电费 ${yuan(e.monthCost)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(10.dp))
+                            Text("切换计费类型核对月用量（不同楼栋编码可能不同）：", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                (0..3).forEach { ct ->
+                                    FilterChip(selected = power.energyCostType == ct, onClick = { onEnergyCostType(ct) }, label = { Text("计费 $ct", fontSize = 11.sp) })
+                                }
+                            }
+                            if (e.sixMonth.size > 1) {
+                                Spacer(Modifier.height(12.dp))
+                                Text("近 ${e.sixMonth.size} 个月用量趋势（度）", style = MaterialTheme.typography.labelMedium, color = QmD.sub(), fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(6.dp))
+                                val maxM = e.sixMonth.maxOfOrNull { it.second }?.coerceAtLeast(0.1) ?: 1.0
+                                Row(Modifier.fillMaxWidth().height(112.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                                    e.sixMonth.forEach { (label, v) ->
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("${"%.0f".format(v)}", style = MaterialTheme.typography.labelSmall, color = QmD.sub(), fontSize = 9.sp)
+                                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                                                Box(Modifier.fillMaxWidth(0.72f).height((86 * (v / maxM)).coerceAtLeast(2.0).dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)))
+                                            }
+                                            Text(label.takeLast(5), style = MaterialTheme.typography.labelSmall, color = QmD.sub(), fontSize = 9.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text("说明：空调电费平台按绑定手机号识别用户，不直接支持学号登录。忘记绑定手机号时可在「江农智慧能源」公众号复制房间链接粘贴到上方；绑定成功后本机记住房间与 userId，以后点「刷新」直接更新。只读查询，不执行充值。", style = MaterialTheme.typography.labelSmall, color = QmD.sub(), modifier = Modifier.padding(top = 10.dp), lineHeight = 17.sp)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+
+            if (section == "lighting" || section == "all") {
+                QmCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("照明电费（云缴费）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("免登录 · 免手机号 · 免密码，按校区楼栋楼层房间点选即查", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), modifier = Modifier.padding(top = 2.dp))
+                            }
+                            Pill("免登录", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+                        }
+                        if (power.lightingBinding.isBound) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(power.lightingBinding.roomName.ifBlank { "已绑定照明房间" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
+                                            Text(power.lightingBinding.fullLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(power.lightingKwh?.let { "${"%.2f".format(it)} 度" } ?: "查询中…", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer, fontFamily = QmMono)
+                                            if (power.lightingUpdatedAt > 0L) Text("更新于 ${DateUtils.formatTimestampFull(power.lightingUpdatedAt).takeLast(11)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 9.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                Button(onClick = onLightingRefresh, enabled = !power.lightingBusy, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("刷新照明读数", fontWeight = FontWeight.Bold) }
+                                OutlinedButton(onClick = { onLightingLoadAreas(true) }, enabled = !power.lightingBusy, shape = RoundedCornerShape(12.dp)) { Text("刷新校区") }
+                            }
+                        } else {
+                            Spacer(Modifier.height(6.dp))
+                            Text("按下面 ① → ② → ③ → ④ 依次点选，点选房间后自动绑定并查询剩余电量：", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), modifier = Modifier.padding(top = 4.dp))
+                        }
+
+                        if (power.lightingBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("① 校区（项目：${power.lightingBinding.payProId}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onLightingLoadAreas(true) }, enabled = !power.lightingBusy) { Text("刷新", fontSize = 11.sp) }
+                        }
+                        if (power.lightingAreas.isEmpty() && !power.lightingBusy) {
+                            Text("校区列表未加载，点右上「刷新」拉取校区列表", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
+                        } else {
+                            LightingOptionGrid(power.lightingAreas, power.lightingArea?.id, columns = 3) { a -> onLightingSelectArea(a, false) }
+                        }
+
+                        if (power.lightingArea != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("② 楼栋（${power.lightingArea?.name.orEmpty()}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            if (power.lightingBuildings.isEmpty() && !power.lightingBusy) {
+                                Text("该校区暂无楼栋数据，可切换其他校区或稍后重试", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
+                            } else {
+                                LightingOptionGrid(power.lightingBuildings, power.lightingBuild?.id, columns = 3) { b -> onLightingSelectBuilding(b, false) }
+                            }
+                        }
+
+                        if (power.lightingBuild != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("③ 楼层（${power.lightingBuild?.name.orEmpty()}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            if (power.lightingLevels.isEmpty() && !power.lightingBusy) {
+                                Text("该楼栋暂无楼层数据", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
+                            } else {
+                                LightingOptionGrid(power.lightingLevels, power.lightingLevel?.id, columns = 3) { lv -> onLightingSelectLevel(lv, false) }
+                            }
+                        }
+
+                        if (power.lightingLevel != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("④ 房间（${power.lightingLevel?.name.orEmpty()} · 共 ${power.lightingRooms.size} 间）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            if (power.lightingRooms.isEmpty() && !power.lightingBusy) {
+                                Text("该楼层暂无房间数据", style = MaterialTheme.typography.labelSmall, color = QmD.sub())
+                            } else {
+                                LightingOptionGrid(power.lightingRooms, power.lightingBinding.roomVerify.takeIf { power.lightingRooms.any { r -> r.id == power.lightingBinding.roomVerify } }, columns = 4) { r -> onLightingSelectRoom(r) }
+                            }
+                        }
+
+                        power.lightingMessage?.let { msg ->
+                            val isProgress = msg.endsWith("…") || msg.endsWith("中")
+                            Surface(shape = RoundedCornerShape(12.dp), color = if (isProgress) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                Text(msg, style = MaterialTheme.typography.bodySmall, color = if (isProgress) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(10.dp), lineHeight = 18.sp)
+                            }
+                        }
+
+                        TextButton(onClick = { showLightingLink = !showLightingLink }) {
+                            Text(if (showLightingLink) "收起「粘贴链接 / roomverify 直查」" else "或粘贴完美校园照明缴费链接一键绑定", fontSize = 12.sp)
+                        }
+                        if (showLightingLink) {
+                            OutlinedTextField(value = lightingLinkText, onValueChange = { lightingLinkText = it.take(500) }, label = { Text("缴费链接（含 payProId / roomverify）") }, minLines = 2, maxLines = 4, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(6.dp))
+                            Button(onClick = { onLightingParseLink(lightingLinkText) }, enabled = lightingLinkText.isNotBlank() && !power.lightingBusy, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) { Text("识别链接并查询") }
+                        }
+                        Text("照明走完美校园云缴费公开网关（默认江农 284 学生照明项目 6990），与空调平台是两套独立电表。已加载的楼栋/楼层列表缓存在本机，减少请求频率，避免触发平台防刷。读数自动进入趋势统计与低余额后台提醒。", style = MaterialTheme.typography.labelSmall, color = QmD.sub(), modifier = Modifier.padding(top = 6.dp), lineHeight = 17.sp)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+
+            if (section == "all") {
             Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(), color = QmD.card(), border = BorderStroke(1.dp, QmD.border())) {
                 Column(Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Bolt, null, tint = QmD.accent(), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("POWER · ${if (usingKwh) "剩余电量" else "当前记录余额"}", color = QmD.sub(), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono) }
@@ -215,7 +448,7 @@ fun ElectricityScreen(
                     if (insight.updatedAt > 0) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "上次成功更新 ${DateUtils.formatTimestampFull(insight.updatedAt)}" + if (insight.source == "energy") " · 智慧能源" else " · 完美校园",
+                            "上次成功更新 ${DateUtils.formatTimestampFull(insight.updatedAt)}" + when (insight.source) { "energy" -> " · 空调电费"; "lighting" -> " · 照明电费"; else -> " · 完美校园" },
                             style = MaterialTheme.typography.labelSmall, color = QmD.sub(),
                         )
                     }
@@ -342,41 +575,13 @@ fun ElectricityScreen(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            QmCard(Modifier.fillMaxWidth()) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text("江农智慧能源 · 自动查询", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("绑定手机号查询空调 / 照明电费 · 只读，不提供充值", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)) }
-                        Pill("推荐", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(value = energyPhone, onValueChange = { energyPhone = it.filter(Char::isDigit).take(11) }, label = { Text("智慧能源平台绑定手机号") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(9.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Button(onClick = { onEnergyQuery(energyPhone) }, enabled = !power.energyBusy && energyPhone.length == 11, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(46.dp)) { if (power.energyBusy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)) }; Text(if (power.energyBusy) "查询中…" else "绑定并查询", fontWeight = FontWeight.Bold) }
-                        OutlinedButton(onClick = onEnergyRefresh, enabled = !power.energyBusy, shape = RoundedCornerShape(14.dp)) { Text("刷新") }
-                    }
-                    power.energyMessage?.let { msg -> Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 9.dp)) { Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(10.dp), lineHeight = 18.sp) } }
-                    if (power.energyRooms.size > 1 || (power.energyRooms.size == 1 && power.energy == null && power.energyMessage?.contains("多") == true)) {
-                        Spacer(Modifier.height(9.dp)); Text("选择要查询的房间", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        power.energyRooms.forEach { room ->
-                            val selected = (power.energy?.roomName ?: state.lifeSettings.energyRoomName) == room.fullName
-                            Surface(onClick = { onEnergySelectRoom(room) }, enabled = !power.energyBusy, shape = RoundedCornerShape(13.dp), color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 7.dp)) { Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text(room.fullName.ifBlank { room.roomName }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold); if (selected) Pill("当前", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) } }
-                        }
-                    }
-                    power.energy?.let { e ->
-                        Spacer(Modifier.height(12.dp)); HorizontalDivider(); Spacer(Modifier.height(10.dp))
-                        Text(e.roomName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text("剩余电量", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer); Text("${"%.2f".format(e.capacityKwh)} 度", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer) } }
-                            Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text("账户余额", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(yuan(e.balanceYuan), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) } }
-                        }
-                        Spacer(Modifier.height(8.dp)); Text("${e.monthLabel.ifBlank { "本月" }}用量：${"%.2f".format(e.monthKwh)} 度 · 电费 ${yuan(e.monthCost)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(3.dp)); Text("计费类型 ${e.costType} · 余额为房间总余额，计费类型影响用量统计；空调与照明具体余额以官方平台为准。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
-                    }
-                    Text("江农智慧能源平台为 HTTP 接口，仅查询本人绑定房间，不发送学校密码；自动读数按天保存在本机并参与低余额阈值计算。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 9.dp), lineHeight = 17.sp)
+            } // end if (section == "all") 统计与月账单
+            if (section == "all") {
+                Row(Modifier.fillMaxWidth().clickable { showLegacy = !showLegacy }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (showLegacy) "收起旧版学号水电接口（已不稳定）" else "展开旧版学号接口（完美校园 SWAE，已不稳定 · 备用）", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), modifier = Modifier.weight(1f))
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            if (showLegacy && section == "all") {
             QmCard(Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -432,6 +637,7 @@ fun ElectricityScreen(
                     Text("查询只读取数据，不会充值或修改电表。自动读数按天保存在本机；开启后台同步后约每 6 小时尝试刷新一次（需系统允许后台运行），电量偏低时由本地通知提醒。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp), lineHeight = 17.sp)
                 }
             }
+            } // end showLegacy
             Spacer(Modifier.height(14.dp))
             QmCard(Modifier.fillMaxWidth()) {
                 Column {
@@ -458,13 +664,50 @@ fun ElectricityScreen(
             state.electricityReadings.sortedByDescending { it.recordedAt }.forEach { r ->
                 QmCard(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(if (r.unit == "kWh") "${"%.2f".format(r.balance)} 度" else yuan(r.balance), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (r.balance <= threshold) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary); Text((if (r.source == "wanxiao") "完美校园自动 · " else "") + DateUtils.formatTimestampFull(r.recordedAt) + if (r.note.isNotBlank()) " · ${r.note}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Column(Modifier.weight(1f)) { Text(if (r.unit == "kWh") "${"%.2f".format(r.balance)} 度" else yuan(r.balance), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (r.balance <= threshold) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary); Text((when (r.source) { "wanxiao" -> "完美校园自动 · "; "lighting" -> "照明自动 · "; "energy" -> "空调自动 · "; else -> "" }) + DateUtils.formatTimestampFull(r.recordedAt) + if (r.note.isNotBlank()) " · ${r.note}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (r.balance <= threshold) Pill("低余额", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                         IconButton(onClick = { onDelete(r.id) }) { Icon(Icons.Rounded.Delete, "删除读数", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
             Text("自动读数来自完美校园 / 智慧能源只读接口，按天保存在本机；手动记录作为备用。趋势与月底预测按相邻读数与每日用量估算，仅供参考，以学校实际结算为准。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 28.dp), lineHeight = 17.sp)
+        }
+    }
+}
+
+/** 照明四级选择网格：选中高亮实心主题色，未选中浅色卡片，等宽对齐。 */
+@Composable
+private fun LightingOptionGrid(
+    items: List<LightingNode>,
+    selectedId: String?,
+    columns: Int,
+    onPick: (LightingNode) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        items.chunked(columns).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowItems.forEach { item ->
+                    val selected = item.id == selectedId
+                    Surface(
+                        onClick = { onPick(item) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            item.name,
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }

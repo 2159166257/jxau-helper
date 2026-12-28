@@ -4,8 +4,20 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.20.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.21.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.21.0：空调电费与照明电费彻底拆开，照明支持免登录四级点选
+
+`versionCode 31 / versionName 2.21.0`。沿用 v2.5.1 起不变的发布签名证书，可直接覆盖安装。
+
+- **修复「只有电费、没有空调」的入口与校验问题**：此前电费页把空调叫「江农智慧能源 · 自动查询」，且手机号输入框限制 11 位数字导致粘贴链接/填错长度时按钮不可用，还夹杂已不稳定的「学号走完美校园智能水电（SWAE）」入口。v2.21.0 将「宿舍电费」页顶栏拆成 **全部 / 空调电费 / 照明电费** 三个独立页签，并在服务大厅、全局搜索新增「空调电费」「照明电费」直达入口（支持口令「空调电费」「照明电费」）。
+- **空调电费（江农智慧能源 `jxnd.czrxdzonline.cn`）**：明确说明空调平台绑定的是 **手机号（不是学号）**；手机号输入框现在支持直接粘贴公众号房间链接或文本自动提取手机号。新增 **「链接直查（免手机号）」**：粘贴含 `roomId` 与 `userId` 的公众号链接即可直接查剩余电量与余额，绑定后本机记住 `userId`、`roomId` 和计费类型，之后点「刷新」无需再填手机号；新增计费类型 `0–3` 切换与 **近 6 个月空调用量柱状图**（`getSixMonthValue`）。
+- **照明电费（云缴费网关，免登录、免手机号、免密码）**：实测江农学生照明项目 `payProId=6990`（`schoolCode=284`）在完美校园云缴费网关可直接读取，新增原生客户端 `CloudLightingApi`：按 **①校区 → ②楼栋 → ③楼层 → ④房间** 四级点选（内置江农「北区宿舍照明 / 东区学生照明 / 南区学生照明」及 14 个北区楼栋等真实数据），点选房间即自动绑定并查询剩余电量（`samllProgramGetRoomState` 的 `quantity`，单位度）。支持中文楼层（一层…十二层）与楼栋编号（`rx51 < rx52 < rx510`）自然排序；楼栋/楼层列表本地缓存，客户端全局节流（默认 ≥2.5 秒间隔）并在遇到防刷「系统繁忙」时退避重试，减少触发频率限制；另支持粘贴缴费链接一键提取 `payProId` / `roomverify`。
+- **数据统一联动与后台提醒**：照明和空调读数均写入统一的 `electricitySnapshots`（`source = "lighting"` / `"energy"`）与 `electricityReadings`，自动进入趋势统计、月账单和低余额提醒；后台同步（`BackgroundWork`）在无教务/完美校园学号凭据时也会照常刷新已绑定的照明或空调房间并触发本地低余额通知。
+- **旧接口降级收纳**：失效的「完美校园智能水电（SWAE 按学号加密查询）」收纳在电费页底部「旧版学号接口（已不稳定）」折叠区保留兼容，不再干扰主流程。
+- **DNS 容错与网络错误提示**：`CloudLightingApi` 统一使用 OkHttp 客户端，并新增 `AlidnsDohDns`（`data/AlidnsDoh.kt`）：优先走系统 DNS，仅在解析失败时自动回退阿里公共 DNS 的 IP 直连 DoH（`223.5.5.5` / `1.12.12.12`），解决部分校园网/代理/VPN 环境下默认 DNS 返回空应答导致照明查询「未知主机」的问题；断网/超时/DNS 失败分别给出明确中文提示。
+- **验证**：新增 `ReleaseV221Test` 6 组契约测试（MockWebServer 验证四级联选与状态查询的请求字段、`samllProgram` 上游拼写、防刷退避重试、节流解析、空调手机号/链接/ID 直查、快照联动与设置持久化），连同全量 JVM 单测与 Android Lint 一并跑通。
 
 ## v2.20.0：当前上课胶囊、调休日历、图书借阅与座位、体育部通知、毕业学分审计
 

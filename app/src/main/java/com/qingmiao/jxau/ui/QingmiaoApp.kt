@@ -161,6 +161,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var ujingVisible by rememberSaveable { mutableStateOf(false) }
             var parcelsVisible by rememberSaveable { mutableStateOf(false) }
             var electricityVisible by rememberSaveable { mutableStateOf(false) }
+            var electricityFocus by rememberSaveable { mutableStateOf("") }
             var countdownVisible by rememberSaveable { mutableStateOf(false) }
             var xxtVisible by rememberSaveable { mutableStateOf(false) }
             var classroomVisible by rememberSaveable { mutableStateOf(false) }
@@ -269,7 +270,9 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "ujing" -> ujingVisible = true
                     "campus_card" -> { campusCardTab = 1; campusCardVisible = true }
                     "campus_code" -> { campusCardTab = 0; campusCardVisible = true }
-                    "electricity", "wanxiao" -> electricityVisible = true
+                    "electricity", "wanxiao" -> { electricityFocus = paramsMap["focus"].orEmpty(); electricityVisible = true }
+                    "aircon", "ac_electricity" -> { electricityFocus = "aircon"; electricityVisible = true }
+                    "lighting", "light_electricity" -> { electricityFocus = "lighting"; electricityVisible = true }
                     "countdown" -> countdownVisible = true
                     "backup" -> backupVisible = true
                     "library" -> {
@@ -438,7 +441,30 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 }
                 electricityVisible -> {
                     BackHandler { electricityVisible = false }
-                    ElectricityScreen(state = ui.persisted, power = ui.power, onQuery = vm::wanxiaoQuery, onRefresh = vm::wanxiaoRefresh, onSelectRoom = vm::wanxiaoSelectRoom, onEnergyQuery = vm::energyQuery, onEnergyRefresh = vm::energyRefresh, onEnergySelectRoom = vm::energySelectRoom, onAdd = vm::addElectricityReading, onDelete = vm::deleteElectricityReading, onThreshold = vm::setLowBalanceThreshold, onDismiss = { electricityVisible = false })
+                    ElectricityScreen(
+                        state = ui.persisted,
+                        power = ui.power,
+                        onQuery = vm::wanxiaoQuery,
+                        onRefresh = vm::wanxiaoRefresh,
+                        onSelectRoom = vm::wanxiaoSelectRoom,
+                        onEnergyQuery = vm::energyQuery,
+                        onEnergyRefresh = vm::energyRefresh,
+                        onEnergySelectRoom = vm::energySelectRoom,
+                        onAdd = vm::addElectricityReading,
+                        onDelete = vm::deleteElectricityReading,
+                        onThreshold = vm::setLowBalanceThreshold,
+                        onDismiss = { electricityVisible = false },
+                        onEnergyDirect = vm::energyQueryDirectText,
+                        onEnergyCostType = vm::energySetCostType,
+                        onLightingLoadAreas = { force -> vm.initLightingDefaults(); if (force || ui.power.lightingAreas.isEmpty()) vm.lightingLoadAreas(force) },
+                        onLightingSelectArea = vm::lightingSelectArea,
+                        onLightingSelectBuilding = vm::lightingSelectBuilding,
+                        onLightingSelectLevel = vm::lightingSelectLevel,
+                        onLightingSelectRoom = vm::lightingSelectRoom,
+                        onLightingRefresh = vm::lightingRefresh,
+                        onLightingParseLink = vm::lightingParseLink,
+                        initialFocus = electricityFocus,
+                    )
                 }
                 countdownVisible -> {
                     BackHandler { countdownVisible = false }

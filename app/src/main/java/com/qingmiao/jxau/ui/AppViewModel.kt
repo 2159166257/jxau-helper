@@ -54,6 +54,10 @@ import com.qingmiao.jxau.data.WanxiaoRoom
 import com.qingmiao.jxau.data.JxauEnergyApi
 import com.qingmiao.jxau.data.EnergyRoom
 import com.qingmiao.jxau.data.EnergySummary
+import com.qingmiao.jxau.data.CloudLightingApi
+import com.qingmiao.jxau.data.CloudLightingParser
+import com.qingmiao.jxau.data.LightingBinding
+import com.qingmiao.jxau.data.LightingNode
 import com.qingmiao.jxau.data.XxtWork
 import com.qingmiao.jxau.data.XuexitongApi
 import com.qingmiao.jxau.data.XxtSecureStore
@@ -184,6 +188,19 @@ data class PowerUi(
     val energyUserId: Int = 0,
     val energy: EnergySummary? = null,
     val energyMessage: String? = null,
+    val energyCostType: Int = 0,
+    val lightingBinding: com.qingmiao.jxau.data.LightingBinding = com.qingmiao.jxau.data.LightingBinding(),
+    val lightingAreas: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val lightingBuildings: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val lightingLevels: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val lightingRooms: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val lightingArea: com.qingmiao.jxau.data.LightingNode? = null,
+    val lightingBuild: com.qingmiao.jxau.data.LightingNode? = null,
+    val lightingLevel: com.qingmiao.jxau.data.LightingNode? = null,
+    val lightingBusy: Boolean = false,
+    val lightingKwh: Double? = null,
+    val lightingUpdatedAt: Long = 0L,
+    val lightingMessage: String? = null,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -193,6 +210,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val ujingStore = UJingSecureStore(application)
     private val wanxiaoApi = WanxiaoPowerApi()
     private val energyApi = JxauEnergyApi()
+    private val lightingApi = com.qingmiao.jxau.data.CloudLightingApi()
+    private val lightingStore = com.qingmiao.jxau.data.CloudLightingStore(application)
     private val xxtStore = XxtSecureStore(application)
     private var xxtApi: XuexitongApi? = null
     private val classroomApi = ClassroomApi()
@@ -1363,47 +1382,100 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun energyQuery(phone: String) {
-        val p = phone.trim().filter(Char::isDigit)
-        if (!p.matches(Regex("1\\d{10}"))) { _ui.update { it.copy(power = it.power.copy(energyMessage = "请输入在江农智慧能源平台绑定的 11 位手机号")) }; return }
+    /** 空调电费查询入口：支持手机号、公众号链接/文本里的手机号、以及 roomId+userId 参数链接。 */
+    fun energyQuery(input: String) {
+        val t = input.trim()
+        if (t.isEmpty()) { _ui.update { it.copy(power = it.power.copy(energyMessage = "请输入空调电费绑定手机号，或粘贴公众号房间链接")) }; return }
+        val ru = com.qingmiao.jxau.data.EnergyInputParser.parseRoomAndUser(t)
+        val phone = com.qingmiao.jxau.data.EnergyInputParser.parsePhone(t) ?: if (t.length == 11) t.filter(Char::isDigit) else ""
+        when {
+            !phone.matches(Regex("1\\d{10}")) && ru != null -> { energyQueryByIds(ru.first, ru.second); return }
+            phone.matches(Regex("1\\d{10}")) -> { energyQueryPhone(phone); return }
+            com.qingmiao.jxau.data.EnergyInputParser.isStudentId(t) -> {
+                _ui.update { it.copy(power = it.power.copy(energyMessage = "你输入的是 ${t.length} 位学号（${t.take(6)}…）。空调电费平台绑定的是「手机号」，不支持直接用学号查。请填在「江农智慧能源」公众号绑定的 11 位手机号，或用下方「链接 / ID 直查」；若想免登录查照明电费，请看下方「照明电费」卡片。")) }
+                return
+            }
+            else -> _ui.update { it.copy(power = it.power.copy(energyMessage = "请输入绑定空调电费的 11 位手机号，或粘贴公众号房间链接")) }
+        }
+    }
+
+    private fun energyQueryPhone(phone: String) {
         if (_ui.value.power.energyBusy) return
-        _ui.update { it.copy(power = it.power.copy(energyPhone = p, energyBusy = true, energyMessage = null)) }
+        _ui.update { it.copy(power = it.power.copy(energyPhone = phone, energyBusy = true, energyMessage = null)) }
         viewModelScope.launch {
             try {
-                val (user, rooms) = withContext(Dispatchers.IO) { energyApi.bind(p) }
+                val (user, rooms) = withContext(Dispatchers.IO) { energyApi.bind(phone) }
                 val savedRoom = _ui.value.persisted.lifeSettings.energyRoomId
                 val pick = rooms.firstOrNull { it.roomId == savedRoom } ?: rooms.singleOrNull()
                 _ui.update { it.copy(power = it.power.copy(energyUserId = user.userId, energyRooms = rooms)) }
-                if (pick != null) performEnergyQuery(p, pick.roomId, pick) else _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = "该手机号绑定了多个房间，请选择要查询的宿舍")) }
+                if (pick != null) performEnergyQuery(phone, pick.roomId, pick) else _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = "该手机号绑定了 ${rooms.size} 个房间，请点选下方要查询的宿舍")) }
             } catch (e: Exception) {
-                _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = e.message?.take(180) ?: "智慧能源平台查询失败")) }
+                _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = e.message?.take(200) ?: "空调电费查询失败")) }
             }
         }
     }
 
+    fun energyQueryByIds(roomId: String, userId: Int) {
+        if (_ui.value.power.energyBusy) return
+        _ui.update { it.copy(power = it.power.copy(energyBusy = true, energyMessage = null, energyUserId = userId)) }
+        viewModelScope.launch { performEnergyQuery("", roomId, null, forceUserId = userId) }
+    }
+
+    fun energyQueryDirectText(text: String) {
+        val ru = com.qingmiao.jxau.data.EnergyInputParser.parseRoomAndUser(text)
+        if (ru == null) {
+            _ui.update { it.copy(power = it.power.copy(energyMessage = "没能从这段文本里识别出 roomId 和 userId。请在「江农智慧能源」公众号打开房间详情页，复制浏览器地址栏或分享链接粘贴进来（形如 …roomId=123&userId=456）。")) }
+            return
+        }
+        energyQueryByIds(ru.first, ru.second)
+    }
+
+    fun energySetCostType(costType: Int) {
+        val ct = costType.coerceIn(0, 3)
+        if (ct == _ui.value.power.energyCostType && _ui.value.power.energy != null) return
+        val ls = _ui.value.persisted.lifeSettings
+        val saved = ls.copy(energyCostType = ct)
+        repo.save(_ui.value.persisted.copy(lifeSettings = saved))
+        _ui.update { it.copy(persisted = it.persisted.copy(lifeSettings = saved), power = it.power.copy(energyCostType = ct)) }
+        if (ls.energyRoomId.isNotBlank()) energyRefresh()
+    }
+
     fun energySelectRoom(room: EnergyRoom) {
-        val p = _ui.value.power.energyPhone; if (p.isBlank() || _ui.value.power.energyBusy) return
-        viewModelScope.launch { performEnergyQuery(p, room.roomId, room) }
+        if (_ui.value.power.energyBusy) return
+        viewModelScope.launch { performEnergyQuery(_ui.value.power.energyPhone, room.roomId, room) }
     }
 
     fun energyRefresh() {
-        val phone = _ui.value.power.energyPhone.ifBlank { _ui.value.persisted.lifeSettings.energyPhone }
-        if (phone.isBlank()) { energyQuery(_ui.value.power.energyPhone); return }
-        val rid = _ui.value.persisted.lifeSettings.energyRoomId
-        if (rid.isBlank()) { energyQuery(phone); return }
         if (_ui.value.power.energyBusy) return
-        viewModelScope.launch { performEnergyQuery(phone, rid) }
+        val ls = _ui.value.persisted.lifeSettings
+        val rid = ls.energyRoomId.ifBlank { _ui.value.power.energy?.roomName?.let { ls.energyRoomId }.orEmpty() }
+        if (rid.isBlank()) { energyQuery(_ui.value.power.energyPhone); return }
+        val uid = _ui.value.power.energyUserId.takeIf { it > 0 } ?: ls.energyUserId
+        if (uid <= 0) {
+            val phone = _ui.value.power.energyPhone.ifBlank { ls.energyPhone }
+            energyQueryPhone(phone)
+            return
+        }
+        viewModelScope.launch { performEnergyQuery("", rid, null, forceUserId = uid) }
     }
 
-    private suspend fun performEnergyQuery(phone: String, roomId: String, knownRoom: EnergyRoom? = null) {
+    private suspend fun performEnergyQuery(phone: String, roomId: String, knownRoom: EnergyRoom? = null, forceUserId: Int = 0) {
+        val ct = _ui.value.power.energyCostType.coerceIn(0, 3)
         _ui.update { it.copy(power = it.power.copy(energyBusy = true, energyMessage = null)) }
         try {
             val result = withContext(Dispatchers.IO) {
-                var uid = _ui.value.power.energyUserId
+                var uid = forceUserId.takeIf { it > 0 } ?: _ui.value.power.energyUserId
                 var rooms = _ui.value.power.energyRooms
-                if (uid <= 0 || rooms.isEmpty()) { val paired = energyApi.bind(phone); uid = paired.first.userId; rooms = paired.second }
-                val room = knownRoom ?: rooms.firstOrNull { it.roomId == roomId } ?: throw IllegalStateException("房间不在绑定列表")
-                val summary = energyApi.summary(room, uid, 0)
+                val canDirect = knownRoom != null || (uid > 0 && rooms.none { it.roomId == roomId })
+                if (uid <= 0 || (rooms.isEmpty() && knownRoom == null && !canDirect)) {
+                    val p = phone.ifBlank { _ui.value.persisted.lifeSettings.energyPhone }
+                    val paired = energyApi.bind(p); uid = paired.first.userId; rooms = paired.second
+                }
+                val room = knownRoom ?: rooms.firstOrNull { it.roomId == roomId }
+                    ?: EnergyRoom(roomId, _ui.value.persisted.lifeSettings.energyRoomName.ifBlank { "宿舍 $roomId" }, _ui.value.persisted.lifeSettings.energyRoomName)
+                val summary = energyApi.summary(room, uid, ct).let { s ->
+                    s.copy(sixMonth = energyApi.sixMonth(room.roomId, uid, ct))
+                }
                 Triple(uid, rooms, summary)
             }
             _ui.update { state ->
@@ -1414,16 +1486,229 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val sameDay = last != null && java.time.Instant.ofEpochMilli(last.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
                 val readings = if (last != null && sameDay) existing.map { if (it.id == last.id) reading else it } else existing + reading
                 val snapshot = ElectricitySnapshot.fromEnergy(result.third, roomId, now)
+                val effectivePhone = phone.ifBlank { state.persisted.lifeSettings.energyPhone }
                 val persisted = state.persisted.copy(
                     electricityReadings = readings,
                     electricitySnapshots = appendElectricitySnapshot(state.persisted.electricitySnapshots, snapshot),
-                    lifeSettings = state.persisted.lifeSettings.copy(energyPhone = phone, energyRoomId = roomId, energyRoomName = result.third.roomName),
+                    lifeSettings = state.persisted.lifeSettings.copy(energyPhone = effectivePhone, energyRoomId = roomId, energyRoomName = result.third.roomName, energyUserId = result.first, energyCostType = ct),
                 )
                 repo.save(persisted)
-                state.copy(persisted = persisted, power = state.power.copy(energyBusy = false, energyUserId = result.first, energyRooms = result.second, energy = result.third, energyMessage = null), notice = "江农智慧能源已更新：${result.third.roomName}")
+                state.copy(persisted = persisted, power = state.power.copy(energyBusy = false, energyPhone = effectivePhone, energyCostType = ct, energyUserId = result.first, energyRooms = result.second, energy = result.third, energyMessage = null), notice = "空调电费已更新：${result.third.roomName}")
             }
         } catch (e: Exception) {
-            _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = e.message?.take(180) ?: "智慧能源平台查询失败")) }
+            _ui.update { it.copy(power = it.power.copy(energyBusy = false, energyMessage = com.qingmiao.jxau.data.EnergyInputParser.friendlyError(e))) }
+        }
+    }
+
+    // —— 照明电费（云缴费 6990 免登录四级联选） ——
+    fun initLightingDefaults() {
+        if (_ui.value.power.lightingAreas.isNotEmpty() || _ui.value.power.lightingBusy) return
+        val ls = _ui.value.persisted.lifeSettings
+        val binding = lightingStore.binding().let { saved ->
+            if (saved.isBound) saved else LightingBinding(
+                schoolCode = ls.lightingSchoolCode.ifBlank { "284" },
+                payProId = ls.lightingPayProId.ifBlank { "6990" },
+                businessType = ls.lightingBusinessType.ifBlank { "2" },
+                roomVerify = ls.lightingRoomVerify,
+                roomName = ls.lightingRoomName,
+            )
+        }
+        val cachedAreas = lightingStore.cachedNodes("areas_${binding.schoolCode}_${binding.payProId}")
+        _ui.update { state ->
+            val lastKwh = lightingStore.lastKwh().takeIf { it.isFinite() }
+            state.copy(power = state.power.copy(
+                lightingBinding = binding,
+                lightingAreas = cachedAreas,
+                lightingKwh = if (binding.isBound) lastKwh else state.power.lightingKwh,
+                lightingUpdatedAt = lightingStore.lastKwhAt(),
+            ))
+        }
+        if (cachedAreas.isEmpty() && binding.roomVerify.isBlank()) lightingLoadAreas(force = false)
+    }
+
+    fun lightingLoadAreas(force: Boolean = true) {
+        if (_ui.value.power.lightingBusy) return
+        val ls = _ui.value.persisted.lifeSettings
+        val school = ls.lightingSchoolCode.ifBlank { "284" }
+        val pay = ls.lightingPayProId.ifBlank { "6990" }
+        val biz = ls.lightingBusinessType.ifBlank { "2" }
+        val cacheKey = "areas_${school}_$pay"
+        val cached = lightingStore.cachedNodes(cacheKey)
+        if (!force && cached.isNotEmpty()) {
+            _ui.update { it.copy(power = it.power.copy(lightingAreas = cached, lightingMessage = null)) }
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(lightingBusy = true, lightingMessage = if (force) "正在刷新校区列表…" else "正在连接云缴费平台…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.areas(school, pay, biz) }
+                lightingStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(lightingAreas = list, lightingBusy = false, lightingMessage = if (list.isEmpty()) "平台未返回校区列表" else null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(lightingBusy = false, lightingMessage = e.message?.take(180) ?: "照明平台连接失败")) }
+            }
+        }
+    }
+
+    fun lightingSelectArea(area: com.qingmiao.jxau.data.LightingNode, force: Boolean = false) {
+        val cur = _ui.value.power.lightingBinding
+        val cacheKey = "build_${cur.schoolCode}_${cur.payProId}_${area.id}"
+        val cached = lightingStore.cachedNodes(cacheKey)
+        _ui.update { it.copy(power = it.power.copy(lightingArea = area, lightingBuild = null, lightingLevel = null, lightingBuildings = if (!force) cached else emptyList(), lightingLevels = emptyList(), lightingRooms = emptyList(), lightingMessage = null)) }
+        if (!force && cached.isNotEmpty()) return
+        if (_ui.value.power.lightingBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(lightingBusy = true, lightingMessage = "加载「${area.name}」楼栋中…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.buildings(cur.schoolCode, cur.payProId, area.id, cur.businessType) }
+                lightingStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(lightingBuildings = list, lightingBusy = false, lightingMessage = null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(lightingBusy = false, lightingMessage = e.message?.take(180) ?: "楼栋加载失败")) }
+            }
+        }
+    }
+
+    fun lightingSelectBuilding(build: com.qingmiao.jxau.data.LightingNode, force: Boolean = false) {
+        val cur = _ui.value.power.lightingBinding
+        val areaId = _ui.value.power.lightingArea?.id ?: return
+        val cacheKey = "lvl_${cur.schoolCode}_${cur.payProId}_${areaId}_${build.id}"
+        val cached = lightingStore.cachedNodes(cacheKey)
+        _ui.update { it.copy(power = it.power.copy(lightingBuild = build, lightingLevel = null, lightingLevels = if (!force) cached else emptyList(), lightingRooms = emptyList(), lightingMessage = null)) }
+        if (!force && cached.isNotEmpty()) return
+        if (_ui.value.power.lightingBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(lightingBusy = true, lightingMessage = "加载「${build.name}」楼层中…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.levels(cur.schoolCode, cur.payProId, areaId, build.id, cur.businessType) }
+                lightingStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(lightingLevels = list, lightingBusy = false, lightingMessage = null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(lightingBusy = false, lightingMessage = e.message?.take(180) ?: "楼层加载失败")) }
+            }
+        }
+    }
+
+    fun lightingSelectLevel(level: com.qingmiao.jxau.data.LightingNode, force: Boolean = false) {
+        val cur = _ui.value.power.lightingBinding
+        val areaId = _ui.value.power.lightingArea?.id ?: return
+        val buildId = _ui.value.power.lightingBuild?.id ?: return
+        val cacheKey = "room_${cur.schoolCode}_${cur.payProId}_${areaId}_${buildId}_${level.id}"
+        val cached = lightingStore.cachedNodes(cacheKey)
+        _ui.update { it.copy(power = it.power.copy(lightingLevel = level, lightingRooms = if (!force) cached else emptyList(), lightingMessage = null)) }
+        if (!force && cached.isNotEmpty()) return
+        if (_ui.value.power.lightingBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(lightingBusy = true, lightingMessage = "加载「${level.name}」房间中…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.rooms(cur.schoolCode, cur.payProId, areaId, buildId, level.id, cur.businessType) }
+                lightingStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(lightingRooms = list, lightingBusy = false, lightingMessage = null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(lightingBusy = false, lightingMessage = e.message?.take(180) ?: "房间加载失败")) }
+            }
+        }
+    }
+
+    fun lightingSelectRoom(room: com.qingmiao.jxau.data.LightingNode) {
+        val p = _ui.value.power
+        val a = p.lightingArea
+        val b = p.lightingBuild
+        val lv = p.lightingLevel
+        val prev = p.lightingBinding
+        val binding = LightingBinding(
+            schoolCode = prev.schoolCode,
+            payProId = prev.payProId,
+            businessType = prev.businessType,
+            roomVerify = room.id,
+            areaId = a?.id.orEmpty(),
+            buildId = b?.id.orEmpty(),
+            levelId = lv?.id.orEmpty(),
+            areaName = a?.name.orEmpty(),
+            buildName = b?.name.orEmpty(),
+            levelName = lv?.name.orEmpty(),
+            roomName = room.name,
+        )
+        lightingStore.saveBinding(binding)
+        performLightingPersistAndQuery(binding)
+    }
+
+    /** 粘贴云缴费缴费链接或「schoolCode payProId roomverify」参数文本直接绑定查询。 */
+    fun lightingParseLink(text: String) {
+        val parsed = com.qingmiao.jxau.data.CloudLightingParser.parseLinkOrParams(text)
+        if (parsed == null) {
+            _ui.update { it.copy(power = it.power.copy(lightingMessage = "没能识别链接参数。可粘贴完美校园「学生照明用电缴费」页面链接（含 payProId / schoolcode），或直接四级点选上方校区楼栋。")) }
+            return
+        }
+        if (parsed.roomVerify.isNotBlank()) {
+            val binding = _ui.value.power.lightingBinding.copy(schoolCode = parsed.schoolCode, payProId = parsed.payProId, businessType = parsed.businessType, roomVerify = parsed.roomVerify, roomName = _ui.value.power.lightingBinding.roomName.ifBlank { "房间 ${parsed.roomVerify}" })
+            lightingStore.saveBinding(binding)
+            performLightingPersistAndQuery(binding)
+        } else {
+            val saved = _ui.value.persisted.lifeSettings.copy(lightingSchoolCode = parsed.schoolCode, lightingPayProId = parsed.payProId, lightingBusinessType = parsed.businessType)
+            repo.save(_ui.value.persisted.copy(lifeSettings = saved))
+            _ui.update { it.copy(persisted = it.persisted.copy(lifeSettings = saved), power = it.power.copy(lightingAreas = emptyList(), lightingArea = null, lightingBuild = null, lightingLevel = null, lightingBuildings = emptyList(), lightingLevels = emptyList(), lightingRooms = emptyList(), lightingBinding = it.power.lightingBinding.copy(schoolCode = parsed.schoolCode, payProId = parsed.payProId, businessType = parsed.businessType), lightingMessage = "已识别项目编号 ${parsed.payProId}（学校 ${parsed.schoolCode}），请重新选择校区和房间")) }
+            lightingLoadAreas(force = true)
+        }
+    }
+
+    fun lightingRefresh() {
+        val b = _ui.value.power.lightingBinding.let { cur ->
+            if (cur.isBound) cur else cur.copy(roomVerify = _ui.value.persisted.lifeSettings.lightingRoomVerify, roomName = _ui.value.persisted.lifeSettings.lightingRoomName)
+        }
+        if (!b.isBound) {
+            _ui.update { it.copy(power = it.power.copy(lightingMessage = "请先按「校区 → 楼栋 → 楼层 → 房间」点选绑定宿舍后查询")) }
+            return
+        }
+        performLightingPersistAndQuery(b)
+    }
+
+    private fun performLightingPersistAndQuery(binding: LightingBinding) {
+        if (_ui.value.power.lightingBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(lightingBusy = true, lightingMessage = "正在查询照明电量…", lightingBinding = binding)) }
+            try {
+                val bLocal: LightingBinding = binding
+                val r = withContext(Dispatchers.IO) { lightingApi.query(bLocal.roomVerify, bLocal.schoolCode, bLocal.payProId, bLocal.businessType) }
+                val now = System.currentTimeMillis()
+                lightingStore.saveLastKwh(r.remainingKwh, now)
+                _ui.update { state ->
+                    val ls = state.persisted.lifeSettings.copy(
+                        lightingRoomVerify = bLocal.roomVerify,
+                        lightingRoomName = bLocal.roomName,
+                        lightingPathLabel = bLocal.fullLabel,
+                        lightingSchoolCode = bLocal.schoolCode,
+                        lightingPayProId = bLocal.payProId,
+                        lightingBusinessType = bLocal.businessType,
+                    )
+                    val note = bLocal.fullLabel.ifBlank { "照明电费" }
+                    val existing = state.persisted.electricityReadings
+                    val last = existing.lastOrNull { it.source == "lighting" && it.note == note }
+                    val reading = ElectricityReading(id = last?.id ?: java.util.UUID.randomUUID().toString(), balance = r.remainingKwh, recordedAt = now, note = note, unit = "kWh", source = "lighting")
+                    val sameDay = last != null && java.time.Instant.ofEpochMilli(last.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+                    val readings = if (last != null && sameDay) existing.map { if (it.id == last.id) reading else it } else existing + reading
+                    val snapshot = ElectricitySnapshot(
+                        source = "lighting",
+                        roomKey = bLocal.roomVerify,
+                        roomName = bLocal.roomName.ifBlank { note },
+                        remainingKwh = r.remainingKwh,
+                        capturedAt = now,
+                    )
+                    val persisted = state.persisted.copy(
+                        lifeSettings = ls,
+                        electricityReadings = readings,
+                        electricitySnapshots = appendElectricitySnapshot(state.persisted.electricitySnapshots, snapshot),
+                    )
+                    repo.save(persisted)
+                    state.copy(
+                        persisted = persisted,
+                        power = state.power.copy(lightingBusy = false, lightingBinding = bLocal, lightingKwh = r.remainingKwh, lightingUpdatedAt = now, lightingMessage = null),
+                        notice = "照明电费已更新：${bLocal.roomName} 剩 ${"%.2f".format(r.remainingKwh)} 度",
+                    )
+                }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(lightingBusy = false, lightingMessage = e.message?.take(180) ?: "照明查询失败")) }
+            }
         }
     }
 

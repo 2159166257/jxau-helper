@@ -105,7 +105,9 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val credential = SecureStore(context).getSecret()?.let { Credential.fromJson(it) }
         val hasJwCredential = credential != null && credential.username.isNotBlank()
         val powerAccount = state.lifeSettings.wanxiaoAccount.trim().ifBlank { state.profile.studentId.trim() }
-        val hasPowerAccount = state.lifeSettings.wanxiaoRoomVerify.isNotBlank() && powerAccount.isNotBlank()
+        val hasPowerAccount = state.lifeSettings.lightingRoomVerify.isNotBlank() ||
+            state.lifeSettings.energyRoomId.isNotBlank() ||
+            (state.lifeSettings.wanxiaoRoomVerify.isNotBlank() && powerAccount.isNotBlank())
         // 注意：即便未绑定教务/电费凭据，也不要提前 return——下面的本地提醒（借阅到期、倒计时、课表/待办、闹钟重排）仍需照常评估。
         if (!hasJwCredential && !hasPowerAccount) {
             val nowLocal = System.currentTimeMillis()
@@ -155,25 +157,59 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             if (skipForBackoff) {
                 // 连续失败退避中：不访问网络，继续展示上次成功快照。
             } else try {
-                val meter = withContext(Dispatchers.IO) {
-                    val api = WanxiaoPowerApi()
-                    val rooms = api.boundRooms(powerAccount)
-                    val room = rooms.firstOrNull { it.verify == state.lifeSettings.wanxiaoRoomVerify }
-                        ?: rooms.firstOrNull()
-                        ?: throw IllegalStateException("没有查到该学号绑定的完美校园水电房间")
-                    api.meter(powerAccount, room)
+                val ls0 = current.lifeSettings
+                // 依次尝试：已绑定照明（云缴费 6990 免登录）→ 已绑定空调（智慧能源手机号/userId）→ 旧版 SWAE 学号接口
+                var sourceUsed = "wanxiao"
+                var roomKey = ""
+                var roomTitle = ""
+                var remainingKwh = 0.0
+                var snapshot: ElectricitySnapshot? = null
+                if (ls0.lightingRoomVerify.isNotBlank()) {
+                    val r = withContext(Dispatchers.IO) {
+                        CloudLightingApi(minIntervalMs = 1500L).query(ls0.lightingRoomVerify, ls0.lightingSchoolCode, ls0.lightingPayProId, ls0.lightingBusinessType)
+                    }
+                    sourceUsed = "lighting"
+                    roomKey = ls0.lightingRoomVerify
+                    roomTitle = ls0.lightingRoomName.ifBlank { ls0.lightingPathLabel.ifBlank { "照明房间" } }
+                    remainingKwh = r.remainingKwh
+                    snapshot = ElectricitySnapshot(source = "lighting", roomKey = roomKey, roomName = roomTitle, remainingKwh = remainingKwh)
+                } else if (ls0.energyRoomId.isNotBlank() && (ls0.energyUserId > 0 || ls0.energyPhone.isNotBlank())) {
+                    val sum = withContext(Dispatchers.IO) {
+                        val api = JxauEnergyApi()
+                        val uid = if (ls0.energyUserId > 0) ls0.energyUserId else api.bind(ls0.energyPhone).first.userId
+                        api.summaryByIds(ls0.energyRoomId, uid, ls0.energyRoomName, ls0.energyCostType)
+                    }
+                    sourceUsed = "energy"
+                    roomKey = ls0.energyRoomId
+                    roomTitle = sum.roomName
+                    remainingKwh = sum.capacityKwh
+                    snapshot = ElectricitySnapshot.fromEnergy(sum, roomKey, System.currentTimeMillis())
+                } else {
+                    val meter = withContext(Dispatchers.IO) {
+                        val api = WanxiaoPowerApi()
+                        val rooms = api.boundRooms(powerAccount)
+                        val room = rooms.firstOrNull { it.verify == ls0.wanxiaoRoomVerify } ?: rooms.firstOrNull()
+                            ?: throw IllegalStateException("没有查到该学号绑定的完美校园水电房间")
+                        api.meter(powerAccount, room)
+                    }
+                    sourceUsed = "wanxiao"
+                    roomKey = meter.roomVerify
+                    roomTitle = meter.roomName
+                    remainingKwh = meter.remainingKwh
+                    snapshot = ElectricitySnapshot.fromMeter(meter, System.currentTimeMillis())
+                    current = current.copy(lifeSettings = current.lifeSettings.copy(wanxiaoRoomVerify = meter.roomVerify, wanxiaoRoomName = meter.roomName, wanxiaoAccount = powerAccount))
                 }
                 val now = System.currentTimeMillis()
-                val snapshot = ElectricitySnapshot.fromMeter(meter, now)
+                val snap = snapshot!!
                 val existing = current.electricityReadings
-                val lastAuto = existing.lastOrNull { it.source == "wanxiao" && it.note == meter.roomName }
+                val lastAuto = existing.lastOrNull { it.source == sourceUsed && it.note == roomTitle }
                 val reading = ElectricityReading(
                     id = lastAuto?.id ?: java.util.UUID.randomUUID().toString(),
-                    balance = meter.remainingKwh,
+                    balance = remainingKwh,
                     recordedAt = now,
-                    note = meter.roomName,
+                    note = roomTitle,
                     unit = "kWh",
-                    source = "wanxiao",
+                    source = sourceUsed,
                 )
                 val sameDay = lastAuto != null && java.time.Instant.ofEpochMilli(lastAuto.recordedAt)
                     .atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate() ==
@@ -181,12 +217,8 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 val readings = if (lastAuto != null && sameDay) existing.map { if (it.id == lastAuto.id) reading else it } else existing + reading
                 current = current.copy(
                     electricityReadings = readings,
-                    electricitySnapshots = appendElectricitySnapshot(current.electricitySnapshots, snapshot, java.time.ZoneId.of("Asia/Shanghai")),
-                    lifeSettings = current.lifeSettings.copy(
-                        wanxiaoAccount = powerAccount,
-                        wanxiaoRoomVerify = meter.roomVerify.ifBlank { state.lifeSettings.wanxiaoRoomVerify },
-                        wanxiaoRoomName = meter.roomName.ifBlank { state.lifeSettings.wanxiaoRoomName },
-                    ),
+                    electricitySnapshots = appendElectricitySnapshot(current.electricitySnapshots, snap, java.time.ZoneId.of("Asia/Shanghai")),
+                    lifeSettings = current.lifeSettings,
                 )
                 LocalStore(context).save(current.withIntegrity())
                 status.recordSuccess(SyncStatusStore.SOURCE_POWER, powerLabel, now)

@@ -2,6 +2,17 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.21.0：空调电费与照明电费拆分，照明支持免登录四级点选
+
+`versionCode 31 / versionName 2.21.0`。沿用 v2.5.1–v2.20.0 同一发布签名证书。
+
+- 拆分电费页为「全部 / 空调电费 / 照明电费」三页签：空调走江农智慧能源平台（手机号或含 `roomId`/`userId` 的公众号链接直查，支持 `costType` 0–3 切换、近 6 个月用量趋势 `getSixMonthValue`、记住 `energyUserId` 免重复绑手机号），学号输入不再灰按钮无响应而是给出明确原因引导。
+- 新增 `CloudLightingApi` / `CloudLightingParser` / `CloudLightingStore`（`data/CloudLightingApi.kt`）接入完美校园云缴费公开网关 `cloudpaygateway.17wanxiao.com/paygateway/smallpaygateway/trade`（`method=samllProgramGetRoom` / `samllProgramGetRoomState`、`sourceId=2`、江农 `schoolCode=284`、`payProId=6990`、`businessType=2`），实现校区→楼栋→楼层→房间免登录点选查询剩余电量，带列表本地缓存、≥2.5s 节流、繁忙退避重试、中文楼层/楼栋自然排序与链接参数提取。
+- 空调与照明读数统一写入 `electricitySnapshots` 与 `electricityReadings`，后台同步在无学号凭据时也刷新已绑定的照明/空调房间并做低余额提醒；旧 SWAE 学号接口移入折叠备用区。
+- 服务大厅新增「空调电费」「照明电费」入口；全局搜索新增别名与快捷指令；路由支持 `aircon` / `lighting` / `electricity?focus=aircon|lighting`。
+- `CloudLightingApi` 切换为 OkHttp 客户端并接入 `AlidnsDohDns`（`data/AlidnsDoh.kt`，系统 DNS 失败时回退阿里 DoH `223.5.5.5`/`1.12.12.12` 的 IP 直连 DoH），区分 DNS/超时/断网报错文案；6 个月空调趋势拆分为独立 `JxauEnergyApi.sixMonth()` 请求（保持 `summary()` 仅 2 请求原契约）。
+- `LifeSettings` 新增 `energyCostType`、`energyUserId`、`lightingRoomVerify`、`lightingRoomName`、`lightingPathLabel`、`lightingSchoolCode`、`lightingPayProId`、`lightingBusinessType` 持久化字段（向后兼容旧备份）。
+
 ## v2.20.0：当前上课胶囊、调休日历、图书借阅与座位、体育部通知、毕业学分审计
 
 `versionCode 30 / versionName 2.20.0`。沿用 v2.5.1–v2.19.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。

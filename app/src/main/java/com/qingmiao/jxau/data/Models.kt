@@ -622,10 +622,21 @@ data class LifeSettings(
     val energyPhone: String = "",
     val energyRoomId: String = "",
     val energyRoomName: String = "",
+    val energyCostType: Int = 0,
+    val energyUserId: Int = 0,
+    val lightingRoomVerify: String = "",
+    val lightingRoomName: String = "",
+    val lightingPathLabel: String = "",
+    val lightingSchoolCode: String = "284",
+    val lightingPayProId: String = "6990",
+    val lightingBusinessType: String = "2",
 ) {
     fun toJson(): JSONObject = JSONObject().put("monthlyBudget", monthlyBudget).put("lowBalanceThreshold", lowBalanceThreshold)
         .put("wanxiaoAccount", wanxiaoAccount).put("wanxiaoRoomVerify", wanxiaoRoomVerify).put("wanxiaoRoomName", wanxiaoRoomName)
         .put("energyPhone", energyPhone).put("energyRoomId", energyRoomId).put("energyRoomName", energyRoomName)
+        .put("energyCostType", energyCostType).put("energyUserId", energyUserId)
+        .put("lightingRoomVerify", lightingRoomVerify).put("lightingRoomName", lightingRoomName).put("lightingPathLabel", lightingPathLabel)
+        .put("lightingSchoolCode", lightingSchoolCode).put("lightingPayProId", lightingPayProId).put("lightingBusinessType", lightingBusinessType)
 
     companion object {
         fun fromJson(o: JSONObject?) = LifeSettings(
@@ -637,6 +648,14 @@ data class LifeSettings(
             energyPhone = o?.optString("energyPhone").orEmpty(),
             energyRoomId = o?.optString("energyRoomId").orEmpty(),
             energyRoomName = o?.optString("energyRoomName").orEmpty(),
+            energyCostType = (o?.optInt("energyCostType", 0) ?: 0).coerceIn(0, 3),
+            energyUserId = (o?.optInt("energyUserId", 0) ?: 0).coerceAtLeast(0),
+            lightingRoomVerify = o?.optString("lightingRoomVerify").orEmpty(),
+            lightingRoomName = o?.optString("lightingRoomName").orEmpty(),
+            lightingPathLabel = o?.optString("lightingPathLabel").orEmpty(),
+            lightingSchoolCode = o?.optString("lightingSchoolCode").orEmpty().ifBlank { "284" },
+            lightingPayProId = o?.optString("lightingPayProId").orEmpty().ifBlank { "6990" },
+            lightingBusinessType = o?.optString("lightingBusinessType").orEmpty().ifBlank { "2" },
         )
     }
 }
@@ -692,7 +711,7 @@ data class CountdownEvent(
  */
 data class ElectricitySnapshot(
     val id: String = UUID.randomUUID().toString(),
-    /** wanxiao / energy */
+    /** lighting / energy / wanxiao */
     val source: String = "wanxiao",
     /** 房间稳定标识：完美校园为 roomverify，智慧能源为 roomId */
     val roomKey: String = "",

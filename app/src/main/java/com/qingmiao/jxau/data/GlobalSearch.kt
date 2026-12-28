@@ -39,6 +39,8 @@ object GlobalSearch {
         Triple("ujing", "U净洗衣", "洗衣 u净 洗衣机 洗衣服 yj"),
         Triple("parcel", "快递取件", "快递 包裹 取件码 驿站 菜鸟 kd"),
         Triple("wanxiao", "完美校园/水电", "水电 电费 水费 一卡通 余额 校园卡 wx"),
+        Triple("aircon", "空调电费", "空调 空调电费 智慧能源 空调余额 房间空调 kt ktgd"),
+        Triple("lighting", "照明电费", "照明 照明电费 灯光 云缴费 免登录 房间电度 zd zmgd"),
         Triple("campus_code", "校园码", "校园码 付款码 二维码 亮码 qm"),
         Triple("friends", "好友课表", "好友 课表对比 同课 hy"),
         Triple("calendar_sync", "日历同步与 .ics 导出", "日历 同步到日历 ics 导出日历 rl"),
@@ -237,6 +239,12 @@ object GlobalSearch {
         val today = LocalDate.now()
         val now = LocalTime.now()
         val out = mutableListOf<SearchHit>()
+
+        if (raw.contains("空调") && (raw.contains("电费") || raw.contains("余额") || raw.contains("电") || raw.length <= 3)) {
+            out += SearchHit("cmd:aircon", "快捷指令", "查询宿舍空调电费（智慧能源平台）", "按绑定手机号或公众号房间链接查询 · 免密码", "route:aircon")
+        } else if (raw.contains("照明") && (raw.contains("电费") || raw.contains("电"))) {
+            out += SearchHit("cmd:lighting", "快捷指令", "查询宿舍照明电费（免登录）", "无需手机号与密码，校区→楼栋→楼层→房间点选即查", "route:lighting")
+        }
 
         fun dayFromQuery(q: String): LocalDate? {
             val dow = when {
