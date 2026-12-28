@@ -111,14 +111,22 @@ fun CampusCardScreen(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
                 CardWalletCard(
                     title = "江西农业大学 · 学生证号卡",
-                    subtitle = if (state.profile.studentId.isNotBlank()) state.profile.studentId else "尚未绑定学号（登录教务后自动填入）",
-                    code = state.profile.studentId,
+                    subtitle = when {
+                        state.profile.hideStudentId -> "已开启隐私隐藏：学号不在卡面显示"
+                        state.profile.studentId.isNotBlank() -> state.profile.studentId
+                        else -> "尚未绑定学号（登录教务后自动填入）"
+                    },
+                    code = state.profile.shownStudentId,
                     format = BarcodeFormat.CODE_128,
                     note = "仅作学号出示与自助终端手工核对，不可代替学校官方校园码消费",
                     onCopy = { clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("学号", it)); onNotify("学号已复制") },
                 )
                 Spacer(Modifier.height(12.dp))
-                LibraryCardWallet(profileName = state.profile.name, studentId = state.profile.studentId)
+                LibraryCardWallet(profileName = state.profile.preferredName, studentId = state.profile.shownStudentId)
+                if (state.profile.hideStudentId) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("已在个人主页开启学号隐藏，卡码包不会展示学号条码；如需出示请在个人主页关闭该开关。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
+                }
                 Spacer(Modifier.height(14.dp))
                 Text("卡码包数据只保存在本机；消费、门禁与借书权限以学校官方系统与卡片实物为准。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 28.dp))
             }

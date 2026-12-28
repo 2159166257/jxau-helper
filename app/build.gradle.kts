@@ -13,8 +13,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "2.16.0"
+        versionCode = 27
+        versionName = "2.17.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

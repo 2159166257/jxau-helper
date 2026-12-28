@@ -361,7 +361,10 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 }
                 smartXgVisible -> {
                     BackHandler { smartXgVisible = false }
-                    SmartXgScreen(onDismiss = { smartXgVisible = false })
+                    SmartXgScreen(
+                        profile = ui.persisted.profile,
+                        onDismiss = { smartXgVisible = false },
+                    )
                 }
                 gqekVisible -> {
                     BackHandler { gqekVisible = false }
@@ -680,6 +683,7 @@ private fun MainScaffold(
                             .onFailure { vm.notify("导出日历失败：${it.message?.take(80) ?: "请重试"}") }
                     },
                     update = ui.update,
+                    onSaveProfile = vm::saveProfile,
                 )
             }
         }

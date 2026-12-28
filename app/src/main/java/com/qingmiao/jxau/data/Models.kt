@@ -127,23 +127,89 @@ data class StudentProfile(
     val className: String = "",
     val major: String = "",
     val college: String = "",
+    /** 用户自定义昵称，优先于教务姓名显示，也会用于好友课表分享。 */
+    val nickname: String = "",
+    /** 个性签名，显示在个人主页昵称下方。 */
+    val bio: String = "",
+    /** 相册头像压缩后的 JPEG Base64，仅保存在本机数据（及用户主动导出的备份）中。 */
+    val avatarBase64: String = "",
+    val hideName: Boolean = false,
+    val hideStudentId: Boolean = false,
+    val hideClassName: Boolean = false,
+    /** 同时隐藏学院与专业。 */
+    val hideCollege: Boolean = false,
 ) {
     val displayName: String get() = name.ifBlank { "江农同学" }
+    /** 页面与分享使用的展示名：昵称 >（隐藏真实姓名时）江农同学 > 教务姓名。 */
+    val preferredName: String
+        get() = nickname.ifBlank { if (hideName) "江农同学" else displayName }
+    val shownStudentId: String get() = if (hideStudentId) "" else studentId
+    val shownClassName: String get() = if (hideClassName) "" else className
+    val shownCollege: String get() = if (hideCollege) "" else college
+    val shownMajor: String get() = if (hideCollege) "" else major
+    val hasPrivacyHide: Boolean get() = hideName || hideStudentId || hideClassName || hideCollege
+    val hasCustomization: Boolean
+        get() = nickname.isNotBlank() || bio.isNotBlank() || avatarBase64.isNotBlank() || hasPrivacyHide
+
+    /** 校徽式默认头像字符：自定义昵称优先，否则取姓名首字。 */
+    val avatarInitial: String
+        get() = when {
+            nickname.isNotBlank() -> nickname.trim().first().toString()
+            hideName -> "农"
+            name.isNotBlank() -> name.trim().first().toString()
+            else -> "农"
+        }
+
+    /** 头像等自定义内容只随本地生效：同步教务或导入备份时保留本机的自定义项，教务字段以新数据为准。 */
+    fun withCustomizationFrom(local: StudentProfile?): StudentProfile = if (local == null) this else copy(
+        nickname = local.nickname,
+        bio = local.bio,
+        avatarBase64 = local.avatarBase64,
+        hideName = local.hideName,
+        hideStudentId = local.hideStudentId,
+        hideClassName = local.hideClassName,
+        hideCollege = local.hideCollege,
+    )
+
     fun toJson(): JSONObject = JSONObject()
         .put("studentId", studentId)
         .put("name", name)
         .put("className", className)
         .put("major", major)
         .put("college", college)
+        .put("nickname", nickname)
+        .put("bio", bio)
+        .put("avatarBase64", avatarBase64)
+        .put("hideName", hideName)
+        .put("hideStudentId", hideStudentId)
+        .put("hideClassName", hideClassName)
+        .put("hideCollege", hideCollege)
+
+    /** 去掉首尾空白并限制昵称与头像大小；旧版本 JSON 缺少新字段时保持默认。 */
+    fun sanitized(): StudentProfile = copy(
+        nickname = nickname.trim().take(MAX_NICKNAME_LENGTH),
+        bio = bio.trim().take(MAX_BIO_LENGTH),
+        avatarBase64 = avatarBase64.trim().takeIf { it.length <= MAX_AVATAR_BASE64_CHARS }.orEmpty(),
+    )
 
     companion object {
+        const val MAX_NICKNAME_LENGTH = 16
+        const val MAX_BIO_LENGTH = 40
+        const val MAX_AVATAR_BASE64_CHARS = 400_000
         fun fromJson(o: JSONObject?) = StudentProfile(
             studentId = o?.optString("studentId").orEmpty(),
             name = o?.optString("name").orEmpty(),
             className = o?.optString("className").orEmpty(),
             major = o?.optString("major").orEmpty(),
             college = o?.optString("college").orEmpty(),
-        )
+            nickname = o?.optString("nickname").orEmpty(),
+            bio = o?.optString("bio").orEmpty(),
+            avatarBase64 = o?.optString("avatarBase64").orEmpty(),
+            hideName = o?.optBoolean("hideName", false) ?: false,
+            hideStudentId = o?.optBoolean("hideStudentId", false) ?: false,
+            hideClassName = o?.optBoolean("hideClassName", false) ?: false,
+            hideCollege = o?.optBoolean("hideCollege", false) ?: false,
+        ).sanitized()
     }
 }
 

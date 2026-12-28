@@ -4,8 +4,18 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.16.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.17.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.17.0：个人主页自定义与隐私保护
+
+`versionCode 27 / versionName 2.17.0`。沿用与 v2.5.1–v2.16.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **自选相册头像**：个人主页新增「编辑个人主页」入口，可从相册选择图片作为头像；图片在本机居中裁成方形并压缩为 256×256 JPEG 后以 Base64 保存，不压缩原图、不上传服务器，也可一键恢复默认首字头像。
+- **昵称与个性签名**：可设置最长 16 字的昵称（留空则显示教务姓名）和最长 40 字的个性签名，个人主页、校园卡码包与好友课表分享均优先使用昵称。
+- **真实信息可隐藏**：四个独立开关可分别隐藏真实姓名、学号、班级、学院与专业；开启后个人主页、学号 Code128 码包、好友分享与学工页头部不再展示对应真实信息，昵称未设置时隐藏姓名显示「江农同学」。隐藏只作用于展示与分享，学号仍可正常登录教务与查询后勤数据，原始字段继续保留给同步使用。
+- **同步与备份兼容**：教务同步、备份导入合并时保留本机已设置的昵称/签名/头像/隐私开关，同时接收学校新下发的姓名、班级、学院等字段；旧版本 JSON 缺字段自动回退默认值，schema 仍为 7。
+- **工程与验证**：新增 `ReleaseV217Test` 8 项单测（旧 JSON 兼容、昵称签名头像往返、长度与头像体积上限、隐私隐藏保留原始数据、空姓名兜底、状态 JSON 往返、同步保留本机自定义、三向合并与备份恢复），全量 146 项 JVM 单测通过。
 
 ## v2.16.0：教务洞察与稳定性加固（GPA / 课表冲突 / U净提醒 / 崩溃与漂移防护）
 
@@ -226,7 +236,7 @@ gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease
 **v2.7.0 Release APK 校验：**
 
 - 文件大小与 SHA-256：见对应 Release 正文及附件 `jiangnong-helper-v2.7.0.apk.sha256`（CI 每次构建 zip 时间戳不同会导致字节哈希不同，故以对应 Release 附件的 `.sha256` 为准）
-- 包名：`com.qingmiao.jxau`，versionCode `26`，versionName `2.16.0`，minSdk `26`，targetSdk `36`
+- 包名：`com.qingmiao.jxau`，versionCode `27`，versionName `2.17.0`，minSdk `26`，targetSdk `36`
 - 应用显示名：`江农helper`
 - 签名：v2/v3 校验通过，证书 SHA-256 `aa71ddeeb1263e87863452030fe0f3a4a3b5f8767ab2c5e2acb517226f41a1ce`，与 v2.5.1 / v2.6.0 一致
 

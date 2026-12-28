@@ -467,6 +467,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** 保存个人主页自定义：仅更新展示与隐私开关，不触碰教务原始字段，也不清空本机其他数据。 */
+    fun saveProfile(profile: com.qingmiao.jxau.data.StudentProfile, notice: String = "个人资料已保存") {
+        _ui.update { state ->
+            val sanitized = profile.sanitized()
+            if (sanitized == state.persisted.profile) return@update state
+            val persisted = state.persisted.copy(profile = sanitized)
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = notice)
+        }
+    }
+
     fun moveNavTab(index: Int, delta: Int) {
         _ui.update { state ->
             val list = state.persisted.settings.navOrder.toMutableList()

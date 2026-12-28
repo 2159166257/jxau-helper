@@ -50,6 +50,8 @@ object ThreeWayMerge {
         val mergedExams = (incoming.exams + local.exams).distinctBy { "${it.name}|${it.time}|${it.room}" }
 
         val merged = incoming.copy(
+            // 个人主页自定义（昵称、签名、头像、隐藏开关）优先保留本机；本机尚未自定义时允许从备份恢复。
+            profile = incoming.profile.withCustomizationFrom(local.profile.takeIf { it.hasCustomization }),
             courses = mergedCourses.distinctBy { it.id },
             grades = mergedGrades,
             exams = mergedExams,

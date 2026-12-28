@@ -204,7 +204,8 @@ class CampusRepository(private val appContext: Context) {
         val settings = baseSettings.copy(semesterStartDate = startDate, totalWeeks = totalWeeks)
         val semester = system.copy(totalWeeks = totalWeeks)
         val state = PersistedState(
-            profile = profile,
+            // 教务只提供真实学号、姓名、班级等字段；昵称、头像与隐私开关始终沿用本机设置。
+            profile = profile.withCustomizationFrom(previous.profile.takeIf { !previous.isDemo }),
             semester = semester,
             courses = incrementalCourses,
             grades = grades,

@@ -87,7 +87,7 @@ fun FriendsScreen(
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val ok = runCatching {
-                val root = JSONObject().put("v", 1).put("name", state.profile.displayName)
+                val root = JSONObject().put("v", 1).put("name", state.profile.preferredName)
                     .put("courses", JSONArray().also { a -> state.courses.forEach { a.put(it.toJson()) } })
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(root.toString(2)) } ?: error("no stream")
             }.isSuccess
@@ -119,11 +119,11 @@ fun FriendsScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Button(onClick = {
-                            val code = TimetableShare.encode(state.profile.displayName, state.courses)
+                            val code = TimetableShare.encode(state.profile.preferredName, state.courses)
                             clipboard.nativeClipboard.setPrimaryClip(android.content.ClipData.newPlainText("好友课表分享码", code))
                             notify("好友课表分享码已复制，发给好友即可")
                         }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("复制分享码") }
-                        OutlinedButton(onClick = { exportLauncher.launch("hamburger-friend-${state.profile.displayName}.json") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.FileUpload, null, Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("导出文件") }
+                        OutlinedButton(onClick = { exportLauncher.launch("hamburger-friend-${state.profile.preferredName}.json") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.FileUpload, null, Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("导出文件") }
                     }
                 }
             }

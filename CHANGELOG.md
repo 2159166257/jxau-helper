@@ -2,6 +2,15 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.17.0：个人主页自定义与隐私保护
+
+`versionCode 27 / versionName 2.17.0`。沿用 v2.5.1–v2.16.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。
+
+- **编辑个人主页**：新增 `StudentProfile` 自定义字段（昵称、个性签名、相册头像、4 个隐私开关）与 `sanitized()` 长度/体积限制；旧数据自动兼容，schema 7 不变。
+- **相册头像**：`ProfileEditSheet` 使用 Photo Picker 选图，居中裁剪并压成 256×256 JPEG（体积超限自动降质量），Base64 仅存本机，无图时显示首字头像。
+- **隐私显示**：`preferredName` / `shownStudentId` / `shownClassName` / `shownCollege` / `shownMajor` 统一控制展示；个人主页、校园卡码包、好友分享与学工页均按开关脱敏显示，登录教务、电费等内部查询继续使用原始学号。
+- **同步保留**：`CampusRepository.sync` 与 `ThreeWayMerge.mergeIntoState` 保留本机个性化，同时更新教务下发字段；新增 `ReleaseV217Test` 8 项回归测试，全量 146 项通过。
+
 ## v2.16.0：教务洞察与稳定性加固（GPA / 课表冲突 / U净提醒 / 崩溃与漂移防护）
 
 `versionCode 26 / versionName 2.16.0`。沿用 v2.5.1–v2.15.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。

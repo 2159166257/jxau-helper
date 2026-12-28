@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.SmartXgApi
 import com.qingmiao.jxau.data.SmartXgSnapshot
+import com.qingmiao.jxau.data.StudentProfile
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
@@ -28,7 +29,7 @@ import kotlinx.coroutines.withContext
 
 /** 智慧学工原生只读看板：用户提供本人已登录小程序的有效 token，仅调用 GET 查询接口。 */
 @Composable
-fun SmartXgScreen(onDismiss: () -> Unit) {
+fun SmartXgScreen(onDismiss: () -> Unit, profile: StudentProfile = StudentProfile()) {
     val scheme = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -77,7 +78,20 @@ fun SmartXgScreen(onDismiss: () -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(s?.profile?.name?.ifBlank { "已连接学工" } ?: "已连接学工", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); Text(listOf(s?.profile?.studentNo.orEmpty(), s?.profile?.college.orEmpty(), s?.profile?.className.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
+                        Column(Modifier.weight(1f)) {
+                            val shownName = when {
+                                profile.nickname.isNotBlank() -> profile.nickname
+                                profile.hideName -> "已连接学工"
+                                else -> s?.profile?.name?.ifBlank { "已连接学工" } ?: "已连接学工"
+                            }
+                            Text(shownName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            val detail = listOf(
+                                if (profile.hideStudentId) "" else s?.profile?.studentNo.orEmpty(),
+                                if (profile.hideCollege) "" else s?.profile?.college.orEmpty(),
+                                if (profile.hideClassName) "" else s?.profile?.className.orEmpty(),
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        }
                         if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else IconButton(onClick = { load(token) }) { Icon(Icons.Rounded.Refresh, "刷新学工数据", tint = scheme.primary) }
                     }
                 }

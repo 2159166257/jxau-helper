@@ -3,10 +3,15 @@ package com.qingmiao.jxau.ui.screens
 import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +50,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
@@ -78,7 +85,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +104,7 @@ import com.qingmiao.jxau.data.CampusServiceEntry
 import com.qingmiao.jxau.data.DEFAULT_ALERT_KINDS
 import com.qingmiao.jxau.data.PeriodTime
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.StudentProfile
 import com.qingmiao.jxau.data.UpdateUiState
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
@@ -102,6 +112,7 @@ import com.qingmiao.jxau.ui.components.SectionHeader
 import com.qingmiao.jxau.ui.theme.QmD
 import com.qingmiao.jxau.ui.theme.QmMono
 import java.time.LocalDate
+import java.io.ByteArrayOutputStream
 
 private data class CampusService(val name: String, val description: String, val url: String, val icon: ImageVector, val tint: Color, val iconKey: String, val tintKey: String)
 
@@ -157,6 +168,7 @@ fun MineScreen(
     onSetBackgroundSync: (Boolean) -> Unit,
     onExportIcs: () -> Unit,
     update: UpdateUiState,
+    onSaveProfile: (StudentProfile, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -218,6 +230,7 @@ fun MineScreen(
                     syncing = syncing,
                     onLogin = onLogin,
                     onSync = onSync,
+                    onSaveProfile = onSaveProfile,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
@@ -770,10 +783,11 @@ private fun ProfileCard(
     syncing: Boolean,
     onLogin: () -> Unit,
     onSync: () -> Unit,
+    onSaveProfile: (StudentProfile, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val profile = state.profile
-    val initial = profile.displayName.firstOrNull()?.toString() ?: "农"
+    var showEdit by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -783,15 +797,11 @@ private fun ProfileCard(
             .padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = QmD.accentBg(), contentColor = QmD.accent(), modifier = Modifier.size(58.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(initial, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
-                }
-            }
+            ProfileAvatar(profile = profile, size = 58, fontSize = 24f)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(profile.displayName, color = QmD.ink(), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(profile.preferredName, color = QmD.ink(), fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
@@ -810,17 +820,35 @@ private fun ProfileCard(
                         )
                     }
                 }
+                if (profile.bio.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(profile.bio, color = QmD.sub(), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 Spacer(Modifier.height(4.dp))
-                val line = listOf(profile.studentId, profile.className).filter { it.isNotBlank() }.joinToString(" · ")
+                val line = listOf(profile.shownStudentId, profile.shownClassName).filter { it.isNotBlank() }.joinToString(" · ")
                 if (line.isNotBlank()) {
                     Text(line, color = QmD.sub(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val sub = listOf(profile.college, profile.major).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-                if (sub.isNotBlank() && sub != profile.className) {
+                val sub = listOf(profile.shownCollege, profile.shownMajor).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                if (sub.isNotBlank() && sub != profile.shownClassName) {
                     Spacer(Modifier.height(2.dp))
                     Text(sub, color = QmD.faint(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (profile.hasPrivacyHide) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("已开启隐私隐藏，仅影响本机展示与分享", color = QmD.accent(), fontSize = 10.sp)
+                }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showEdit = true },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(42.dp),
+        ) {
+            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("编辑个人主页", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
         Spacer(Modifier.height(14.dp))
         Button(
@@ -866,6 +894,197 @@ private fun ProfileCard(
             fontSize = 10.5.sp,
             lineHeight = 15.sp,
         )
+    }
+    if (showEdit) {
+        ProfileEditSheet(
+            initial = profile,
+            onDismiss = { showEdit = false },
+            onSave = { updated ->
+                showEdit = false
+                onSaveProfile(updated, if (updated == profile) "个人资料未变化" else "个人主页已更新")
+            },
+        )
+    }
+}
+
+/**
+ * 圆形头像：优先显示本机保存的相册头像（JPEG Base64），无头像时用昵称/姓名首字兜底。
+ * 解码结果按 Base64 字符串缓存，避免每次重组重复解码。
+ */
+@Composable
+internal fun ProfileAvatar(profile: StudentProfile, size: Int, fontSize: Float, modifier: Modifier = Modifier) {
+    val bitmap = remember(profile.avatarBase64) {
+        runCatching {
+            val bytes = Base64.decode(profile.avatarBase64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
+    Surface(
+        shape = CircleShape,
+        color = QmD.accentBg(),
+        contentColor = QmD.accent(),
+        modifier = modifier.size(size.dp),
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "头像",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size.dp).clip(CircleShape),
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Text(profile.avatarInitial, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, fontFamily = QmMono)
+            }
+        }
+    }
+}
+
+/** 从相册选一张图 → 居中裁剪并缩成 256×256 JPEG，Base64 后保存，体积可控且不上传。 */
+private fun encodeAvatarFromUri(context: Context, uri: android.net.Uri): String? {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
+    val decoded = resolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
+    val side = minOf(decoded.width, decoded.height)
+    if (side <= 0) return null
+    val squared = Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
+    val scaled = if (side > 256) Bitmap.createScaledBitmap(squared, 256, 256, true) else squared
+    val out = ByteArrayOutputStream()
+    var quality = 82
+    scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+    while (out.size() > StudentProfile.MAX_AVATAR_BASE64_CHARS * 3 / 4 && quality > 40) {
+        out.reset()
+        quality -= 10
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+    }
+    if (squared !== decoded) squared.recycle()
+    if (scaled !== squared) scaled.recycle()
+    decoded.recycle()
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProfileEditSheet(
+    initial: StudentProfile,
+    onDismiss: () -> Unit,
+    onSave: (StudentProfile) -> Unit,
+) {
+    val context = LocalContext.current
+    var nickname by rememberSaveable(initial) { mutableStateOf(initial.nickname) }
+    var bio by rememberSaveable(initial) { mutableStateOf(initial.bio) }
+    var avatarBase64 by rememberSaveable(initial) { mutableStateOf(initial.avatarBase64) }
+    var hideName by rememberSaveable(initial) { mutableStateOf(initial.hideName) }
+    var hideStudentId by rememberSaveable(initial) { mutableStateOf(initial.hideStudentId) }
+    var hideClassName by rememberSaveable(initial) { mutableStateOf(initial.hideClassName) }
+    var hideCollege by rememberSaveable(initial) { mutableStateOf(initial.hideCollege) }
+    var avatarError by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val encoded = runCatching { encodeAvatarFromUri(context, uri) }.getOrNull()
+            if (encoded != null) {
+                avatarBase64 = encoded
+                avatarError = null
+            } else {
+                avatarError = "读取相册图片失败，请换一张图片重试"
+            }
+        }
+    }
+    val draft = initial.copy(
+        nickname = nickname,
+        bio = bio,
+        avatarBase64 = avatarBase64,
+        hideName = hideName,
+        hideStudentId = hideStudentId,
+        hideClassName = hideClassName,
+        hideCollege = hideCollege,
+    ).sanitized()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("编辑个人主页", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("头像、昵称与隐私开关只保存在本机数据库与用户主动导出的备份中，不会上传到服务器。", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), lineHeight = 18.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProfileAvatar(profile = draft, size = 64, fontSize = 26f)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(
+                        onClick = { pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("从相册选择头像", fontSize = 13.sp)
+                    }
+                    if (avatarBase64.isNotBlank()) {
+                        TextButton(onClick = { avatarBase64 = ""; avatarError = null }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("恢复默认头像", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            if (avatarError != null) {
+                Text(avatarError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedTextField(
+                value = nickname,
+                onValueChange = { nickname = it.take(StudentProfile.MAX_NICKNAME_LENGTH) },
+                label = { Text("昵称") },
+                placeholder = { Text(initial.displayName.ifBlank { "江农同学" }) },
+                supportingText = { Text("${nickname.length}/${StudentProfile.MAX_NICKNAME_LENGTH} · 留空则显示教务姓名") },
+                singleLine = true,
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = bio,
+                onValueChange = { bio = it.take(StudentProfile.MAX_BIO_LENGTH) },
+                label = { Text("个性签名（可选）") },
+                placeholder = { Text("例如：今天也要好好上课") },
+                supportingText = { Text("${bio.length}/${StudentProfile.MAX_BIO_LENGTH}") },
+                singleLine = true,
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            HorizontalDivider(Modifier.padding(vertical = 2.dp))
+            Text("隐私显示", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("仅影响个人主页、校园卡码包与好友课表分享的展示；学号仍可在登录页和后勤查询中正常使用，不会丢失。", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), lineHeight = 17.sp)
+            ProfilePrivacySwitch("隐藏真实姓名", "显示为昵称；未设置昵称时显示「江农同学」", hideName) { hideName = it }
+            ProfilePrivacySwitch("隐藏学号", "个人主页与校园卡页面不再显示学号", hideStudentId) { hideStudentId = it }
+            ProfilePrivacySwitch("隐藏班级", "隐藏班级信息，用于截图晒图", hideClassName) { hideClassName = it }
+            ProfilePrivacySwitch("隐藏学院与专业", "隐藏学院、专业两条信息", hideCollege) { hideCollege = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(13.dp), modifier = Modifier.weight(1f)) { Text("取消") }
+                Button(onClick = { onSave(draft) }, shape = RoundedCornerShape(13.dp), modifier = Modifier.weight(1f)) { Text("保存", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfilePrivacySwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = QmD.sub(), lineHeight = 15.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
