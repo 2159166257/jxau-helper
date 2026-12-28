@@ -33,6 +33,7 @@ import com.qingmiao.jxau.data.SyncStatusStore
 import com.qingmiao.jxau.data.TodoItem
 import com.qingmiao.jxau.data.UpdateManager
 import com.qingmiao.jxau.data.UpdateUiState
+import com.qingmiao.jxau.data.sha256Hex
 import com.qingmiao.jxau.data.UJingApi
 import com.qingmiao.jxau.data.UJingProtocol
 import com.qingmiao.jxau.data.UJingScanResult
@@ -210,6 +211,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (saved != null && saved.settings.autoUpdateEnabled) {
             viewModelScope.launch { performUpdateCheck(manual = false) }
+        }
+        if (saved != null && repo.hasSavedCredential()) {
+            viewModelScope.launch {
+                val renewed = repo.autoRenewIfNeeded()
+                if (renewed) refreshDiagnostic()
+            }
         }
         ujingSession = ujingStore.load()
         ujingSession?.let { s -> viewModelScope.launch { refreshUJing(s) } }
@@ -810,6 +817,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadUpdate() {
         val manifest = _ui.value.update.manifest ?: return
         if (_ui.value.update.downloading) return
+        if (!manifest.sha256.matches(Regex("[0-9a-f]{64}", RegexOption.IGNORE_CASE))) {
+            _ui.update { it.copy(update = it.update.copy(message = "更新清单缺少有效的 SHA-256，已拒绝下载")) }
+            return
+        }
         _ui.update { it.copy(update = it.update.copy(downloading = true, progress = 0, message = null)) }
         viewModelScope.launch {
             try {
@@ -817,9 +828,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val file = withContext(Dispatchers.IO) {
                     updateManager.download(manifest, app) { p -> _ui.update { it.copy(update = it.update.copy(progress = p)) } }
                 }
-                _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 100, downloadedApk = file.absolutePath)) }
+                // 下载后按当前清单再次核验磁盘文件摘要，防止下载与安装之间被替换。
+                val actual = withContext(Dispatchers.IO) { sha256Hex(file.readBytes()) }
+                require(actual.equals(manifest.sha256, true)) { "安装包 SHA-256 复核失败，请重新下载" }
+                _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 100, downloadedApk = file.absolutePath, message = null)) }
             } catch (e: Exception) {
-                _ui.update { it.copy(update = it.update.copy(downloading = false, message = "下载失败：${e.message?.take(120) ?: "网络异常"}")) }
+                _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 0, downloadedApk = null, message = "下载失败：${e.message?.take(120) ?: "网络异常"}，可点击重试")) }
             }
         }
     }

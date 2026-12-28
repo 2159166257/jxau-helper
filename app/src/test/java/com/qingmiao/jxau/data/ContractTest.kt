@@ -266,6 +266,25 @@ class ContractTest {
             }.exceptionOrNull()
             assertEquals("下载失败：HTTP 404", e404?.message)
             assertTrue(tmp.listFiles()!!.none { it.extension == "apk" })
+
+            // 清单声明大小与实际不符时拒绝安装
+            server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(payload)))
+            val sizeErr = runCatching {
+                UpdateDownloader.downloadToFile(client, m.copy(size = payload.size.toLong() + 1), tmp, allowLoopbackHttp = true) {}
+            }.exceptionOrNull()
+            assertEquals("安装包大小与更新清单不一致，已删除下载文件", sizeErr?.message)
+            assertTrue(tmp.listFiles()!!.none { it.extension == "apk" })
+
+            // 与生产客户端一致禁用自动跟随重定向；重定向到明文 HTTP 必须被拒绝，且不会写出 APK
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://example.com/evil.apk"))
+            val redirectErr = runCatching {
+                UpdateDownloader.downloadToFile(
+                    OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build(),
+                    m, tmp, allowLoopbackHttp = true,
+                ) {}
+            }.exceptionOrNull()
+            assertEquals("更新下载地址必须使用 HTTPS", redirectErr?.message)
+            assertTrue(tmp.listFiles()!!.none { it.extension == "apk" })
         } finally {
             tmp.deleteRecursively()
         }

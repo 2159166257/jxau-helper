@@ -175,7 +175,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                         wanxiaoRoomName = meter.roomName.ifBlank { state.lifeSettings.wanxiaoRoomName },
                     ),
                 )
-                LocalStore(context).save(current)
+                LocalStore(context).save(current.withIntegrity())
                 status.recordSuccess(SyncStatusStore.SOURCE_POWER, powerLabel, now)
                 UpstreamDrift.save(context, UpstreamDrift.recordSuccess(UpstreamDrift.load(context), "power", null, now))
             } catch (e: Exception) {
@@ -212,13 +212,32 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val now = System.currentTimeMillis()
         val lastBackupAt = BackupStore(context).list().maxOfOrNull { it.createdAt } ?: 0L
         val zonedNow = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai"))
-        val ujingOrders = withContext(Dispatchers.IO) {
-            val session = UJingSecureStore(context).load() ?: return@withContext emptyList()
-            runCatching { UJingApi().runningOrders(session.token) }.getOrDefault(emptyList())
-        }
+        val orderWatch = OrderWatchStore(context)
+        val ujingOrders = if (OrderPollingEvaluator.shouldPoll(now, orderWatch.lastPollAt())) {
+            withContext(Dispatchers.IO) {
+                val session = UJingSecureStore(context).load() ?: return@withContext emptyList()
+                runCatching { UJingApi().runningOrders(session.token) }.getOrDefault(emptyList())
+            }
+        } else emptyList()
         val alerts = AlertEvaluator.evaluate(
             current, works, zonedNow.toLocalDate(), zonedNow.toLocalTime(), now, lastBackupAt, ujingOrders,
         ).toMutableList()
+        val priorOrders = orderWatch.snapshot()
+        if (ujingOrders.isNotEmpty()) {
+            // 统一走状态跃迁管线，避免 AlertEvaluator 与轮询器对同一订单双发提醒。
+            alerts.removeAll { it.kind == "ujing" }
+            val observed = ujingOrders.mapNotNull { order ->
+                OrderPollingEvaluator.ujingAlert(order, OrderPollingEvaluator.ujingState(order))
+            }
+            val changed = OrderPollingEvaluator.evaluate(observed, priorOrders, now)
+            val transitions = changed.filterNot { rec -> priorOrders.any { it.key == rec.key && it.state == rec.state } }
+            transitions.forEach { rec ->
+                alerts += CampusAlert(rec.key, rec.kind, rec.title, rec.body, rec.route, 3)
+            }
+            orderWatch.update(changed, now)
+        } else {
+            orderWatch.update(priorOrders, now)
+        }
         if (refreshed) alerts.addAll(AlertEvaluator.gradeAlerts(state.grades, current.grades))
         if (upstreamIssue) {
             alerts += CampusAlert(

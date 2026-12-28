@@ -25,7 +25,13 @@ data class UpdateUiState(
 )
 
 class UpdateManager {
-    private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
+    // 禁用自动重定向：对清单与 APK 的每一跳都强制 HTTPS，防止被降级到明文 HTTP。
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(40, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     fun check(url: String): UpdateManifest =
         UpdateDownloader.fetchManifest(client, url, "JiangnongHelper/${com.qingmiao.jxau.BuildConfig.VERSION_NAME}")

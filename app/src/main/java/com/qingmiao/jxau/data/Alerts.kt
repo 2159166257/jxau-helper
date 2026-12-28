@@ -232,7 +232,7 @@ object AlertEvaluator {
                 )
             }
         }
-        // U净进行中订单：剩余 10 分钟提醒下机/取衣，仅当订单仍在运行时触发。
+        // U净进行中订单：按订单号做状态跃迁去重，覆盖「即将结束 / 已完成 / 异常暂停」闭环。
         val ujing = ujingRunningOrders
         if (ujing.isNotEmpty()) {
             val active = ujing.filter { it.isActive }
@@ -241,10 +241,20 @@ object AlertEvaluator {
                 val first = soon.minByOrNull { it.remainSeconds }!!
                 val minutes = (first.remainSeconds + 59) / 60
                 alerts += CampusAlert(
-                    id = "ujing:finish:${first.orderKey.ifBlank { first.id.toString() }}:${first.remainSeconds / 60}",
+                    id = "ujing:finish:${first.orderKey.ifBlank { first.id.toString() }}",
                     kind = "ujing",
                     title = "U净订单约 $minutes 分钟后结束",
                     body = listOfNotNull(first.storeName.takeIf { it.isNotBlank() }, "${first.deviceName.ifBlank { "洗衣设备" }} ${first.deviceNo}".takeIf { it.isNotBlank() }, "记得及时下机/取衣").joinToString(" · "),
+                    route = "ujing",
+                    priority = 3,
+                )
+            }
+            active.filter { it.paused }.forEach { order ->
+                alerts += CampusAlert(
+                    id = "ujing:paused:${order.orderKey.ifBlank { order.id.toString() }}",
+                    kind = "ujing",
+                    title = "U净订单已暂停",
+                    body = listOfNotNull(order.storeName.takeIf { it.isNotBlank() }, "${order.deviceName.ifBlank { "洗衣设备" }} ${order.deviceNo}".takeIf { it.isNotBlank() }, "请查看设备状态").joinToString(" · "),
                     route = "ujing",
                     priority = 3,
                 )

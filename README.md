@@ -4,8 +4,19 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.17.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.18.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.18.0：登录态续期、缓存校验、订单闭环与自动化回归
+
+`versionCode 28 / versionName 2.18.0`。沿用与 v2.5.1–v2.17.0 相同的发布签名（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可覆盖安装旧版本。
+
+- **登录态持久化与自动续期**：会话凭据记录保存时间与指纹，超过 12 小时主动探测旧 Cookie，过期自动重登、超过 7 天强制重新认证，减少重复输入账号密码。
+- **历史版本迁移与离线缓存校验**：离线缓存 schema 8 并附核心数据 SHA-256 摘要，schema 0–7 旧缓存无缝迁移；缓存损坏时自动从最近可用备份恢复并提示，避免上游改版时短暂空白。
+- **U净/快递真实订单闭环**：后台每 15 分钟轮询真实订单，仅在状态跃迁时发通知（终态 24 小时去重），U净提醒去重合并并新增暂停状态提醒；快递按真实物流文本归一化，不伪造轨迹。
+- **UI 自动化回归与 CI 门禁**：新增 `androidTest` Compose/Espresso 核心页面回归，CI 在 API 35 模拟器上运行 `connectedDebugAndroidTest`。
+- **应用内更新校验加固**：更新清单与 APK 每一跳强制 HTTPS（禁自动重定向）、200 MB 上限、下载大小与清单一致性及 SHA-256 复核、安装前签名证书复核，失败可一键重试。
+- **验证**：全量 151 项 JVM 单测、Android Lint、R8 Release 与 `assembleDebugAndroidTest` 均通过；模拟器实跑由 CI 门禁执行。
 
 ## v2.17.0：个人主页自定义与隐私保护
 
@@ -233,10 +244,10 @@ gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease
 
 也可直接用 Android Studio 打开运行。依赖仓库优先走阿里云镜像，可在 `settings.gradle.kts` 调整顺序。Release 签名方式与发布步骤见 [docs/RELEASE.md](docs/RELEASE.md)。
 
-**v2.7.0 Release APK 校验：**
+**v2.18.0 Release APK 校验：**
 
-- 文件大小与 SHA-256：见对应 Release 正文及附件 `jiangnong-helper-v2.7.0.apk.sha256`（CI 每次构建 zip 时间戳不同会导致字节哈希不同，故以对应 Release 附件的 `.sha256` 为准）
-- 包名：`com.qingmiao.jxau`，versionCode `27`，versionName `2.17.0`，minSdk `26`，targetSdk `36`
+- 文件大小与 SHA-256：见对应 Release 正文及附件 `jiangnong-helper-v2.18.0.apk.sha256`（CI 每次构建 zip 时间戳不同会导致字节哈希不同，故以对应 Release 附件的 `.sha256` 为准）
+- 包名：`com.qingmiao.jxau`，versionCode `28`，versionName `2.18.0`，minSdk `26`，targetSdk `36`
 - 应用显示名：`江农helper`
 - 签名：v2/v3 校验通过，证书 SHA-256 `aa71ddeeb1263e87863452030fe0f3a4a3b5f8767ab2c5e2acb517226f41a1ce`，与 v2.5.1 / v2.6.0 一致
 

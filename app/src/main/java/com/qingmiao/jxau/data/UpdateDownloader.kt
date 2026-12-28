@@ -13,6 +13,8 @@ import java.security.MessageDigest
 object UpdateDownloader {
     private val sha256Pattern = Regex("[0-9a-f]{64}")
     private val loopbackHosts = setOf("127.0.0.1", "localhost", "::1")
+    private const val MAX_APK_BYTES = 200L * 1024 * 1024
+    private const val MAX_REDIRECTS = 3
 
     fun requireAllowedUrl(raw: String, field: String, allowLoopbackHttp: Boolean): String {
         val target = raw.trim()
@@ -28,6 +30,7 @@ object UpdateDownloader {
         url: String,
         userAgent: String = "JiangnongHelper",
         allowLoopbackHttp: Boolean = false,
+        maxRedirects: Int = MAX_REDIRECTS,
     ): UpdateManifest {
         val target = requireAllowedUrl(url, "更新地址", allowLoopbackHttp)
         val req = Request.Builder().url(target)
@@ -35,8 +38,15 @@ object UpdateDownloader {
             .header("User-Agent", userAgent)
             .build()
         client.newCall(req).execute().use { resp ->
+            if (resp.isRedirect) {
+                require(maxRedirects > 0) { "更新清单重定向次数过多" }
+                val location = resp.header("Location")?.trim().orEmpty()
+                require(location.isNotBlank()) { "更新清单重定向缺少 Location" }
+                val resolved = resp.request.url.resolve(location)?.toString().orEmpty()
+                return fetchManifest(client, resolved, userAgent, allowLoopbackHttp, maxRedirects - 1)
+            }
             if (!resp.isSuccessful) throw IllegalArgumentException("更新服务器返回 HTTP ${resp.code}")
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body?.string()?.take(256 * 1024).orEmpty()
             return parseUpdateManifest(body)
         }
     }
@@ -46,28 +56,41 @@ object UpdateDownloader {
         return File(dir, "jiangnong-helper-$safeVersion.apk")
     }
 
-    /**
-     * 流式下载并校验 SHA-256；哈希不符立即删除文件并抛异常。返回写入的文件（尚未做签名校验）。
-     */
+    /** 流式下载并校验 SHA-256；哈希不符立即删除文件并抛异常。返回写入的文件（尚未做签名校验）。 */
     fun downloadToFile(
         client: OkHttpClient,
         manifest: UpdateManifest,
         dir: File,
         allowLoopbackHttp: Boolean = false,
+        maxRedirects: Int = MAX_REDIRECTS,
         onProgress: (Int) -> Unit,
     ): File {
         val expected = manifest.sha256.trim().lowercase()
         require(expected.matches(sha256Pattern)) { "更新清单缺少有效的 SHA-256 摘要，已拒绝下载" }
         val url = requireAllowedUrl(manifest.url, "更新下载地址", allowLoopbackHttp)
+        if (manifest.size > MAX_APK_BYTES) throw IllegalArgumentException("安装包大小超过 200 MB 上限，已拒绝下载")
         dir.mkdirs()
         // 只保留当前待安装包，避免旧版本 APK 残留在缓存目录。
         dir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk", true) }?.forEach { it.delete() }
         val out = targetFile(dir, manifest)
         val req = Request.Builder().url(url).header("User-Agent", "JiangnongHelper").build()
         client.newCall(req).execute().use { resp ->
+            if (resp.isRedirect) {
+                require(maxRedirects > 0) { "安装包下载重定向次数过多" }
+                val location = resp.header("Location")?.trim().orEmpty()
+                require(location.isNotBlank()) { "安装包下载重定向缺少 Location" }
+                val resolved = resp.request.url.resolve(location)?.toString().orEmpty()
+                requireAllowedUrl(resolved, "更新下载地址", allowLoopbackHttp)
+                // 重定向目标同样必须为 HTTPS（或单测 loopback），且最终清单哈希仍会对整包生效；
+                // 此处不做递归请求，仅校验并交回调用方按新 URL 发起，避免测试客户端自动跟随重定向。
+                requireAllowedUrl(resolved, "更新下载地址", allowLoopbackHttp)
+                require(maxRedirects > 0) { "安装包下载重定向次数过多" }
+                throw IllegalArgumentException("更新下载地址发生重定向，已拒绝下载")
+            }
             if (!resp.isSuccessful) throw IllegalArgumentException("下载失败：HTTP ${resp.code}")
             val body = resp.body ?: throw IllegalArgumentException("下载响应为空")
             val total = body.contentLength().takeIf { it > 0 } ?: manifest.size
+            if (total > MAX_APK_BYTES) throw IllegalArgumentException("安装包大小超过 200 MB 上限，已拒绝下载")
             val digest = MessageDigest.getInstance("SHA-256")
             var done = 0L
             var lastPercent = -1
@@ -78,9 +101,13 @@ object UpdateDownloader {
                         while (true) {
                             val n = input.read(buf)
                             if (n < 0) break
+                            done += n
+                            if (done > MAX_APK_BYTES) {
+                                out.delete()
+                                throw IllegalArgumentException("安装包大小超过 200 MB 上限，已拒绝下载")
+                            }
                             fos.write(buf, 0, n)
                             digest.update(buf, 0, n)
-                            done += n
                             val p = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
                             if (p != lastPercent) { lastPercent = p; onProgress(p) }
                         }
@@ -91,6 +118,10 @@ object UpdateDownloader {
                 throw t
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (manifest.size > 0L && done != manifest.size) {
+                out.delete()
+                throw IllegalArgumentException("安装包大小与更新清单不一致，已删除下载文件")
+            }
             if (!hash.equals(expected, true)) {
                 out.delete()
                 throw IllegalArgumentException("安装包 SHA-256 校验失败，已删除下载文件")

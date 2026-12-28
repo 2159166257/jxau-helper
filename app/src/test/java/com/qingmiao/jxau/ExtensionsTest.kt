@@ -75,7 +75,8 @@ class ExtensionsTest {
         val bytes = buildBackupZip(state.toJson().toString(), "1.2.0", 123L)
         val restored = PersistedState.fromJson(readBackupZip(bytes))
         assertNotNull(restored)
-        assertEquals(7, restored!!.toJson().getInt("schema"))
+        assertEquals(8, restored!!.toJson().getInt("schema"))
+        assertTrue(restored.isIntegrityValid())
         assertEquals("A", restored.courses.single().name)
         assertTrue(runCatching { readBackupZip("not a zip".toByteArray()) }.isFailure)
     }

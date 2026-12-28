@@ -11,21 +11,40 @@ class CampusRepository(private val appContext: Context) {
     private var credential: Credential? = secure.getSecret()?.let { Credential.fromJson(it) }
     private var sessionPassword: String? = null
 
+    private fun persistCredential(cred: Credential): Boolean {
+        val stamped = cred.withMetadata()
+        credential = stamped
+        return runCatching { secure.putSecret(stamped.toJson().toString()) }.getOrDefault(false)
+    }
+
     /** 解析并缓存教务会话 UUID 与合并后的 Cookie（兼容旧版未存 uuid 的凭据）。 */
     private suspend fun ensureUuid(cred: Credential): Credential {
         if (cred.uuid.isNotBlank()) return cred
         val (u, mergedCookie) = api.ensureSession(cred.cookie, cred.uuid)
-        val updated = cred.copy(uuid = u, cookie = mergedCookie)
-        credential = updated
-        runCatching { secure.putSecret(updated.toJson().toString()) }
-        return updated
+        return persistCredential(cred.copy(uuid = u, cookie = mergedCookie)).let { credential!! }
     }
 
-    fun load(): PersistedState? = store.load()
+    fun load(): PersistedState? = store.load()?.let { loaded ->
+        if (loaded.isIntegrityValid()) loaded else recoverCacheFromBackups(loaded)
+    }
+
+    /** 缓存损坏时按时间倒序扫描本地快照备份，优先恢复摘要一致的完整版本。 */
+    private fun recoverCacheFromBackups(fallback: PersistedState): PersistedState {
+        val recovered = backups.list().sortedByDescending { it.createdAt }.firstNotNullOfOrNull { snap ->
+            runCatching { backups.read(snap) }.getOrNull()?.takeIf { it.isIntegrityValid() }
+        }
+        val merged = (recovered ?: fallback).copy(
+            warnings = (listOf("离线缓存完整性校验失败，已自动恢复最近可用快照") +
+                (recovered ?: fallback).warnings).distinct().take(12),
+        ).withIntegrity()
+        store.save(merged)
+        return merged
+    }
 
     fun save(state: PersistedState) {
-        store.save(state)
-        runCatching { backups.create(state, "daily", BuildConfig.VERSION_NAME) }
+        val stamped = state.withIntegrity()
+        store.save(stamped)
+        runCatching { backups.create(stamped, "daily", BuildConfig.VERSION_NAME) }
     }
 
     fun listBackups(): List<BackupSnapshot> = backups.list()
@@ -75,31 +94,80 @@ class CampusRepository(private val appContext: Context) {
             password = if (rememberPassword) password else "",
             uuid = resolvedLogin.uuid,
         )
-        credential = newCredential
         sessionPassword = password
-        val saved = secure.putSecret(newCredential.toJson().toString())
+        val saved = persistCredential(newCredential)
         return fetchAll(
             resolvedLogin, previous, id,
             extraWarnings = if (saved) emptyList() else listOf("登录凭据未能写入系统安全存储，本次会话关闭后可能需要重新登录"),
         )
     }
 
+    /** 内存凭据缺失时从 Keystore 重新加载，保证冷启动后的自动续期与会话复用一致。 */
+    private fun activeCredential(): Credential? {
+        if (credential == null) credential = secure.getSecret()?.let { Credential.fromJson(it) }
+        return credential
+    }
+
+    /** 主动续期：超过最大会话年龄时先重登，再交给 fetchAll 探测与失败兜底。 */
+    private suspend fun renewSession(cred: Credential): LoginResult {
+        val ready = ensureUuid(cred)
+        if (!SessionRenewalPolicy.mustReauthenticate(ready)) {
+            return LoginResult(ready.cookie, ready.cookieName, ready.uuid)
+        }
+        val password = sessionPassword ?: ready.password
+        if (password.isBlank()) throw JxauApiException("教务登录已过期，请重新登录", sessionExpired = true)
+        val login = api.login(ready.username, password)
+        val finalLogin = if (login.uuid.isNotBlank()) login else {
+            val (u, merged) = api.ensureSession(login.cookie)
+            login.copy(uuid = u, cookie = merged)
+        }
+        persistCredential(ready.copy(cookie = finalLogin.cookie, cookieName = finalLogin.cookieName, uuid = finalLogin.uuid))
+        return finalLogin
+    }
+
     suspend fun refresh(current: PersistedState): SyncOutcome {
-        val cred = credential ?: throw JxauApiException("请先登录教务账号")
+        val cred = activeCredential() ?: throw JxauApiException("请先登录教务账号")
         return try {
-            val ready = ensureUuid(cred)
-            fetchAll(LoginResult(ready.cookie, ready.cookieName, ready.uuid), current, cred.username)
+            val ready = renewSession(cred)
+            fetchAll(ready, current, cred.username)
         } catch (e: JxauApiException) {
-            val password = sessionPassword ?: credential?.password.orEmpty()
+            val password = sessionPassword ?: activeCredential()?.password.orEmpty()
             if (e.sessionExpired && password.isNotBlank()) {
                 val login = api.login(cred.username, password)
-                val renewed = cred.copy(cookie = login.cookie, cookieName = login.cookieName, uuid = login.uuid)
-                credential = renewed
-                secure.putSecret(renewed.toJson().toString())
-                fetchAll(login, current, cred.username)
+                val finalLogin = if (login.uuid.isNotBlank()) login else {
+                    val (u, merged) = api.ensureSession(login.cookie)
+                    login.copy(uuid = u, cookie = merged)
+                }
+                persistCredential(cred.copy(cookie = finalLogin.cookie, cookieName = finalLogin.cookieName, uuid = finalLogin.uuid))
+                fetchAll(finalLogin, current, cred.username)
             } else if (e.sessionExpired) {
                 throw JxauApiException("教务登录已过期，请重新登录", sessionExpired = true)
             } else throw e
+        }
+    }
+
+    /** 冷启动自动续期：仅在已保存会话足够旧或指纹缺失时探测一次；失败不阻塞离线使用。 */
+    suspend fun autoRenewIfNeeded(): Boolean {
+        val cred = activeCredential() ?: return false
+        if (!SessionRenewalPolicy.shouldProbe(cred) && cred.sessionFingerprint == cred.fingerprint()) return false
+        return try {
+            val ready = ensureUuid(cred)
+            val password = sessionPassword ?: ready.password
+            if (password.isBlank() && SessionRenewalPolicy.mustReauthenticate(ready)) return false
+            api.getSystemInfo(ready.uuid, ready.cookie)
+            if (SessionRenewalPolicy.shouldProbe(ready) && password.isNotBlank()) {
+                val login = api.login(ready.username, password)
+                val finalLogin = if (login.uuid.isNotBlank()) login else {
+                    val (u, merged) = api.ensureSession(login.cookie)
+                    login.copy(uuid = u, cookie = merged)
+                }
+                persistCredential(ready.copy(cookie = finalLogin.cookie, cookieName = finalLogin.cookieName, uuid = finalLogin.uuid))
+            } else if (ready.sessionFingerprint != ready.fingerprint()) {
+                persistCredential(ready)
+            }
+            true
+        } catch (e: Exception) {
+            false
         }
     }
 

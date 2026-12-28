@@ -1,6 +1,7 @@
 package com.qingmiao.jxau.data
 
 import org.json.JSONArray
+import java.security.MessageDigest
 import org.json.JSONObject
 import java.util.UUID
 
@@ -765,9 +766,34 @@ data class PersistedState(
     val isDemo: Boolean = false,
     val lastSyncAt: Long = 0L,
     val warnings: List<String> = emptyList(),
+    val cacheIntegrity: String = "",
 ) {
+    /**
+     * 离线缓存完整性摘要：只对课表/成绩/考试/电费快照与设置等核心数据取 SHA-256，
+     * 不覆盖备注类字段，避免用户改备注导致误判为缓存损坏。
+     */
+    fun integrityPayload(): JSONObject = JSONObject()
+        .put("profile", profile.toJson())
+        .put("semester", semester.toJson())
+        .put("courses", JSONArray().also { a -> courses.forEach { a.put(it.toJson()) } })
+        .put("grades", JSONArray().also { a -> grades.forEach { a.put(it.toJson()) } })
+        .put("exams", JSONArray().also { a -> exams.forEach { a.put(it.toJson()) } })
+        .put("electricityReadings", JSONArray().also { a -> electricityReadings.forEach { a.put(it.toJson()) } })
+        .put("electricitySnapshots", JSONArray().also { a -> electricitySnapshots.forEach { a.put(it.toJson()) } })
+        .put("settings", settings.toJson())
+
+    fun computeIntegrity(): String {
+        val payload = integrityPayload().toString().toByteArray(Charsets.UTF_8)
+        return MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+    }
+
+    fun withIntegrity(): PersistedState = copy(cacheIntegrity = computeIntegrity())
+
+    fun isIntegrityValid(): Boolean = cacheIntegrity.isBlank() || cacheIntegrity.equals(computeIntegrity(), true)
+
     fun toJson(): JSONObject = JSONObject()
-        .put("schema", 7)
+        .put("schema", 8)
+        .put("cacheIntegrity", cacheIntegrity.ifBlank { computeIntegrity() })
         .put("profile", profile.toJson())
         .put("semester", semester.toJson())
         .put("courses", JSONArray().also { a -> courses.forEach { a.put(it.toJson()) } })
@@ -837,6 +863,7 @@ data class PersistedState(
                 isDemo = o.optBoolean("isDemo", false),
                 lastSyncAt = o.optLong("lastSyncAt", 0L),
                 warnings = warnings,
+                cacheIntegrity = o.optString("cacheIntegrity"),
             )
         }.getOrNull()
     }

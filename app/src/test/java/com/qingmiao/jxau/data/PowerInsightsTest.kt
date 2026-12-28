@@ -65,7 +65,7 @@ class PowerInsightsTest {
             daily = usage("2026-12-25" to 1.2, "2026-12-26" to 2.4),
         )
         val restored = PersistedState.fromJson(state(snapshots = listOf(original)).toJson().toString())!!
-        assertEquals(7, restored.toJson().getInt("schema"))
+        assertEquals(8, restored.toJson().getInt("schema"))
         assertEquals(1, restored.electricitySnapshots.size)
         val s = restored.electricitySnapshots[0]
         assertEquals("V-401", s.roomKey)

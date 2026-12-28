@@ -78,7 +78,8 @@ class LocalStore(private val context: Context) {
     }
 
     fun save(state: PersistedState) {
-        val plain = state.toJson().toString().toByteArray(Charsets.UTF_8)
+        val json = state.toJson().toString()
+        val plain = json.toByteArray(Charsets.UTF_8)
         val packed = KeystoreCrypto.encrypt(ALIAS, plain)
         if (packed != null) {
             val encoded = Base64.encodeToString(packed, Base64.NO_WRAP)
@@ -86,12 +87,15 @@ class LocalStore(private val context: Context) {
             lastSaveUsedPlaintextFallback = false
             runCatching { File(context.filesDir, SNAPSHOT_FILE).delete() }
         } else {
-            prefs.edit().putString(KEY_SNAPSHOT, state.toJson().toString()).apply()
+            prefs.edit().putString(KEY_SNAPSHOT, json).apply()
             lastSaveUsedPlaintextFallback = true
             runCatching { File(context.filesDir, SNAPSHOT_FILE).delete() }
         }
         BackgroundScheduler.refreshWidget(context)
     }
+
+    /** 读回缓存并核对完整性摘要；供同步与诊断入口调用。 */
+    fun loadVerified(): PersistedState? = load()?.takeIf { it.isIntegrityValid() }
 
     fun clear() {
         prefs.edit().clear().apply()
@@ -171,13 +175,23 @@ data class Credential(
     val cookieName: String,
     val password: String = "",
     val uuid: String = "",
+    val savedAt: Long = 0L,
+    val sessionFingerprint: String = "",
 ) {
+    /** 会话指纹仅用于识别 Cookie 是否变更，不写入任何明文凭据。 */
+    fun fingerprint(): String = sha256Hex("$username|$cookieName|$cookie".toByteArray(Charsets.UTF_8)).take(32)
+
+    fun withMetadata(now: Long = System.currentTimeMillis()): Credential =
+        copy(savedAt = now, sessionFingerprint = fingerprint())
+
     fun toJson(): JSONObject = JSONObject()
         .put("username", username)
         .put("cookie", cookie)
         .put("cookieName", cookieName)
         .put("password", password)
         .put("uuid", uuid)
+        .put("savedAt", savedAt)
+        .put("sessionFingerprint", sessionFingerprint)
 
     companion object {
         fun fromJson(text: String): Credential? = runCatching {
@@ -186,7 +200,35 @@ data class Credential(
             val cookie = o.optString("cookie")
             val cookieName = o.optString("cookieName")
             if (username.isBlank() || cookie.isBlank() || cookieName.isBlank()) null
-            else Credential(username, cookie, cookieName, o.optString("password"), o.optString("uuid"))
+            else Credential(
+                username = username,
+                cookie = cookie,
+                cookieName = cookieName,
+                password = o.optString("password"),
+                uuid = o.optString("uuid"),
+                savedAt = o.optLong("savedAt", 0L),
+                sessionFingerprint = o.optString("sessionFingerprint"),
+            )
         }.getOrNull()
+    }
+}
+
+/** 会话续期策略：基于上次保存时间判断是否需要主动探测，避免每次启动都提交旧 Cookie。 */
+object SessionRenewalPolicy {
+    const val PROBE_AFTER_MS = 12L * 60 * 60 * 1000
+    const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+
+    fun shouldProbe(cred: Credential?, now: Long = System.currentTimeMillis()): Boolean {
+        if (cred == null) return false
+        val saved = cred.savedAt
+        if (saved <= 0L) return true
+        val age = now - saved
+        return age >= PROBE_AFTER_MS || age < -60_000L
+    }
+
+    fun mustReauthenticate(cred: Credential?, now: Long = System.currentTimeMillis()): Boolean {
+        if (cred == null) return true
+        val saved = cred.savedAt
+        return saved > 0L && (now - saved) > MAX_AGE_MS
     }
 }

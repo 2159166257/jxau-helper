@@ -95,7 +95,7 @@ class ReleaseV217Test {
         val state = PersistedState(profile = real.copy(nickname = "小江", bio = "hi", avatarBase64 = "QUJD", hideName = true, hideStudentId = true))
         val restored = PersistedState.fromJson(state.toJson().toString())!!
         assertEquals(state.profile, restored.profile)
-        assertEquals(7, restored.toJson().getInt("schema"))
+        assertEquals(8, restored.toJson().getInt("schema"))
     }
 
     @Test

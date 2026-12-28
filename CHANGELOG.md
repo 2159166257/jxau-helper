@@ -2,6 +2,17 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.18.0：登录态续期、缓存校验、订单闭环与自动化回归
+
+`versionCode 28 / versionName 2.18.0`。沿用 v2.5.1–v2.17.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。
+
+- **登录态持久化与自动续期**：`Credential` 增加 `savedAt` 与会话指纹；`SessionRenewalPolicy` 超过 12 小时主动探测旧 Cookie，过期自动重登，超过 7 天强制重新认证；冷启动与后台同步均接入自动续期，减少重复输入账号密码。
+- **历史版本迁移与离线缓存校验**：`PersistedState` schema 8 + `cacheIntegrity` SHA-256 摘要（仅覆盖课表/成绩/考试/电费/设置，不影响备注类数据）；schema 0–7 旧缓存无缝迁移，损坏时 `CampusRepository.load` 自动从最近可用备份恢复并提示，避免上游改版时短暂空白。
+- **U净/快递真实订单轮询与通知去重**：新增 `OrderWatchStore` / `OrderPollingEvaluator`，后台每 15 分钟轮询真实订单，仅状态跃迁生成通知，终态 24 小时内不再重复；U净提醒与订单轮询合并避免双发，新增暂停状态提醒；快递按真实物流文本归一化为揽收/运输/签收，不伪造轨迹。
+- **UI 自动化回归与 CI 门禁**：新增 `androidTest` 依赖与 `CoreNavigationUiTest`（欢迎页 → 演示 → Dock 首页/课表/我的/服务），`QingmiaoApp` / `WelcomeScreen` 增加语义 `testTag`；GitHub Actions 增加 API 35 模拟器执行 `connectedDebugAndroidTest`。
+- **应用内更新校验加固**：OkHttp 禁用自动重定向，清单/APK 每一跳强制 HTTPS；新增 200 MB 上限、下载大小与清单一致性校验、SHA-256 复核、安装前签名证书复核与失败重试按钮。
+- **验证**：新增 `ReleaseV218Test` 5 项契约回归并扩充 `ContractTest`；全量 151 项 JVM 单测、Android Lint、R8 Release 与 `assembleDebugAndroidTest` 均通过。模拟器实跑由 CI 门禁执行。
+
 ## v2.17.0：个人主页自定义与隐私保护
 
 `versionCode 27 / versionName 2.17.0`。沿用 v2.5.1–v2.16.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。

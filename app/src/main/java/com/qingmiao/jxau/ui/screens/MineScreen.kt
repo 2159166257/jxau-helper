@@ -541,7 +541,7 @@ fun MineScreen(
                                     }
                                     Spacer(Modifier.height(9.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        if (update.downloadedApk == null) Button(onClick = onDownloadUpdate, enabled = !update.downloading && m.sha256.isNotBlank(), shape = RoundedCornerShape(12.dp)) { Text(if (update.downloading) "下载中…" else "下载并校验") }
+                                        if (update.downloadedApk == null) Button(onClick = onDownloadUpdate, enabled = !update.downloading && m.sha256.matches(Regex("[0-9a-f]{64}", RegexOption.IGNORE_CASE)), shape = RoundedCornerShape(12.dp)) { Text(if (update.downloading) "下载中…" else if (update.message?.startsWith("下载失败") == true) "重试下载" else "下载并校验") }
                                         else Button(onClick = onInstallUpdate, shape = RoundedCornerShape(12.dp)) { Text("验证通过 · 安装更新") }
                                         if (m.versionCode != null) TextButton(onClick = onSkipUpdate, enabled = !update.downloading) { Text("跳过此版本") }
                                     }

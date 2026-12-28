@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -734,6 +735,7 @@ private fun DockBar(
                         .size(width = 52.dp, height = 46.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (selected) QmD.ink() else Color.Transparent)
+                        .testTag("dock:${entry.label}")
                         .clickable(onClick = onClick),
                     contentAlignment = Alignment.Center,
                 ) {
