@@ -3,6 +3,8 @@ package com.qingmiao.jxau.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -110,8 +113,10 @@ fun TimetableScreen(
     onOpenShare: () -> Unit = {},
     onOpenHolidayAdjust: () -> Unit = {},
     onOpenNowClass: () -> Unit = {},
+    onOpenProfiles: () -> Unit = {},
 ) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current
+    var tableStyle by remember { mutableStateOf(com.qingmiao.jxau.data.TimetableProfileStore.style(appCtx)) }
     val holidayStore = remember { com.qingmiao.jxau.data.HolidayAdjustStore(appCtx) }
     var holidayRefreshTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -183,6 +188,8 @@ fun TimetableScreen(
                     "${state.semester.termName.ifBlank { "当前学期" }} · 第 $week 周"
                 },
                 trailing = {
+                    HeroIconButton(Icons.Rounded.Layers, "多课表档案", onOpenProfiles)
+                    Spacer(Modifier.width(6.dp))
                     HeroIconButton(Icons.Rounded.DateRange, "调休与放假安排", onOpenHolidayAdjust)
                     Spacer(Modifier.width(6.dp))
                     HeroIconButton(Icons.Rounded.Notifications, "当前上课与胶囊", onOpenNowClass)
@@ -258,6 +265,24 @@ fun TimetableScreen(
                     val w = index + 1
                     WeekChip(week = w, selected = w == week, isCurrent = w == currentWeek) { onSelectWeek(w) }
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                com.qingmiao.jxau.data.TimetableStyle.entries.forEach { s ->
+                    Surface(
+                        onClick = { tableStyle = s; com.qingmiao.jxau.data.TimetableProfileStore.setStyle(appCtx, s) },
+                        shape = RoundedCornerShape(50),
+                        color = if (tableStyle == s) QmD.accentBg() else QmD.card(),
+                        contentColor = if (tableStyle == s) QmD.accent() else QmD.sub(),
+                        border = BorderStroke(1.dp, if (tableStyle == s) QmD.accent() else QmD.border()),
+                    ) { Text(s.label, fontSize = 10.sp, fontWeight = if (tableStyle == s) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) }
+                }
+                Spacer(Modifier.weight(1f))
+                Text("${state.courses.size} 门课", color = QmD.faint(), fontSize = 10.sp, fontFamily = QmMono)
             }
 
             val conflicts = remember(state.courses) { com.qingmiao.jxau.data.AcademicInsights.detectCourseConflicts(state.courses) }
@@ -344,11 +369,18 @@ fun TimetableScreen(
                         onAction = onAddCourse,
                     )
                 }
+            } else if (tableStyle == com.qingmiao.jxau.data.TimetableStyle.WEEK_GRID) {
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 4.dp),
+                ) {
+                    WeekGridContent(days = days, onCourse = { detailCourse = it })
+                    Spacer(Modifier.height(100.dp))
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 110.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (tableStyle == com.qingmiao.jxau.data.TimetableStyle.COMPACT) 6.dp else 14.dp),
                 ) {
                     items(visibleDays, key = { "day_${it.first}" }) { (day, date, items) ->
                         Column {
@@ -390,9 +422,9 @@ fun TimetableScreen(
                                     )
                                 }
                             } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(if (tableStyle == com.qingmiao.jxau.data.TimetableStyle.COMPACT) 5.dp else 8.dp)) {
                                     items.forEach { slot ->
-                                        TimelineSlot(slot = slot) { detailCourse = slot.course }
+                                        TimelineSlot(slot = slot, compact = tableStyle == com.qingmiao.jxau.data.TimetableStyle.COMPACT) { detailCourse = slot.course }
                                     }
                                 }
                             }
@@ -503,7 +535,53 @@ fun TimetableScreen(
 }
 
 @Composable
-private fun TimelineSlot(slot: DaySlot, onClick: () -> Unit) {
+private fun WeekGridContent(days: List<Triple<Int, java.time.LocalDate?, List<DaySlot>>>, onCourse: (Course) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(24.dp))
+        days.forEach { (day, date, _) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("周${"一二三四五六日".getOrNull(day - 1) ?: ""}", color = QmD.sub(), fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                Text(date?.let { "${it.monthValue}/${it.dayOfMonth}" } ?: "·", color = QmD.faint(), fontSize = 8.5.sp, fontFamily = QmMono)
+            }
+        }
+    }
+    val byDay = days.associate { it.first to it.third }
+    for (period in 1..12) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("$period", color = QmD.faint(), fontSize = 9.5.sp, fontFamily = QmMono, modifier = Modifier.width(20.dp))
+            for (day in 1..7) {
+                val slots = byDay[day].orEmpty()
+                val slot = slots.firstOrNull { period in it.course.start..it.course.end }
+                Box(Modifier.weight(1f).height(if (slot == null) 24.dp else 48.dp).padding(horizontal = 1.5.dp)) {
+                    if (slot != null) {
+                        val palette = courseColor(slot.course.colorIndex)
+                        Surface(
+                            onClick = { onCourse(slot.course) },
+                            shape = RoundedCornerShape(7.dp),
+                            color = palette.background,
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            if (period == slot.course.start) {
+                                Column(Modifier.padding(horizontal = 3.dp, vertical = 3.dp)) {
+                                    Text(slot.course.name, color = palette.foreground, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 10.sp)
+                                    if (slot.course.room.isNotBlank()) Text(slot.course.room, color = palette.foreground.copy(alpha = 0.75f), fontSize = 7.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize().background(QmD.borderSoft().copy(alpha = 0.35f), RoundedCornerShape(5.dp)))
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text("点按网格中的课程可查看详情/编辑；第 1-12 节，未排课时显示淡色空格。", color = QmD.faint(), fontSize = 9.5.sp)
+}
+
+@Composable
+private fun TimelineSlot(slot: DaySlot, compact: Boolean = false, onClick: () -> Unit) {
     val palette = courseColor(slot.course.colorIndex)
     val done = slot.status == SLOT_DONE
     val next = slot.status == SLOT_NEXT
@@ -540,7 +618,7 @@ private fun TimelineSlot(slot: DaySlot, onClick: () -> Unit) {
             ),
             modifier = Modifier.weight(1f),
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = if (compact) 6.dp else 10.dp)) {
                 Box(
                     Modifier.width(5.dp).height(34.dp).clip(RoundedCornerShape(50)).background(palette.accent),
                 )
@@ -549,7 +627,7 @@ private fun TimelineSlot(slot: DaySlot, onClick: () -> Unit) {
                     Text(
                         slot.course.name,
                         color = QmD.ink(),
-                        fontSize = 13.5.sp,
+                        fontSize = if (compact) 12.5.sp else 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

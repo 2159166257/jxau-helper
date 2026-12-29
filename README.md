@@ -1,11 +1,23 @@
 # 江农helper · 江农定制版
 
 > 原「青苗校园 / 汉堡学校」，现已正式更名为 **江农helper**。  
-> 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
+> 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业、考试倒计时、本地乐跑、校园卡账本、考证日历、校园黄页与多课表档案。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.23.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.24.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.24.0：本地 GPS 乐跑、校园卡账本、考证日历、校园黄页与多课表档案
+
+`versionCode 34 / versionName 2.24.0`。沿用 v2.5.1 起不变的发布签名证书，可直接覆盖安装。
+
+- **本地 GPS 乐跑（`RunTracker.kt` / `RunTrackerScreen.kt`）**：用手机 GNSS 记录真实跑步轨迹，实时展示距离、配速、分段、热量估算与用时，支持暂停/继续/保存历史；页面明确提示为「个人自用记录，非学校官方成绩」。过滤精度超过 65m、原地抖动和瞬移的漂移点，不在后台偷录位置。
+- **校园卡本地消费账本（`CardLedger.kt` / 校园码页「消费账本」标签）**：纯本地 `SharedPreferences` 记账，不连接银行卡、支付密码或验证码；支持期初余额、手动记一笔、粘贴账单文本批量导入（自动识别日期、金额正负与标题）、按月支出统计、删除记录；修复了金额正则表达式尾部多一个引号导致解析为空的问题。
+- **考证 / 考试日历（`ExamCalendar.kt` / `ExamCalendarScreen.kt`）**：自定义考试与考证增删、倒计时，自动合并校历考试周窗口与常见国家级考试参考窗口（教资、四六级、计算机二级、考研），对参考日期明确标注「以官网与教务通知为准」；考前 14 天按 `exam_calendar` 开关提醒。
+- **校园黄页与校园地图（`CampusGuide.kt` / `CampusDirectoryScreen.kt`）**：内置常用部门电话、网站、校医院、图书馆、报修、快递等校园服务信息，支持关键字搜索、分类与地图页签。
+- **学生资助通知订阅（`CampusNotices.kt` / `CampusNoticesScreen.kt`）**：聚合 `zizhu.jxau.edu.cn` 资助通知、公示公告、工作动态、资助政策四栏目，支持关键词过滤、未读高亮与后台每 3 小时检查（`campus_notices` 开关）。
+- **多课表档案（`TimetableProfiles.kt` / `TimetableProfilesScreen.kt`）**：保存/切换/删除多套课表方案，方便主修/辅修/备考或学期切换，不改写当前持久化课表数据之外的任何内容。
+- **提醒开关扩展与测试**：默认提醒项扩为 20 项（新增 `exam_calendar`、`campus_notices`、`run`）并带一次性迁移标记；新增 `ReleaseV224Test` 5 组契约测试，全量 201 项 JVM 单测通过，`assembleDebug` / `assembleRelease` 通过。
 
 ## v2.23.0：空调电费接入云缴费 6946 免登录点选，双电表独立统计与后台双刷
 

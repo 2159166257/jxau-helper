@@ -152,6 +152,14 @@ POST https://jwgl.jxau.edu.cn/User/UserLoginForCline?username=<学号>&password=
 - 课表教师字段 `Rkls` 带工号前缀（`4676.何钢`）且多教师可能无分隔粘连（`6615.张栩宁6229.祝超超`），`JxauApi.cleanTeacherNames` 以工号边界切分并去重；周次 `SkZhou` 形如 `"5,7-13"`（`5,7-13` 不含第 6 周），由 `parseWeeks` 精确展开。
 - 考试字段：`Kcmc` 为干净课程名，`Ksbname` 为教学班名（含 `5106班` 后缀）；`KsSj` 形如 `"2027-1-5第19周星期二上午9：00-11：00"`（全角冒号，晚间写作 `晚上7：00-9：00`），未排考时 `KsSj=null`、`Ksday="未定"`、`Kszhou="未定"`、`Ksdd=null`。`formatExamTime` 规范全角冒号并按上午/下午/晚上换算 24 小时制；`DateUtils.examStartDateTime` / `examEndDateTime` 要求同时存在日期与有效时间区间，缺失时返回 `null`，UI 归入「时间待定」。
 
+## 10. v2.24.0 新增数据源与本地模块
+
+- **学生资助通知（公开网页，无需登录）**：`CampusNoticeSources` 抓取 `https://zizhu.jxau.edu.cn/` 四个栏目列表页——`jqtz.htm`（资助通知）、`gsgg.htm`（公示公告）、`gzdt.htm`（工作动态）、`zzzc.htm`（资助政策），解析列表链接与标题，正文按需抓取并去除 HTML 标签；后台 WorkManager 每 3 小时检查一次，默认只对新增通知发提醒。
+- **考证/考试日历**：`ExamCalendarEngine` 合并 `SchoolCalendar.EVENTS` 中的考试周区间、用户自定义考试（`ExamCalendarStore`，SharedPreferences `exam_calendar_v224`）与 `annualReferenceEvents` 生成的国家级考试参考窗口（教资、四六级、NCRE、考研；均为参考日期，页面与通知明确标注以官方公告为准）。
+- **本地 GPS 乐跑**：`RunTracker.kt` 仅使用系统定位回调，不经任何网络接口上传轨迹；`RunStats` 的 Haversine 距离、漂移过滤（精度 >65m、抖动 <1.5m、速度 >12m/s 拦截）、分段与热量估算均为本地纯函数。
+- **校园卡消费账本**：`CardLedgerParser` 纯本地解析用户粘贴的账单文本，金额正则支持 `+/-` 前缀与 `元/¥/RMB` 可选后缀；数据保存在本机 SharedPreferences（`card_ledger_v224`），不调用任何银行或支付接口。
+- **校园黄页**：`CampusGuide` 内置离线条目，不依赖线上接口；关键词搜索按空格分词对标题、分类、摘要、关键词、地点字段计分过滤。
+
 ## 9. 参考来源
 
 - 江西农业大学教务管理信息系统：<https://jwgl.jxau.edu.cn/>

@@ -353,7 +353,7 @@ val DEFAULT_NAV_ORDER = listOf("home", "timetable", "grades", "life", "mine")
 val ACCENT_NAMES = listOf("green", "orange", "gold", "blue", "pink")
 
 /** 提醒类型开关的默认值与展示名；与 CampusAlert.kind 一一对应。 */
-val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup", "upstream", "parcel", "ujing", "jwc", "schedule", "period", "library", "sport")
+val DEFAULT_ALERT_KINDS = listOf("todo", "exam", "countdown", "xxt", "electricity", "grade", "class", "session", "backup", "upstream", "parcel", "ujing", "jwc", "schedule", "period", "library", "sport", "exam_calendar", "campus_notices", "run")
 val ALERT_KIND_LABELS = mapOf(
     "todo" to "待办",
     "exam" to "考试",
@@ -372,6 +372,9 @@ val ALERT_KIND_LABELS = mapOf(
     "period" to "课间自动推空教室",
     "library" to "图书借阅到期",
     "sport" to "体育部/体测通知",
+    "exam_calendar" to "考证/考试日历提醒",
+    "campus_notices" to "学生资助通知",
+    "run" to "跑步记录完成",
 )
 
 /** 可编辑的校园服务入口；iconKey 用于 MineScreen 映射图标，tintKey 映射色板。 */
@@ -437,6 +440,7 @@ data class AppSettings(
     val alertKindsV219Migrated: Boolean = true,
     /** v2.20.0 新增 period / library / sport 开关一次性迁移标记。 */
     val alertKindsV220Migrated: Boolean = true,
+    val alertKindsV224Migrated: Boolean = true,
 ) {
     /** 老版本默认关闭自动检查；未显式设置过开关的老用户按新默认开启，用户手动关闭后保持关闭。 */
     val autoUpdateEnabled: Boolean get() = if (autoUpdateConfigured) autoUpdateCheck else true
@@ -466,6 +470,7 @@ data class AppSettings(
         .put("parcelReminderHours", parcelReminderHours)
         .put("alertKindsV219Migrated", alertKindsV219Migrated)
         .put("alertKindsV220Migrated", alertKindsV220Migrated)
+        .put("alertKindsV224Migrated", alertKindsV224Migrated)
 
     companion object {
         fun fromJson(o: JSONObject?): AppSettings {
@@ -488,6 +493,8 @@ data class AppSettings(
             val validKindsV219 = if (!migrated) (baseKinds + listOf("jwc", "schedule")).distinct() else baseKinds
             val migratedV220 = o?.optBoolean("alertKindsV220Migrated", false) ?: false
             val validKinds = if (!migratedV220) (validKindsV219 + listOf("period", "library", "sport")).distinct() else validKindsV219
+            val migratedV224 = o?.optBoolean("alertKindsV224Migrated", false) ?: false
+            val validKindsV224 = if (!migratedV224) (validKinds + listOf("exam_calendar", "campus_notices", "run")).distinct() else validKinds
             val services = mutableListOf<CampusServiceEntry>()
             o?.optJSONArray("customServices")?.let { a ->
                 for (i in 0 until a.length()) {
@@ -507,7 +514,7 @@ data class AppSettings(
                 semesterStartDate = o?.optString("semesterStartDate").orEmpty(),
                 totalWeeks = o?.optInt("totalWeeks", 20)?.coerceIn(1, 30) ?: 20,
                 periodTimes = periods.take(12),
-                alertKinds = validKinds,
+                alertKinds = validKindsV224,
                 quietStartHour = o?.optInt("quietStartHour", -1)?.let { if (it in -1..23) it else -1 } ?: -1,
                 quietEndHour = o?.optInt("quietEndHour", -1)?.let { if (it in -1..23) it else -1 } ?: -1,
                 classBeforeMinutes = o?.optInt("classBeforeMinutes", 10)?.coerceIn(0, 60) ?: 10,
@@ -517,6 +524,7 @@ data class AppSettings(
                 parcelReminderHours = (o?.optInt("parcelReminderHours", 24) ?: 24).coerceIn(0, 168),
                 alertKindsV219Migrated = true, // 迁移执行后统一标记为已迁移（o 为 null 的新装场景同样为 true）
                 alertKindsV220Migrated = true,
+                alertKindsV224Migrated = true,
             )
         }
     }

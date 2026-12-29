@@ -519,8 +519,9 @@ class ReleaseV219Test {
         assertTrue("jwc" in s1.alertKinds)
         assertTrue("schedule" in s1.alertKinds)
         assertTrue(s1.alertKindsV219Migrated)
-        assertEquals(17, DEFAULT_ALERT_KINDS.size)
+        assertEquals(20, DEFAULT_ALERT_KINDS.size)
         assertTrue(DEFAULT_ALERT_KINDS.contains("jwc") && DEFAULT_ALERT_KINDS.contains("schedule"))
+        assertTrue(DEFAULT_ALERT_KINDS.containsAll(listOf("exam_calendar", "campus_notices", "run")))
 
         // 用户手动关闭 jwc 与 schedule 后保存，再次读取不应补回
         val optedOut = s1.copy(alertKinds = s1.alertKinds - setOf("jwc", "schedule"))

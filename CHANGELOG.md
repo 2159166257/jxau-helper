@@ -2,6 +2,19 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.24.0：本地 GPS 乐跑、校园卡账本、考证日历、校园黄页与多课表档案
+
+`versionCode 34 / versionName 2.24.0`。沿用 v2.5.1–v2.23.0 同一发布签名证书，可直接覆盖安装。
+
+- **本地 GPS 乐跑记录（`RunTracker.kt` + `RunTrackerScreen.kt`）**：纯本地记录 GPS 轨迹（`ACCESS_FINE_LOCATION`），实时计算距离、配速、分段、热量估算与用时，支持暂停/继续/保存历史记录，页面明确标注「个人自用记录，非学校官方成绩」；新增 `RunStats.shouldAcceptPoint` 过滤精度差（>65m）、原地抖动与瞬移点，修复了原先 `accuracyM > 80m` 漏拦的边界 bug。入口：体测/乐跑页「本地 GPS 乐跑轨迹」卡片、服务大厅、全局搜索「乐跑」。
+- **校园卡本地消费账本（`CardLedger.kt` + 校园码页第 2 个标签页）**：全部数据仅存本机 `SharedPreferences`，不连接银行卡/支付网关、不保存卡密码；支持手动记一笔、录入期初余额、粘贴校园卡/完美校园账单文本智能解析导入（日期、标题、金额、收入/支出）、按月汇总支出并删除记录；修复了 `AMOUNT_RE` 正则尾部多一个引号导致无法匹配金额的解析 bug。入口：校园码页「消费账本」标签、服务大厅、全局搜索。
+- **考证 / 考试日历（`ExamCalendar.kt` + `ExamCalendarScreen.kt`）**：支持自定义考试与考证增删、距考试倒计时，合并校历官方考试周窗口与常见国家级考试参考窗口（教资、四六级、计算机等级考试、考研，页面标注「参考窗口，以官网与教务通知为准」，不冒充精确官方日期）；考前 14 天提醒接入 `exam_calendar` 开关。入口：服务大厅、全局搜索「考证」「考试日历」。
+- **校园黄页与校园地图（`CampusGuide.kt` + `CampusDirectoryScreen.kt`）**：内置常用部门电话、网站、校医院/图书馆/报修/快递等校园服务信息，支持关键词搜索、分类筛选与地图标签页。入口：服务大厅、全局搜索「校园黄页」「校园地图」。
+- **学生资助通知订阅（`CampusNotices.kt` + `CampusNoticesScreen.kt`）**：聚合学生工作处资助网 `zizhu.jxau.edu.cn` 的资助通知、公示公告、工作动态、资助政策四个栏目，支持关键词过滤与未读高亮，新增 `campus_notices` 提醒开关并每 3 小时后台检查。
+- **多课表档案（`TimetableProfiles.kt` + `TimetableProfilesScreen.kt`）**：支持保存/命名/切换/删除多个课表方案（本地存储，不覆盖原课表），从课表页分享/切换入口进入。
+- **提醒开关迁移**：`DEFAULT_ALERT_KINDS` 由 17 项扩为 20 项（新增 `exam_calendar`、`campus_notices`、`run`），一次性迁移标记 `alertKindsV224Migrated`，用户手动关闭后不再被重新打开。
+- **验证**：新增 `ReleaseV224Test` 5 项契约测试（轨迹距离/过滤/分段/配速/热量、校园卡账单解析、考试日历合并与提醒、校园黄页搜索），并更新 `ReleaseV219Test` 默认提醒项数断言；全量 **201 项 JVM 单测**与 `assembleDebug` / `assembleRelease` 通过。
+
 ## v2.23.0：空调电费接入云缴费 6946 免登录点选，双电表独立统计与后台双刷
 
 `versionCode 33 / versionName 2.23.0`。沿用 v2.5.1–v2.22.0 同一发布签名证书，可直接覆盖安装。

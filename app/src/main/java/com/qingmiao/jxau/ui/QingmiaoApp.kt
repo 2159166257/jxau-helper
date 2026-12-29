@@ -64,6 +64,11 @@ import androidx.core.view.WindowCompat
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.IcsExport
 import com.qingmiao.jxau.ui.screens.CourseEditorScreen
+import com.qingmiao.jxau.ui.screens.CampusDirectoryScreen
+import com.qingmiao.jxau.ui.screens.CampusNoticesScreen
+import com.qingmiao.jxau.ui.screens.ExamCalendarScreen
+import com.qingmiao.jxau.ui.screens.TimetableProfilesScreen
+import com.qingmiao.jxau.ui.screens.RunTrackerScreen
 import com.qingmiao.jxau.ui.screens.BackupManagerScreen
 import com.qingmiao.jxau.ui.screens.DiagnosticsScreen
 import com.qingmiao.jxau.ui.screens.PrivacyCenterScreen
@@ -182,6 +187,13 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var changesVisible by rememberSaveable { mutableStateOf(false) }
             var shareTimetableVisible by rememberSaveable { mutableStateOf(false) }
             var fitnessVisible by rememberSaveable { mutableStateOf(false) }
+            var examCalendarVisible by rememberSaveable { mutableStateOf(false) }
+            var campusNoticesVisible by rememberSaveable { mutableStateOf(false) }
+            var campusDirectoryVisible by rememberSaveable { mutableStateOf(false) }
+            var campusDirectoryTab by rememberSaveable { mutableStateOf(0) }
+            var campusDirectoryQuery by rememberSaveable { mutableStateOf("") }
+            var timetableProfilesVisible by rememberSaveable { mutableStateOf(false) }
+            var runTrackerVisible by rememberSaveable { mutableStateOf(false) }
             var jwcInitialNoticeId by rememberSaveable { mutableStateOf<String?>(null) }
             var holidayAdjustVisible by rememberSaveable { mutableStateOf(false) }
             var nowClassVisible by rememberSaveable { mutableStateOf(false) }
@@ -221,6 +233,13 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 changesVisible = false
                 shareTimetableVisible = false
                 fitnessVisible = false
+                examCalendarVisible = false
+                campusNoticesVisible = false
+                campusDirectoryVisible = false
+                campusDirectoryTab = 0
+                campusDirectoryQuery = ""
+                timetableProfilesVisible = false
+                runTrackerVisible = false
                 jwcInitialNoticeId = null
                 holidayAdjustVisible = false
                 nowClassVisible = false
@@ -263,12 +282,24 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "schedule_changes" -> changesVisible = true
                     "timetable_share" -> shareTimetableVisible = true
                     "fitness" -> fitnessVisible = true
+                    "fitness_run", "gps_run" -> runTrackerVisible = true
+                    "exam_calendar", "cert_exam" -> examCalendarVisible = true
+                    "campus_notices", "zizhu" -> campusNoticesVisible = true
+                    "campus_directory", "directory", "campus_map", "map" -> {
+                        campusDirectoryQuery = paramsMap["q"].orEmpty()
+                        campusDirectoryTab = if (paramsMap["tab"] == "map" || key == "campus_map" || key == "map") 1 else 0
+                        campusDirectoryVisible = true
+                    }
+                    "timetable_profiles", "profiles" -> timetableProfilesVisible = true
                     "search" -> searchVisible = true
                     "xxt" -> xxtVisible = true
                     "classrooms", "classroom" -> { classroomParams = paramsMap; classroomVisible = true }
                     "parcels", "parcel" -> parcelsVisible = true
                     "ujing" -> ujingVisible = true
-                    "campus_card" -> { campusCardTab = 1; campusCardVisible = true }
+                    "campus_card" -> {
+                        campusCardTab = paramsMap["tab"]?.toIntOrNull() ?: 1
+                        campusCardVisible = true
+                    }
                     "campus_code" -> { campusCardTab = 0; campusCardVisible = true }
                     "electricity", "wanxiao" -> { electricityFocus = paramsMap["focus"].orEmpty(); electricityVisible = true }
                     "aircon", "ac_electricity" -> { electricityFocus = "aircon"; electricityVisible = true }
@@ -610,6 +641,39 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     FitnessScreen(
                         onBack = { fitnessVisible = false },
                         onNotify = notifyToast,
+                        onOpenRun = { runTrackerVisible = true },
+                    )
+                }
+                runTrackerVisible -> {
+                    BackHandler { runTrackerVisible = false }
+                    RunTrackerScreen(
+                        onBack = { runTrackerVisible = false },
+                        onNotify = notifyToast,
+                    )
+                }
+                examCalendarVisible -> {
+                    BackHandler { examCalendarVisible = false }
+                    ExamCalendarScreen(onBack = { examCalendarVisible = false })
+                }
+                campusNoticesVisible -> {
+                    BackHandler { campusNoticesVisible = false }
+                    CampusNoticesScreen(onBack = { campusNoticesVisible = false })
+                }
+                campusDirectoryVisible -> {
+                    BackHandler { campusDirectoryVisible = false }
+                    CampusDirectoryScreen(
+                        initialTab = campusDirectoryTab,
+                        initialQuery = campusDirectoryQuery,
+                        onBack = { campusDirectoryVisible = false },
+                    )
+                }
+                timetableProfilesVisible -> {
+                    BackHandler { timetableProfilesVisible = false }
+                    TimetableProfilesScreen(
+                        state = ui.persisted,
+                        onLoadCourses = { courses -> vm.replaceCourses(courses); notifyToast("已加载多课表档案（${courses.size} 门课程）") },
+                        onBack = { timetableProfilesVisible = false },
+                        onNotify = notifyToast,
                     )
                 }
                 holidayAdjustVisible -> {
@@ -715,6 +779,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenNowClass = { openRouteKey("now_class") },
                         onOpenSportsNotice = { openRouteKey("sports_notice") },
                         onOpenCreditAudit = { openRouteKey("credit_audit") },
+                        onOpenTimetableProfiles = { timetableProfilesVisible = true },
                     )
                 }
             }
@@ -797,6 +862,7 @@ private fun MainScaffold(
     onOpenNowClass: () -> Unit = onOpenServices,
     onOpenSportsNotice: () -> Unit = onOpenServices,
     onOpenCreditAudit: () -> Unit = onOpenServices,
+    onOpenTimetableProfiles: () -> Unit = {},
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -869,6 +935,7 @@ private fun MainScaffold(
                     onOpenShare = onOpenShareTimetable,
                     onOpenHolidayAdjust = onOpenHolidayAdjust,
                     onOpenNowClass = onOpenNowClass,
+                    onOpenProfiles = onOpenTimetableProfiles,
                 )
                 MainTab.GRADES -> GradesScreen(
                     state = state,

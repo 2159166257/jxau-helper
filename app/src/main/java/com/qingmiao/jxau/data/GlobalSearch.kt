@@ -56,6 +56,13 @@ object GlobalSearch {
         Triple("now_class", "当前上课与空教室胶囊", "状态栏 胶囊 当前上课 课间 下一节空教室 现在上什么课 zskj"),
         Triple("library_borrow", "图书借阅与座位计时", "借书 还书 借阅到期 图书归还 座位计时 暂离 ts"),
         Triple("sports_notice", "体育部与体测通知", "体育 体测通知 体育部 竞赛 场馆 跑步比赛 ty"),
+        Triple("exam_calendar", "考证/考试日历", "考证 考试日历 四六级 考研 教师资格证 教资 计算机等级 考试时间"),
+        Triple("campus_notices", "学生资助通知", "资助 学工处 通知 奖学金 助学金 助学贷款 勤工助学 绿色通道 zz"),
+        Triple("campus_directory", "校园黄页与地图", "黄页 电话 校医院 报修 保卫处 快递 地图 校园地图 地址 方位 示意"),
+        Triple("campus_directory?tab=map", "校园地图（离线示意）", "地图 校园地图 教学楼 食堂 图书馆 校医院 方位示意"),
+        Triple("timetable_profiles", "多课表档案", "课表档案 多课表 课表风格 周网格 切换课表 保存课表"),
+        Triple("fitness_run", "GPS 乐跑轨迹", "gps 轨迹 跑步 乐跑 配速 分段 计圈 轨迹图"),
+        Triple("campus_card?tab=2", "校园卡本地记账", "校园卡 记账 账本 消费 明细 账单 导入"),
         Triple("credit_audit", "毕业学分审计", "毕业学分 培养方案 学分够不够 学分审计 还差多少学分 xf"),
         Triple("sports_notice", "体育部与体测通知", "体质健康测试通知 运动会 体测成绩标准"),
     ).distinctBy { it.first }
@@ -244,6 +251,27 @@ object GlobalSearch {
             out += SearchHit("cmd:aircon", "快捷指令", "查询宿舍空调电费（免登录）", "云缴费 6946 校区→楼栋→楼层→房间点选即查 · 无需手机号", "route:aircon")
         } else if (raw.contains("照明") && (raw.contains("电费") || raw.contains("电"))) {
             out += SearchHit("cmd:lighting", "快捷指令", "查询宿舍照明电费（免登录）", "无需手机号与密码，校区→楼栋→楼层→房间点选即查", "route:lighting")
+        }
+        if (raw.contains("考证") || raw.contains("考试日历") || raw.contains("考试时间") || raw.contains("四六级报名") || raw.contains("考研报名")) {
+            out += SearchHit("cmd:exam_calendar", "快捷指令", "查看考证/考试日历与报名提醒", "四六级 · 考研 · 教资 · 计算机等级等常见考试节点（参考日期，以官方公告为准）", "route:exam_calendar")
+        }
+        if (raw.contains("资助") || raw.contains("奖学金") || raw.contains("助学金") || raw.contains("助学贷款") || raw.contains("勤工助学")) {
+            out += SearchHit("cmd:campus_notices", "快捷指令", "查看江农学生资助通知", "聚合学工处学生资助类通知，可关键词订阅", "route:campus_notices")
+        }
+        if (raw.contains("黄页") || raw.contains("校医院") || raw.contains("报修") || raw.contains("保卫处")) {
+            out += SearchHit("cmd:campus_directory", "快捷指令", "打开校园黄页与办事指南", "校园常用电话、快递/报修/校医院/教务等办事入口（离线查看）", "route:campus_directory")
+        }
+        if (raw.contains("校园地图") || raw.contains("地图") || raw.contains("方位")) {
+            out += SearchHit("cmd:campus_map", "快捷指令", "查看校园地图（离线示意）", "标注教学楼/食堂/图书馆/校医院等相对方位，非精确测绘", "route:campus_directory?tab=map")
+        }
+        if (raw.contains("课表档案") || raw.contains("多课表") || raw.contains("课表风格") || raw.contains("周网格")) {
+            out += SearchHit("cmd:timetable_profiles", "快捷指令", "管理多课表档案与视图风格", "保存当前课表为档案、一键切换学期/多课表、选择时间流/紧凑/周网格视图", "route:timetable_profiles")
+        }
+        if (raw.contains("乐跑轨迹") || raw.contains("gps") || raw.contains("配速") || raw.contains("跑步轨迹")) {
+            out += SearchHit("cmd:run", "快捷指令", "打开本地 GPS 乐跑轨迹", "实时配速、每公里分段、轨迹预览（个人自用记录，非学校官方成绩）", "route:fitness_run")
+        }
+        if (raw.contains("校园卡记账") || raw.contains("消费账本") || raw.contains("账单导入")) {
+            out += SearchHit("cmd:card_ledger", "快捷指令", "打开校园卡本地记账", "手动录入或粘贴账单文本导入，数据仅本机保存", "route:campus_card?tab=2")
         }
 
         fun dayFromQuery(q: String): LocalDate? {

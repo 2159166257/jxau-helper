@@ -487,6 +487,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         refreshClassAlarmsAsync()
     }
 
+    /** 用多课表档案中的课程整体替换当前课表（保留原课程 id 以防重复）。 */
+    fun replaceCourses(courses: List<Course>) {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(courses = courses.distinctBy { it.id })
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已切换到所选课表档案（${courses.size} 门）")
+        }
+        refreshClassAlarmsAsync()
+    }
+
     private fun refreshClassAlarmsAsync() {
         val snapshot = _ui.value.persisted
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {

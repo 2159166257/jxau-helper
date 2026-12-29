@@ -111,15 +111,17 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
                         Spacer(GlanceModifier.height(4.dp))
                         Text(snapshot.todoSummary, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
                         Text(snapshot.lifeSummary, style = TextStyle(color = accent, fontSize = 10.sp), maxLines = 1)
+                        if (snapshot.focusText.isNotBlank()) Text(snapshot.focusText, style = TextStyle(color = fg, fontSize = 10.sp), maxLines = 1)
+                        if (snapshot.progressText.isNotBlank()) Text(snapshot.progressText, style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
                     }
                 }
             }
             size.height < 135.dp -> {
-                Text(snapshot.footer, style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 2)
+                Text(snapshot.focusText.ifBlank { snapshot.footer }, style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 2)
                 Spacer(GlanceModifier.height(4.dp))
                 val first = snapshot.lines.firstOrNull()
                 if (first != null) Text(first, style = TextStyle(color = sub, fontSize = 11.sp), maxLines = 1)
-                Text(listOf(snapshot.todoSummary, snapshot.lifeSummary).joinToString(" · "), style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
+                Text(listOf(snapshot.todoSummary, snapshot.lifeSummary, snapshot.progressText).filter { it.isNotBlank() }.joinToString(" · "), style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
             }
             else -> {
                 if (snapshot.todayLines.isEmpty()) {
@@ -133,6 +135,8 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
                 Spacer(GlanceModifier.height(4.dp))
                 Text(snapshot.footer, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
                 Text(snapshot.lifeSummary, style = TextStyle(color = accent, fontSize = 10.sp), maxLines = 1)
+                if (snapshot.focusText.isNotBlank() && snapshot.todayLines.size <= 3) Text(snapshot.focusText, style = TextStyle(color = fg, fontSize = 10.sp), maxLines = 1)
+                if (snapshot.progressText.isNotBlank()) Text(snapshot.progressText, style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
             }
         }
     }

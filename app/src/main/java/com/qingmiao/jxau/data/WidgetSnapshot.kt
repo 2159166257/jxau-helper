@@ -17,6 +17,10 @@ data class WidgetSnapshot(
     val tomorrowLines: List<String> = emptyList(),
     val todoSummary: String = "",
     val lifeSummary: String = "",
+    /** v2.24.0 增强：当前/下一节课动态提示（含剩余分钟或倒计时）。 */
+    val focusText: String = "",
+    /** v2.24.0 增强：学期周次进度（如「第12周/20周 · 学期已过 60%」）。 */
+    val progressText: String = "",
 )
 
 fun buildWidgetSnapshot(
@@ -74,6 +78,25 @@ fun buildWidgetSnapshot(
         powerText.takeIf { it.isNotBlank() },
         if (pendingParcels > 0) "待取 $pendingParcels 件" else null,
     ).joinToString(" · ").ifBlank { "电量与快递暂无快照" }
+    val current = todays.firstOrNull { c ->
+        val start = times.getOrNull(c.start - 1)?.start.orEmpty()
+        val end = times.getOrNull(c.end - 1)?.end.orEmpty()
+        nowMinutes in minutesOf(start) until minutesOf(end)
+    }
+    val focusText = when {
+        current != null -> {
+            val end = minutesOf(times.getOrNull(current.end - 1)?.end.orEmpty())
+            "正在上课 ${current.name}" + (current.room.takeIf { it.isNotBlank() }?.let { " @ $it" } ?: "") + " · 剩 ${(end - nowMinutes).coerceAtLeast(0)} 分钟"
+        }
+        next != null -> {
+            val start = minutesOf(times.getOrNull(next.start - 1)?.start.orEmpty())
+            "下一节 ${times.getOrNull(next.start - 1)?.start.orEmpty()} ${next.name}" + (next.room.takeIf { it.isNotBlank() }?.let { " @ $it" } ?: "") + " · ${(start - nowMinutes).coerceAtLeast(0)} 分钟后"
+        }
+        day == HolidayAdjust.OFF -> if (isAdjusted) "今日调休放假 · 好好休息" else "今天没有课 · 可安排自习"
+        else -> "今日课程已结束 · 可安排复习"
+    }
+    val totalWeeks = settings.totalWeeks.coerceAtLeast(1)
+    val progressText = if (week in 1..totalWeeks) "第${week}周 / 共${totalWeeks}周 · 学期进度 ${(week * 100 / totalWeeks).coerceIn(0, 100)}%" else "假期 · 暂无教学周进度"
     return WidgetSnapshot(
         dateLabel = "${today.monthValue}月${today.dayOfMonth}日 $weekday",
         weekLabel = (if (isAdjusted) "调休·" else "") + if (week in 1..30) "第${week}周" else "假期",
@@ -85,5 +108,7 @@ fun buildWidgetSnapshot(
         tomorrowLines = tomorrowLines,
         todoSummary = if (dueTodos > 0) "$dueTodos 项待办到期" else "今日无到期待办",
         lifeSummary = lifeSummary,
+        focusText = focusText,
+        progressText = progressText,
     )
 }

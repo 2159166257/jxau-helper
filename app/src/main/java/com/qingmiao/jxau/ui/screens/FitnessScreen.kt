@@ -59,6 +59,7 @@ import java.util.Locale
 fun FitnessScreen(
     onBack: () -> Unit,
     onNotify: (String) -> Unit,
+    onOpenRun: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("fitness_ui_state", android.content.Context.MODE_PRIVATE) }
@@ -244,13 +245,13 @@ fun FitnessScreen(
                 }
             }
         } else {
-            RunTrackerTab(onNotify)
+            RunTrackerTab(onNotify, onOpenRun)
         }
     }
 }
 
 @Composable
-private fun RunTrackerTab(onNotify: (String) -> Unit) {
+private fun RunTrackerTab(onNotify: (String) -> Unit, onOpenRun: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     var progress by remember { mutableStateOf(RunProgress.load(ctx)) }
     var inputKm by rememberSaveable { mutableStateOf("") }
@@ -319,6 +320,22 @@ private fun RunTrackerTab(onNotify: (String) -> Unit) {
                                 onNotify("已记录：本次实跑 $km km，折算计入 $counted km")
                             }
                         }) { Text("记一笔") }
+                    }
+                }
+            }
+        }
+
+        if (onOpenRun != null) {
+            item(key = "gps_run_entry") {
+                QmCard(onClick = onOpenRun, color = QmD.accentBg()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.DirectionsRun, contentDescription = null, tint = QmD.accent())
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("本地 GPS 乐跑轨迹", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = QmD.ink())
+                            Text("实时配速 · 每公里分段 · 轨迹预览 · 记录本机保存（非学校官方成绩）", fontSize = 11.sp, color = QmD.sub(), lineHeight = 16.sp)
+                        }
+                        Text("进入 ›", fontSize = 12.sp, color = QmD.accent(), fontWeight = FontWeight.Bold)
                     }
                 }
             }

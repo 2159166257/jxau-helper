@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
@@ -111,7 +112,13 @@ private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = lis
     ServiceEntry("now_class", "当前上课胶囊", "状态栏教室 · 课间推空教室", Icons.Rounded.Schedule, "ACADEMIC", "实时"),
     ServiceEntry("library_borrow", "借阅到期提醒", "还书倒计时 · 一键加待办", Icons.Rounded.LocalLibrary, "ACADEMIC", "借阅"),
     ServiceEntry("credit_audit", "毕业学分审计", "学分桶与毕业缺口估算", Icons.Rounded.School, "ACADEMIC", "自查"),
+    ServiceEntry("exam_calendar", "考证/考试日历", "四六级/考研/教资/计算机等考试节点", Icons.Rounded.School, "ACADEMIC", "日历"),
+    ServiceEntry("campus_notices", "学生资助通知", "我校学工处资助类通知聚合", Icons.Rounded.Notifications, "ACADEMIC", "订阅"),
+    ServiceEntry("timetable_profiles", "多课表档案", "保存/切换学期课表与三套视图风格", Icons.Rounded.Share, "ACADEMIC", "档案"),
+    ServiceEntry("campus_directory", "校园黄页与地图", "快递/报修/校医院电话 · 离线示意地图", Icons.Rounded.Place, "LIFE", "离线"),
+    ServiceEntry("campus_directory?tab=map", "校园地图（离线示意）", "标注教学楼/食堂/图书馆相对方位", Icons.Rounded.Place, "LIFE", "示意"),
     ServiceEntry("fitness", "体测与乐跑", "国标体测评分 · 乐跑记账", Icons.Rounded.DirectionsRun, "LIFE", "自测"),
+    ServiceEntry("fitness_run", "GPS 乐跑轨迹", "实时配速 · 分段 · 本地轨迹（非官方）", Icons.Rounded.DirectionsRun, "LIFE", "自测"),
     ServiceEntry("sports_notice", "体育部与体测通知", "体测通知订阅 · 场馆公告", Icons.Rounded.Notifications, "LIFE", "订阅"),
     ServiceEntry("electricity", "宿舍电费", "空调电费 · 照明免登查询", Icons.Rounded.Bolt, "LIFE", "电费"),
     ServiceEntry("electricity?focus=aircon", "空调电费", "云缴费免登录 · 四级点选", Icons.Rounded.Bolt, "LIFE", "空调"),
@@ -120,6 +127,7 @@ private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = lis
     ServiceEntry("huishui", "惠生活798", "饮水设备只读镜像", Icons.Rounded.LocalDrink, "LIFE", "只读"),
     ServiceEntry("parcels", "取件助手", "批量短信 · 导航与条码", Icons.Rounded.LocalShipping, "LIFE", "${state.parcels.count { !it.picked }} 件"),
     ServiceEntry("campus_card", "校园卡与校园码", "一卡通入口与卡码条码", Icons.Rounded.QrCode2, "LIFE", "直达"),
+    ServiceEntry("campus_card?tab=2", "校园卡本地记账", "手动/粘贴账单文本导入本地账本", Icons.Rounded.AccountBalanceWallet, "LIFE", "本机"),
     ServiceEntry("life", "账本与待办", "月度预算、记账与待办", Icons.Rounded.AccountBalanceWallet, "LIFE", "${state.todos.count { !it.done }} 条"),
     ServiceEntry("countdown", "考试倒计时", "四六级 / 考研 / 自定义", Icons.Rounded.EmojiEvents, "LIFE", "${state.countdowns.size} 个"),
     ServiceEntry("smartxg", "智慧学工", "请假记录与学工消息", Icons.Rounded.TaskAlt, "AFFAIRS", "只读"),

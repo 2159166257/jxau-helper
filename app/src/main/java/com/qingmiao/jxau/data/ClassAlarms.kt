@@ -253,6 +253,8 @@ class ClassAlarmReceiver : BroadcastReceiver() {
                 ClassAlarmScheduler(context).rescheduleFromLocalState()
                 scheduleJwcSubscription(context)
                 scheduleSportsSubscription(context)
+                runCatching { ExamCalendarStore.schedule(context) }
+                runCatching { CampusNoticeWorker.schedule(context) }
                 NowPlayingNotifier.scheduleNextIfEnabled(context)
                 BackgroundScheduler.scheduleAll(context)
             }
