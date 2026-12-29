@@ -10,7 +10,7 @@
 - `versionName`：语义化版本号，例如 `2.6.0`；
 - 更新 README 顶部版本说明与校验值、`CHANGELOG.md` 与 `docs/RELEASE.md` 的版本记录。
 
-当前最新版为 v2.21.0（`versionCode 31 / versionName 2.21.0`；上一版 v2.20.0 为 `versionCode 30`）。
+当前最新版为 v2.24.0（`versionCode 34 / versionName 2.24.0`；上一版 v2.23.0 为 `versionCode 33`）。v2.24.0 发布包 SHA-256：`b2efabb4f8ba0305bd55721790b0728b09b26c8e23978f8b6fdc166fede87051`。
 
 ## 2. 签名证书
 
