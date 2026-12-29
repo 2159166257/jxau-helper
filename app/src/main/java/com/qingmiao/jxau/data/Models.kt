@@ -630,6 +630,12 @@ data class LifeSettings(
     val lightingSchoolCode: String = "284",
     val lightingPayProId: String = "6990",
     val lightingBusinessType: String = "2",
+    val cloudAirconRoomVerify: String = "",
+    val cloudAirconRoomName: String = "",
+    val cloudAirconPathLabel: String = "",
+    val cloudAirconSchoolCode: String = "284",
+    val cloudAirconPayProId: String = "6946",
+    val cloudAirconBusinessType: String = "2",
 ) {
     fun toJson(): JSONObject = JSONObject().put("monthlyBudget", monthlyBudget).put("lowBalanceThreshold", lowBalanceThreshold)
         .put("wanxiaoAccount", wanxiaoAccount).put("wanxiaoRoomVerify", wanxiaoRoomVerify).put("wanxiaoRoomName", wanxiaoRoomName)
@@ -637,6 +643,9 @@ data class LifeSettings(
         .put("energyCostType", energyCostType).put("energyUserId", energyUserId)
         .put("lightingRoomVerify", lightingRoomVerify).put("lightingRoomName", lightingRoomName).put("lightingPathLabel", lightingPathLabel)
         .put("lightingSchoolCode", lightingSchoolCode).put("lightingPayProId", lightingPayProId).put("lightingBusinessType", lightingBusinessType)
+        .put("cloudAirconRoomVerify", cloudAirconRoomVerify).put("cloudAirconRoomName", cloudAirconRoomName)
+        .put("cloudAirconPathLabel", cloudAirconPathLabel).put("cloudAirconSchoolCode", cloudAirconSchoolCode)
+        .put("cloudAirconPayProId", cloudAirconPayProId).put("cloudAirconBusinessType", cloudAirconBusinessType)
 
     companion object {
         fun fromJson(o: JSONObject?) = LifeSettings(
@@ -656,6 +665,12 @@ data class LifeSettings(
             lightingSchoolCode = o?.optString("lightingSchoolCode").orEmpty().ifBlank { "284" },
             lightingPayProId = o?.optString("lightingPayProId").orEmpty().ifBlank { "6990" },
             lightingBusinessType = o?.optString("lightingBusinessType").orEmpty().ifBlank { "2" },
+            cloudAirconRoomVerify = o?.optString("cloudAirconRoomVerify").orEmpty(),
+            cloudAirconRoomName = o?.optString("cloudAirconRoomName").orEmpty(),
+            cloudAirconPathLabel = o?.optString("cloudAirconPathLabel").orEmpty(),
+            cloudAirconSchoolCode = o?.optString("cloudAirconSchoolCode").orEmpty().ifBlank { "284" },
+            cloudAirconPayProId = o?.optString("cloudAirconPayProId").orEmpty().ifBlank { "6946" },
+            cloudAirconBusinessType = o?.optString("cloudAirconBusinessType").orEmpty().ifBlank { "2" },
         )
     }
 }

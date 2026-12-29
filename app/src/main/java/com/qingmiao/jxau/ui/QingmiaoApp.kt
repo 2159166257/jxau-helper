@@ -465,6 +465,14 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onLightingSelectRoom = vm::lightingSelectRoom,
                         onLightingRefresh = vm::lightingRefresh,
                         onLightingParseLink = vm::lightingParseLink,
+                        onAirconLoadAreas = { force -> vm.initAirconDefaults(); if (force || ui.power.airconAreas.isEmpty()) vm.airconLoadAreas(force) },
+                        onAirconSelectArea = vm::airconSelectArea,
+                        onAirconSelectBuilding = vm::airconSelectBuilding,
+                        onAirconSelectLevel = vm::airconSelectLevel,
+                        onAirconSelectRoom = vm::airconSelectRoom,
+                        onAirconRefresh = vm::airconRefresh,
+                        onAirconParseLink = vm::airconParseLink,
+                        onCloudRefreshAll = vm::cloudRefreshAll,
                         initialFocus = electricityFocus,
                     )
                 }

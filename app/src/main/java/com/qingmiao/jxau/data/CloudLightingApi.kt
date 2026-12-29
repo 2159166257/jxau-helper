@@ -54,7 +54,14 @@ data class LightingBinding(
     companion object {
         const val DEFAULT_LIGHTING_SCHOOL = "284"
         const val DEFAULT_LIGHTING_PROJECT = "6990"
+        const val DEFAULT_AIRCON_PROJECT = "6946"
         const val DEFAULT_LIGHTING_BIZ_TYPE = "2"
+
+        fun defaultAircon(): LightingBinding = LightingBinding(
+            schoolCode = DEFAULT_LIGHTING_SCHOOL,
+            payProId = DEFAULT_AIRCON_PROJECT,
+            businessType = DEFAULT_LIGHTING_BIZ_TYPE,
+        )
 
         fun fromJson(o: JSONObject?): LightingBinding = if (o == null) LightingBinding() else LightingBinding(
             schoolCode = o.optString("schoolCode", DEFAULT_LIGHTING_SCHOOL).ifBlank { DEFAULT_LIGHTING_SCHOOL },
@@ -358,12 +365,18 @@ class CloudLightingApi(
         CloudLightingParser.parseRoomState(post("samllProgramGetRoomState", buildStateBody(schoolCode, payProId, roomVerify, businessType)))
 }
 
-/** 本地缓存：记住已绑定的照明房间与已加载的级联列表，优先读缓存减少网关请求。 */
-class CloudLightingStore(context: Context) {
+/** 本地缓存：按 [namespace] 隔离记住已绑定的照明（默认 lighting）或空调（aircon）房间与级联列表。 */
+class CloudLightingStore(context: Context, private val namespace: String = "lighting") {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("jxau_cloud_lighting", Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences("jxau_cloud_$namespace", Context.MODE_PRIVATE)
 
-    fun binding(): LightingBinding = LightingBinding.fromJson(runCatching { JSONObject(prefs.getString("binding_json", "") ?: "") }.getOrNull())
+    fun binding(): LightingBinding {
+        val raw = prefs.getString("binding_json", null)
+        if (raw.isNullOrBlank()) {
+            return if (namespace == "aircon") LightingBinding.defaultAircon() else LightingBinding()
+        }
+        return LightingBinding.fromJson(runCatching { JSONObject(raw) }.getOrNull())
+    }
 
     fun saveBinding(b: LightingBinding) {
         prefs.edit().putString("binding_json", b.toJson().toString()).apply()

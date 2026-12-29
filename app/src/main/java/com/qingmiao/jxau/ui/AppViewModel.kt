@@ -206,7 +206,23 @@ data class PowerUi(
     val lightingKwh: Double? = null,
     val lightingUpdatedAt: Long = 0L,
     val lightingMessage: String? = null,
+    val airconBinding: com.qingmiao.jxau.data.LightingBinding = com.qingmiao.jxau.data.LightingBinding.defaultAircon(),
+    val airconAreas: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val airconBuildings: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val airconLevels: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val airconRooms: List<com.qingmiao.jxau.data.LightingNode> = emptyList(),
+    val airconArea: com.qingmiao.jxau.data.LightingNode? = null,
+    val airconBuild: com.qingmiao.jxau.data.LightingNode? = null,
+    val airconLevel: com.qingmiao.jxau.data.LightingNode? = null,
+    val airconBusy: Boolean = false,
+    val airconKwh: Double? = null,
+    val airconUpdatedAt: Long = 0L,
+    val airconMessage: String? = null,
+    val cloudRefreshing: Boolean = false,
 )
+
+private const val CLOUD_AIRCON_SOURCE = "cloud_aircon"
+private const val CLOUD_SOURCE_LIGHTING = "lighting"
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = CampusRepository(application)
@@ -217,6 +233,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val energyApi = JxauEnergyApi()
     private val lightingApi = com.qingmiao.jxau.data.CloudLightingApi()
     private val lightingStore = com.qingmiao.jxau.data.CloudLightingStore(application)
+    private val airconStore = com.qingmiao.jxau.data.CloudLightingStore(application, "aircon")
     private val xxtStore = XxtSecureStore(application)
     private var xxtApi: XuexitongApi? = null
     private val classroomApi = ClassroomApi()
@@ -1645,6 +1662,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _ui.update { it.copy(power = it.power.copy(lightingMessage = "没能识别链接参数。可粘贴完美校园「学生照明用电缴费」页面链接（含 payProId / schoolcode），或直接四级点选上方校区楼栋。")) }
             return
         }
+        if (parsed.payProId == com.qingmiao.jxau.data.LightingBinding.DEFAULT_AIRCON_PROJECT) {
+            _ui.update { it.copy(power = it.power.copy(lightingMessage = "识别到项目 6946 是「学生空调用电缴费」，请切到「空调电费」页粘贴此链接")) }
+            return
+        }
         if (parsed.roomVerify.isNotBlank()) {
             val binding = _ui.value.power.lightingBinding.copy(schoolCode = parsed.schoolCode, payProId = parsed.payProId, businessType = parsed.businessType, roomVerify = parsed.roomVerify, roomName = _ui.value.power.lightingBinding.roomName.ifBlank { "房间 ${parsed.roomVerify}" })
             lightingStore.saveBinding(binding)
@@ -1714,6 +1735,329 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 _ui.update { it.copy(power = it.power.copy(lightingBusy = false, lightingMessage = e.message?.take(180) ?: "照明查询失败")) }
             }
+        }
+    }
+
+    // —— 空调电费（云缴费 6946 免登录四级联选，与照明共享同一个网关节流器） ——
+    fun initAirconDefaults() {
+        if (_ui.value.power.airconAreas.isNotEmpty() || _ui.value.power.airconBusy) return
+        val ls = _ui.value.persisted.lifeSettings
+        val binding = airconStore.binding().let { saved ->
+            if (saved.isBound) saved else com.qingmiao.jxau.data.LightingBinding.defaultAircon().copy(
+                schoolCode = ls.cloudAirconSchoolCode.ifBlank { "284" },
+                payProId = ls.cloudAirconPayProId.ifBlank { com.qingmiao.jxau.data.LightingBinding.DEFAULT_AIRCON_PROJECT },
+                businessType = ls.cloudAirconBusinessType.ifBlank { "2" },
+                roomVerify = ls.cloudAirconRoomVerify,
+                roomName = ls.cloudAirconRoomName,
+            )
+        }
+        val cachedAreas = airconStore.cachedNodes("areas_${binding.schoolCode}_${binding.payProId}")
+        _ui.update { state ->
+            val lastKwh = airconStore.lastKwh().takeIf { it.isFinite() }
+            state.copy(power = state.power.copy(
+                airconBinding = binding,
+                airconAreas = cachedAreas,
+                airconKwh = if (binding.isBound) lastKwh else state.power.airconKwh,
+                airconUpdatedAt = airconStore.lastKwhAt(),
+            ))
+        }
+        if (cachedAreas.isEmpty() && binding.roomVerify.isBlank()) airconLoadAreas(force = false)
+    }
+
+    fun airconLoadAreas(force: Boolean = true) {
+        if (_ui.value.power.airconBusy) return
+        val b0 = _ui.value.power.airconBinding
+        val school = b0.schoolCode.ifBlank { "284" }
+        val pay = b0.payProId.ifBlank { com.qingmiao.jxau.data.LightingBinding.DEFAULT_AIRCON_PROJECT }
+        val biz = b0.businessType.ifBlank { "2" }
+        val cacheKey = "areas_${school}_$pay"
+        val cached = airconStore.cachedNodes(cacheKey)
+        if (!force && cached.isNotEmpty()) {
+            _ui.update { it.copy(power = it.power.copy(airconAreas = cached, airconMessage = null)) }
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(airconBusy = true, airconMessage = if (force) "正在刷新空调校区列表…" else "正在连接云缴费平台…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.areas(school, pay, biz) }
+                airconStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(airconAreas = list, airconBusy = false, airconMessage = if (list.isEmpty()) "平台未返回空调校区列表" else null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(airconBusy = false, airconMessage = e.message?.take(180) ?: "空调平台连接失败")) }
+            }
+        }
+    }
+
+    fun airconSelectArea(area: com.qingmiao.jxau.data.LightingNode, force: Boolean = false) {
+        val cur = _ui.value.power.airconBinding
+        val cacheKey = "build_${cur.schoolCode}_${cur.payProId}_${area.id}"
+        val cached = airconStore.cachedNodes(cacheKey)
+        _ui.update { it.copy(power = it.power.copy(airconArea = area, airconBuild = null, airconLevel = null, airconBuildings = if (!force) cached else emptyList(), airconLevels = emptyList(), airconRooms = emptyList(), airconMessage = null)) }
+        if (!force && cached.isNotEmpty()) return
+        if (_ui.value.power.airconBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(airconBusy = true, airconMessage = "加载「${area.name}」楼栋中…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.buildings(cur.schoolCode, cur.payProId, area.id, cur.businessType) }
+                airconStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(airconBuildings = list, airconBusy = false, airconMessage = null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(airconBusy = false, airconMessage = e.message?.take(180) ?: "楼栋加载失败")) }
+            }
+        }
+    }
+
+    fun airconSelectBuilding(build: com.qingmiao.jxau.data.LightingNode, force: Boolean = false) {
+        val cur = _ui.value.power.airconBinding
+        val areaId = _ui.value.power.airconArea?.id ?: return
+        val cacheKey = "lvl_${cur.schoolCode}_${cur.payProId}_${areaId}_${build.id}"
+        val cached = airconStore.cachedNodes(cacheKey)
+        _ui.update { it.copy(power = it.power.copy(airconBuild = build, airconLevel = null, airconLevels = if (!force) cached else emptyList(), airconRooms = emptyList(), airconMessage = null)) }
+        if (!force && cached.isNotEmpty()) return
+        if (_ui.value.power.airconBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(airconBusy = true, airconMessage = "加载「${build.name}」楼层中…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.levels(cur.schoolCode, cur.payProId, areaId, build.id, cur.businessType) }
+                airconStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(airconLevels = list, airconBusy = false, airconMessage = null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(airconBusy = false, airconMessage = e.message?.take(180) ?: "楼层加载失败")) }
+            }
+        }
+    }
+
+    fun airconSelectLevel(level: com.qingmiao.jxau.data.LightingNode, force: Boolean = false) {
+        val cur = _ui.value.power.airconBinding
+        val areaId = _ui.value.power.airconArea?.id ?: return
+        val buildId = _ui.value.power.airconBuild?.id ?: return
+        val cacheKey = "room_${cur.schoolCode}_${cur.payProId}_${areaId}_${buildId}_${level.id}"
+        val cached = airconStore.cachedNodes(cacheKey)
+        _ui.update { it.copy(power = it.power.copy(airconLevel = level, airconRooms = if (!force) cached else emptyList(), airconMessage = null)) }
+        if (!force && cached.isNotEmpty()) return
+        if (_ui.value.power.airconBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(airconBusy = true, airconMessage = "加载「${level.name}」房间中…")) }
+            try {
+                val list = withContext(Dispatchers.IO) { lightingApi.rooms(cur.schoolCode, cur.payProId, areaId, buildId, level.id, cur.businessType) }
+                airconStore.saveNodes(cacheKey, list)
+                _ui.update { it.copy(power = it.power.copy(airconRooms = list, airconBusy = false, airconMessage = null)) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(power = it.power.copy(airconBusy = false, airconMessage = e.message?.take(180) ?: "房间加载失败")) }
+            }
+        }
+    }
+
+    fun airconSelectRoom(room: com.qingmiao.jxau.data.LightingNode) {
+        val p = _ui.value.power
+        val a = p.airconArea
+        val b = p.airconBuild
+        val lv = p.airconLevel
+        val prev = p.airconBinding
+        val binding = com.qingmiao.jxau.data.LightingBinding(
+            schoolCode = prev.schoolCode,
+            payProId = prev.payProId,
+            businessType = prev.businessType,
+            roomVerify = room.id,
+            areaId = a?.id.orEmpty(),
+            buildId = b?.id.orEmpty(),
+            levelId = lv?.id.orEmpty(),
+            areaName = a?.name.orEmpty(),
+            buildName = b?.name.orEmpty(),
+            levelName = lv?.name.orEmpty(),
+            roomName = room.name,
+        )
+        airconStore.saveBinding(binding)
+        performAirconPersistAndQuery(binding)
+    }
+
+    /** 粘贴云缴费空调缴费链接或「schoolCode payProId roomverify」参数文本直接绑定查询。 */
+    fun airconParseLink(text: String) {
+        val parsed = com.qingmiao.jxau.data.CloudLightingParser.parseLinkOrParams(text)
+        if (parsed == null) {
+            _ui.update { it.copy(power = it.power.copy(airconMessage = "没能识别链接参数。可粘贴完美校园「学生空调用电缴费」页面链接（含 payProId=6946 / schoolcode / roomverify），或直接四级点选上方校区楼栋。")) }
+            return
+        }
+        if (parsed.payProId == com.qingmiao.jxau.data.LightingBinding.DEFAULT_LIGHTING_PROJECT) {
+            _ui.update { it.copy(power = it.power.copy(airconMessage = "识别到项目 6990 是「学生照明用电缴费」，请切到「照明电费」页粘贴此链接")) }
+            return
+        }
+        if (parsed.roomVerify.isNotBlank()) {
+            val cur = _ui.value.power.airconBinding
+            val binding = cur.copy(
+                schoolCode = parsed.schoolCode,
+                payProId = parsed.payProId,
+                businessType = parsed.businessType,
+                roomVerify = parsed.roomVerify,
+                roomName = cur.roomName.ifBlank { "房间 ${parsed.roomVerify}" },
+            )
+            airconStore.saveBinding(binding)
+            performAirconPersistAndQuery(binding)
+        } else {
+            val saved = _ui.value.persisted.lifeSettings.copy(
+                cloudAirconSchoolCode = parsed.schoolCode,
+                cloudAirconPayProId = parsed.payProId,
+                cloudAirconBusinessType = parsed.businessType,
+            )
+            repo.save(_ui.value.persisted.copy(lifeSettings = saved))
+            _ui.update { it.copy(
+                persisted = it.persisted.copy(lifeSettings = saved),
+                power = it.power.copy(
+                    airconAreas = emptyList(), airconArea = null, airconBuild = null, airconLevel = null,
+                    airconBuildings = emptyList(), airconLevels = emptyList(), airconRooms = emptyList(),
+                    airconBinding = it.power.airconBinding.copy(schoolCode = parsed.schoolCode, payProId = parsed.payProId, businessType = parsed.businessType),
+                    airconMessage = "已识别项目编号 ${parsed.payProId}（学校 ${parsed.schoolCode}），请重新选择校区和房间",
+                ),
+            ) }
+            airconLoadAreas(force = true)
+        }
+    }
+
+    fun airconRefresh() {
+        val b = _ui.value.power.airconBinding.let { cur ->
+            if (cur.isBound) cur else cur.copy(
+                roomVerify = _ui.value.persisted.lifeSettings.cloudAirconRoomVerify,
+                roomName = _ui.value.persisted.lifeSettings.cloudAirconRoomName,
+            )
+        }
+        if (!b.isBound) {
+            _ui.update { it.copy(power = it.power.copy(airconMessage = "请先按「校区 → 楼栋 → 楼层 → 房间」点选绑定宿舍空调电表后查询")) }
+            return
+        }
+        performAirconPersistAndQuery(b)
+    }
+
+    private fun performAirconPersistAndQuery(binding: com.qingmiao.jxau.data.LightingBinding) {
+        if (_ui.value.power.airconBusy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(airconBusy = true, airconMessage = "正在查询空调电量…", airconBinding = binding)) }
+            try {
+                val r = withContext(Dispatchers.IO) { lightingApi.query(binding.roomVerify, binding.schoolCode, binding.payProId, binding.businessType) }
+                val now = System.currentTimeMillis()
+                applyCloudQueryResult(binding, r.remainingKwh, CLOUD_AIRCON_SOURCE, now)
+                _ui.update { it.copy(notice = "空调电费已更新：${binding.roomName} 剩 ${"%.2f".format(r.remainingKwh)} 度") }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _ui.update { it.copy(power = it.power.copy(airconBusy = false, airconMessage = e.message?.take(180) ?: "空调查询失败")) }
+            }
+        }
+    }
+
+    /** 把云缴费（照明 6990 / 空调 6946）成功读数写入读数记录与快照，并按 source 隔离持久化。 */
+    private fun applyCloudQueryResult(
+        binding: com.qingmiao.jxau.data.LightingBinding,
+        remainingKwh: Double,
+        source: String,
+        now: Long,
+    ) {
+        val isAircon = source == CLOUD_AIRCON_SOURCE
+        if (isAircon) airconStore.saveLastKwh(remainingKwh, now) else lightingStore.saveLastKwh(remainingKwh, now)
+        _ui.update { state ->
+            val s = state.persisted
+            val ls = if (isAircon) s.lifeSettings.copy(
+                cloudAirconRoomVerify = binding.roomVerify,
+                cloudAirconRoomName = binding.roomName,
+                cloudAirconPathLabel = binding.fullLabel,
+                cloudAirconSchoolCode = binding.schoolCode,
+                cloudAirconPayProId = binding.payProId,
+                cloudAirconBusinessType = binding.businessType,
+            ) else s.lifeSettings.copy(
+                lightingRoomVerify = binding.roomVerify,
+                lightingRoomName = binding.roomName,
+                lightingPathLabel = binding.fullLabel,
+                lightingSchoolCode = binding.schoolCode,
+                lightingPayProId = binding.payProId,
+                lightingBusinessType = binding.businessType,
+            )
+            val note = binding.fullLabel.ifBlank { if (isAircon) "空调电费" else "照明电费" }
+            val existing = s.electricityReadings
+            val last = existing.lastOrNull { it.source == source && it.note == note }
+            val reading = ElectricityReading(
+                id = last?.id ?: java.util.UUID.randomUUID().toString(),
+                balance = remainingKwh,
+                recordedAt = now,
+                note = note,
+                unit = "kWh",
+                source = source,
+            )
+            val sameDay = last != null && java.time.Instant.ofEpochMilli(last.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+            val readings = if (last != null && sameDay) existing.map { if (it.id == last.id) reading else it } else existing + reading
+            val snapshot = ElectricitySnapshot(
+                source = source,
+                roomKey = binding.roomVerify,
+                roomName = binding.roomName.ifBlank { note },
+                remainingKwh = remainingKwh,
+                capturedAt = now,
+            )
+            val persisted = s.copy(
+                lifeSettings = ls,
+                electricityReadings = readings,
+                electricitySnapshots = appendElectricitySnapshot(s.electricitySnapshots, snapshot),
+            )
+            repo.save(persisted)
+            val power = if (isAircon) {
+                state.power.copy(airconBusy = false, airconBinding = binding, airconKwh = remainingKwh, airconUpdatedAt = now, airconMessage = null)
+            } else {
+                state.power.copy(lightingBusy = false, lightingBinding = binding, lightingKwh = remainingKwh, lightingUpdatedAt = now, lightingMessage = null)
+            }
+            state.copy(persisted = persisted, power = power)
+        }
+    }
+
+    /** 双电表一键刷新：依次刷新已绑定的空调（6946）与照明（6990），共用 2.5s 网关节流。 */
+    fun cloudRefreshAll() {
+        if (_ui.value.power.cloudRefreshing) return
+        val ls = _ui.value.persisted.lifeSettings
+        val p = _ui.value.power
+        val airconBound = p.airconBinding.isBound || ls.cloudAirconRoomVerify.isNotBlank()
+        val lightingBound = p.lightingBinding.isBound || ls.lightingRoomVerify.isNotBlank()
+        if (!airconBound && !lightingBound) {
+            _ui.update { it.copy(notice = "还没有绑定宿舍电表：请在「空调电费」或「照明电费」页按校区 → 楼栋 → 楼层 → 房间点选绑定") }
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(power = it.power.copy(cloudRefreshing = true), notice = null) }
+            val parts = mutableListOf<String>()
+            val errors = mutableListOf<String>()
+            try {
+                if (airconBound) {
+                    val p2 = _ui.value.power
+                    val b = p2.airconBinding.takeIf { it.isBound } ?: p2.airconBinding.copy(
+                        roomVerify = ls.cloudAirconRoomVerify,
+                        roomName = ls.cloudAirconRoomName,
+                    )
+                    try {
+                        val r = withContext(Dispatchers.IO) { lightingApi.query(b.roomVerify, b.schoolCode, b.payProId, b.businessType) }
+                        applyCloudQueryResult(b, r.remainingKwh, CLOUD_AIRCON_SOURCE, System.currentTimeMillis())
+                        parts += "空调 ${"%.2f".format(r.remainingKwh)} 度"
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        _ui.update { it.copy(power = it.power.copy(airconMessage = e.message?.take(180) ?: "空调查询失败")) }
+                        errors += "空调：${e.message?.take(120) ?: "查询失败"}"
+                    }
+                }
+                if (lightingBound) {
+                    val p2 = _ui.value.power
+                    val b = p2.lightingBinding.takeIf { it.isBound } ?: p2.lightingBinding.copy(
+                        roomVerify = ls.lightingRoomVerify,
+                        roomName = ls.lightingRoomName,
+                    )
+                    try {
+                        val r = withContext(Dispatchers.IO) { lightingApi.query(b.roomVerify, b.schoolCode, b.payProId, b.businessType) }
+                        applyCloudQueryResult(b, r.remainingKwh, CLOUD_SOURCE_LIGHTING, System.currentTimeMillis())
+                        parts += "照明 ${"%.2f".format(r.remainingKwh)} 度"
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        _ui.update { it.copy(power = it.power.copy(lightingMessage = e.message?.take(180) ?: "照明查询失败")) }
+                        errors += "照明：${e.message?.take(120) ?: "查询失败"}"
+                    }
+                }
+            } finally {
+                _ui.update { it.copy(power = it.power.copy(cloudRefreshing = false)) }
+            }
+            val ok = if (parts.isNotEmpty()) "已刷新 " + parts.joinToString(" · ") else ""
+            val err = if (errors.isNotEmpty()) "（${errors.joinToString("；")}）" else ""
+            _ui.update { it.copy(notice = (ok + err).ifBlank { "刷新未完成" }) }
         }
     }
 

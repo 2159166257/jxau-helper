@@ -106,6 +106,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         val hasJwCredential = credential != null && credential.username.isNotBlank()
         val powerAccount = state.lifeSettings.wanxiaoAccount.trim().ifBlank { state.profile.studentId.trim() }
         val hasPowerAccount = state.lifeSettings.lightingRoomVerify.isNotBlank() ||
+            state.lifeSettings.cloudAirconRoomVerify.isNotBlank() ||
             state.lifeSettings.energyRoomId.isNotBlank() ||
             (state.lifeSettings.wanxiaoRoomVerify.isNotBlank() && powerAccount.isNotBlank())
         // 注意：即便未绑定教务/电费凭据，也不要提前 return——下面的本地提醒（借阅到期、倒计时、课表/待办、闹钟重排）仍需照常评估。
@@ -156,79 +157,132 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                 shouldSkipPowerQuery(previousPower.lastAttemptAt, previousPower.failures, nowBeforeQuery)
             if (skipForBackoff) {
                 // 连续失败退避中：不访问网络，继续展示上次成功快照。
-            } else try {
+            } else {
                 val ls0 = current.lifeSettings
-                // 依次尝试：已绑定照明（云缴费 6990 免登录）→ 已绑定空调（智慧能源手机号/userId）→ 旧版 SWAE 学号接口
-                var sourceUsed = "wanxiao"
-                var roomKey = ""
-                var roomTitle = ""
-                var remainingKwh = 0.0
-                var snapshot: ElectricitySnapshot? = null
-                if (ls0.lightingRoomVerify.isNotBlank()) {
-                    val r = withContext(Dispatchers.IO) {
-                        CloudLightingApi(minIntervalMs = 1500L).query(ls0.lightingRoomVerify, ls0.lightingSchoolCode, ls0.lightingPayProId, ls0.lightingBusinessType)
-                    }
-                    sourceUsed = "lighting"
-                    roomKey = ls0.lightingRoomVerify
-                    roomTitle = ls0.lightingRoomName.ifBlank { ls0.lightingPathLabel.ifBlank { "照明房间" } }
-                    remainingKwh = r.remainingKwh
-                    snapshot = ElectricitySnapshot(source = "lighting", roomKey = roomKey, roomName = roomTitle, remainingKwh = remainingKwh)
-                } else if (ls0.energyRoomId.isNotBlank() && (ls0.energyUserId > 0 || ls0.energyPhone.isNotBlank())) {
-                    val sum = withContext(Dispatchers.IO) {
-                        val api = JxauEnergyApi()
-                        val uid = if (ls0.energyUserId > 0) ls0.energyUserId else api.bind(ls0.energyPhone).first.userId
-                        api.summaryByIds(ls0.energyRoomId, uid, ls0.energyRoomName, ls0.energyCostType)
-                    }
-                    sourceUsed = "energy"
-                    roomKey = ls0.energyRoomId
-                    roomTitle = sum.roomName
-                    remainingKwh = sum.capacityKwh
-                    snapshot = ElectricitySnapshot.fromEnergy(sum, roomKey, System.currentTimeMillis())
-                } else {
-                    val meter = withContext(Dispatchers.IO) {
-                        val api = WanxiaoPowerApi()
-                        val rooms = api.boundRooms(powerAccount)
-                        val room = rooms.firstOrNull { it.verify == ls0.wanxiaoRoomVerify } ?: rooms.firstOrNull()
-                            ?: throw IllegalStateException("没有查到该学号绑定的完美校园水电房间")
-                        api.meter(powerAccount, room)
-                    }
-                    sourceUsed = "wanxiao"
-                    roomKey = meter.roomVerify
-                    roomTitle = meter.roomName
-                    remainingKwh = meter.remainingKwh
-                    snapshot = ElectricitySnapshot.fromMeter(meter, System.currentTimeMillis())
-                    current = current.copy(lifeSettings = current.lifeSettings.copy(wanxiaoRoomVerify = meter.roomVerify, wanxiaoRoomName = meter.roomName, wanxiaoAccount = powerAccount))
-                }
                 val now = System.currentTimeMillis()
-                val snap = snapshot!!
-                val existing = current.electricityReadings
-                val lastAuto = existing.lastOrNull { it.source == sourceUsed && it.note == roomTitle }
-                val reading = ElectricityReading(
-                    id = lastAuto?.id ?: java.util.UUID.randomUUID().toString(),
-                    balance = remainingKwh,
-                    recordedAt = now,
-                    note = roomTitle,
-                    unit = "kWh",
-                    source = sourceUsed,
-                )
-                val sameDay = lastAuto != null && java.time.Instant.ofEpochMilli(lastAuto.recordedAt)
-                    .atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate() ==
-                    java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate()
-                val readings = if (lastAuto != null && sameDay) existing.map { if (it.id == lastAuto.id) reading else it } else existing + reading
-                current = current.copy(
-                    electricityReadings = readings,
-                    electricitySnapshots = appendElectricitySnapshot(current.electricitySnapshots, snap, java.time.ZoneId.of("Asia/Shanghai")),
-                    lifeSettings = current.lifeSettings,
-                )
-                LocalStore(context).save(current.withIntegrity())
-                status.recordSuccess(SyncStatusStore.SOURCE_POWER, powerLabel, now)
-                UpstreamDrift.save(context, UpstreamDrift.recordSuccess(UpstreamDrift.load(context), "power", null, now))
-            } catch (e: Exception) {
-                // 缓存回退：保留旧快照与读数，只记录失败原因。
-                CrashLogBuffer.record("ERROR", "SyncWorker.power", e)
-                val msg = e.message?.take(160)?.ifBlank { "后台电量查询失败，已保留上次数据" } ?: "后台电量查询失败，已保留上次数据"
-                status.recordFailure(SyncStatusStore.SOURCE_POWER, powerLabel, msg)
-                UpstreamDrift.save(context, UpstreamDrift.recordFailure(UpstreamDrift.load(context), "power", msg))
+                val errors = mutableListOf<String>()
+                var successes = 0
+                val cloudApi = CloudLightingApi(minIntervalMs = 1500L)
+
+                fun recordCloud(source: String, roomTitle: String, remainingKwh: Double, snap: ElectricitySnapshot) {
+                    val existing = current.electricityReadings
+                    val lastAuto = existing.lastOrNull { it.source == source && it.note == roomTitle }
+                    val reading = ElectricityReading(
+                        id = lastAuto?.id ?: java.util.UUID.randomUUID().toString(),
+                        balance = remainingKwh,
+                        recordedAt = now,
+                        note = roomTitle,
+                        unit = "kWh",
+                        source = source,
+                    )
+                    val sameDay = lastAuto != null && java.time.Instant.ofEpochMilli(lastAuto.recordedAt)
+                        .atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate() ==
+                        java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate()
+                    val readings = if (lastAuto != null && sameDay) existing.map { if (it.id == lastAuto.id) reading else it } else existing + reading
+                    current = current.copy(
+                        electricityReadings = readings,
+                        electricitySnapshots = appendElectricitySnapshot(current.electricitySnapshots, snap, java.time.ZoneId.of("Asia/Shanghai")),
+                    )
+                }
+
+                // 1) 照明云缴费 6990（免登录）：与空调各自独立电表，绑定哪块刷哪块，两块都绑定则都刷新。
+                if (ls0.lightingRoomVerify.isNotBlank()) {
+                    try {
+                        val r = withContext(Dispatchers.IO) {
+                            cloudApi.query(ls0.lightingRoomVerify, ls0.lightingSchoolCode, ls0.lightingPayProId, ls0.lightingBusinessType)
+                        }
+                        val roomTitle = ls0.lightingRoomName.ifBlank { ls0.lightingPathLabel.ifBlank { ls0.lightingRoomVerify } }
+                        recordCloud(
+                            source = "lighting",
+                            roomTitle = roomTitle,
+                            remainingKwh = r.remainingKwh,
+                            snap = ElectricitySnapshot(source = "lighting", roomKey = ls0.lightingRoomVerify, roomName = roomTitle, remainingKwh = r.remainingKwh, capturedAt = now),
+                        )
+                        successes++
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        errors += "照明：${e.message?.take(80) ?: "查询失败"}"
+                    }
+                }
+                // 2) 空调云缴费 6946（免登录）：source 独立为 cloud_aircon，不与照明混算趋势。
+                if (ls0.cloudAirconRoomVerify.isNotBlank()) {
+                    try {
+                        val r = withContext(Dispatchers.IO) {
+                            cloudApi.query(ls0.cloudAirconRoomVerify, ls0.cloudAirconSchoolCode, ls0.cloudAirconPayProId, ls0.cloudAirconBusinessType)
+                        }
+                        val roomTitle = ls0.cloudAirconRoomName.ifBlank { ls0.cloudAirconPathLabel.ifBlank { ls0.cloudAirconRoomVerify } }
+                        recordCloud(
+                            source = "cloud_aircon",
+                            roomTitle = roomTitle,
+                            remainingKwh = r.remainingKwh,
+                            snap = ElectricitySnapshot(source = "cloud_aircon", roomKey = ls0.cloudAirconRoomVerify, roomName = roomTitle, remainingKwh = r.remainingKwh, capturedAt = now),
+                        )
+                        successes++
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        errors += "空调云缴费：${e.message?.take(80) ?: "查询失败"}"
+                    }
+                }
+                // 3) 智慧能源手机号通道（补充月用量与费用）
+                if (ls0.energyRoomId.isNotBlank() && (ls0.energyUserId > 0 || ls0.energyPhone.isNotBlank())) {
+                    try {
+                        val sum = withContext(Dispatchers.IO) {
+                            val api = JxauEnergyApi()
+                            val uid = if (ls0.energyUserId > 0) ls0.energyUserId else api.bind(ls0.energyPhone).first.userId
+                            api.summaryByIds(ls0.energyRoomId, uid, ls0.energyRoomName, ls0.energyCostType)
+                        }
+                        recordCloud(
+                            source = "energy",
+                            roomTitle = sum.roomName,
+                            remainingKwh = sum.capacityKwh,
+                            snap = ElectricitySnapshot.fromEnergy(sum, ls0.energyRoomId, now),
+                        )
+                        successes++
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        errors += "智慧能源：${e.message?.take(80) ?: "查询失败"}"
+                    }
+                }
+                // 4) 旧版 SWAE/完美校园学号通道：仅当没有任何云缴费或智慧能源绑定时兜底尝试
+                val cloudBound = ls0.lightingRoomVerify.isNotBlank() || ls0.cloudAirconRoomVerify.isNotBlank()
+                val energyBound = ls0.energyRoomId.isNotBlank() && (ls0.energyUserId > 0 || ls0.energyPhone.isNotBlank())
+                if (!cloudBound && !energyBound) {
+                    try {
+                        val meter = withContext(Dispatchers.IO) {
+                            val api = WanxiaoPowerApi()
+                            val rooms = api.boundRooms(powerAccount)
+                            val room = rooms.firstOrNull { it.verify == ls0.wanxiaoRoomVerify } ?: rooms.firstOrNull()
+                                ?: throw IllegalStateException("没有查到该学号绑定的完美校园水电房间")
+                            api.meter(powerAccount, room)
+                        }
+                        current = current.copy(lifeSettings = current.lifeSettings.copy(wanxiaoRoomVerify = meter.roomVerify, wanxiaoRoomName = meter.roomName, wanxiaoAccount = powerAccount))
+                        recordCloud(
+                            source = "wanxiao",
+                            roomTitle = meter.roomName,
+                            remainingKwh = meter.remainingKwh,
+                            snap = ElectricitySnapshot.fromMeter(meter, now),
+                        )
+                        successes++
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        errors += "完美校园：${e.message?.take(80) ?: "查询失败"}"
+                    }
+                }
+
+                if (successes > 0) {
+                    // 缓存回退：只要至少一块表刷新成功就落盘并记为成功；部分失败只记日志、不触发全局退避，避免拖累正常电表。
+                    LocalStore(context).save(current.withIntegrity())
+                    status.recordSuccess(SyncStatusStore.SOURCE_POWER, powerLabel, now)
+                    UpstreamDrift.save(context, UpstreamDrift.recordSuccess(UpstreamDrift.load(context), "power", null, now))
+                }
+                if (errors.isNotEmpty()) {
+                    CrashLogBuffer.record("ERROR", "SyncWorker.power", IllegalStateException("后台电量部分查询失败：" + errors.joinToString("；")))
+                }
+                if (successes == 0 && errors.isNotEmpty()) {
+                    val msg = "后台电量查询失败，已保留上次数据：" + errors.joinToString("；")
+                    status.recordFailure(SyncStatusStore.SOURCE_POWER, powerLabel, msg.take(160))
+                    UpstreamDrift.save(context, UpstreamDrift.recordFailure(UpstreamDrift.load(context), "power", msg.take(160)))
+                }
             }
         }
 

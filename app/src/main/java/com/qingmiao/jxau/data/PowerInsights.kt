@@ -204,7 +204,7 @@ fun computePowerInsight(
     val kwhReadings = readings.filter { it.unit == "kWh" }.sortedBy { it.recordedAt }
     val latestReading = kwhReadings.lastOrNull() ?: readings.maxByOrNull { it.recordedAt } ?: return PowerInsight()
     val useKwh = latestReading.unit == "kWh"
-    val prior = readings.filter { it.unit == latestReading.unit && it.recordedAt < latestReading.recordedAt }
+    val prior = readings.filter { it.unit == latestReading.unit && it.source == latestReading.source && it.recordedAt < latestReading.recordedAt }
         .maxByOrNull { it.recordedAt }
     var dailyAvg: Double? = null
     if (prior != null) {

@@ -4,8 +4,18 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.22.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.23.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.23.0：空调电费接入云缴费 6946 免登录点选，双电表独立统计与后台双刷
+
+`versionCode 33 / versionName 2.23.0`。沿用 v2.5.1 起不变的发布签名证书，可直接覆盖安装。
+
+- **空调电费免登录点选（新主通道）**：实测完美校园云缴费公开网关 `method=smallProgramPayPro` 返回江农 4 个缴费项目，其中 `payProId=6946`「学生空调用电缴费」、`6990`「学生照明用电缴费」。空调 `6946` 与照明走同一套网关与四级点选（校区→楼栋→楼层→房间），点选房间即绑定并查询剩余电量（kWh，`roomverify` 形如 `8-rx81--2-201K`、`businessType=2`），无需手机号/密码/登录；抽出共享 `CloudPickerCard` 使照明与空调界面一致，并支持粘贴缴费链接一键绑定（粘错项目会提示切到对应页）。
+- **原智慧能源手机号通道保留为备用**：原「江农智慧能源」按手机号/公众号链接查询、计费类型切换、近 6 个月用量柱状图收进「智慧能源备用通道」折叠卡，老用户数据不受影响。
+- **双电表独立统计、防混算**：「全部」页新增「宿舍双电表速览」卡（照明 6990 / 空调 6946 并排显示剩余电量与绑定房间），新增「一键刷新已绑定双电表」按钮；空调绑定与缓存存于独立 `cloudAircon*` 字段和独立命名空间 `jxau_cloud_aircon`；读数来源 `source="cloud_aircon"` 与照明 `"lighting"` 全程隔离——快照按 `source + roomKey` 独立、趋势差值只取同一来源（新增 `computeIsolatedElectricityTrend`）、`computePowerInsight` 回退序列按 `source` 过滤，解决两块独立电表换绑后互相减出假消耗的问题。
+- **后台自动刷新双表**：`SyncWorker` 同时支持照明 6990 与空调 6946 各自刷新并写入各自快照/读数（共用 1.5s 节流防刷），保留智慧能源手机号通道补充月用量；至少一块成功即记为成功、不因一路失败触发全局退避。
+- **验证**：新增 `ReleaseV223Test` 契约测试覆盖 6946 请求/解析、缴费链接项目切换、`LifeSettings` 新旧字段往返、`CloudLightingStore` 照明/空调命名空间隔离、跨来源趋势隔离；连同全量 JVM 单测与 Android Lint 验证。
 
 ## v2.22.0：空教室协议全链路修复、真实占用课表解析与登录入口修复
 

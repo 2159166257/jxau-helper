@@ -114,7 +114,7 @@ private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = lis
     ServiceEntry("fitness", "体测与乐跑", "国标体测评分 · 乐跑记账", Icons.Rounded.DirectionsRun, "LIFE", "自测"),
     ServiceEntry("sports_notice", "体育部与体测通知", "体测通知订阅 · 场馆公告", Icons.Rounded.Notifications, "LIFE", "订阅"),
     ServiceEntry("electricity", "宿舍电费", "空调电费 · 照明免登查询", Icons.Rounded.Bolt, "LIFE", "电费"),
-    ServiceEntry("electricity?focus=aircon", "空调电费", "智慧能源平台 · 手机号或链接查", Icons.Rounded.Bolt, "LIFE", "空调"),
+    ServiceEntry("electricity?focus=aircon", "空调电费", "云缴费免登录 · 四级点选", Icons.Rounded.Bolt, "LIFE", "空调"),
     ServiceEntry("electricity?focus=lighting", "照明电费", "云缴费免登录 · 四级点选", Icons.Rounded.Bolt, "LIFE", "照明"),
     ServiceEntry("ujing", "U净洗衣", "门店空闲 · 扫码查机", Icons.Rounded.LocalLaundryService, "LIFE", "实时"),
     ServiceEntry("huishui", "惠生活798", "饮水设备只读镜像", Icons.Rounded.LocalDrink, "LIFE", "只读"),

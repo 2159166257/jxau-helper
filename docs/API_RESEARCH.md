@@ -2,6 +2,17 @@
 
 调研日期：2026-12-21（v2.20.0 增补体育部栏目实测 2026-12-28）。所有探测均为匿名只读请求或无效占位凭据，没有使用任何真实学生账号。
 
+## v2.23.0 云缴费空调项目 `payProId=6946` 与 `smallProgramPayPro` 实测（2026-12-29）
+
+- 网关：`POST https://cloudpaygateway.17wanxiao.com/paygateway/smallpaygateway/trade`，请求体 JSON `{"method":"...","bizcontent":"<json 字符串>","timestamp":"yy-MM-dd HH:mm:ss","sourceId":2}`（`CloudLightingApi` 既有实现格式），无需学号密码或登录态；客户端配 `AlidnsDohDns` 防校园网 DNS 异常。
+- `method = smallProgramPayPro`，`bizcontent = {"schoolcode":"284","channelno":"30"}` 实测返回江农 4 个公开缴费项目（`returncode = SUCCESS`）：
+  - `id=6863`：二改居民水电缴费
+  - `id=6946`：**学生空调用电缴费**（`amtflag="0"` 自定义金额）
+  - `id=6990`：学生照明用电缴费
+  - `id=7259`：一改居民水电缴费
+- 空调房间树与余额沿用 `CloudLightingApi` 的 `samllProgramGetRoom`（`optype=1/2/3/4` 分别拉校区/楼栋/楼层/房间，`schoolno="284"`、`payproid="6946"`、`businesstype="2"`）与 `samllProgramGetRoomState`（`payproid`/`schoolcode`/`roomverify`/`businesstype`），响应 `businessData.quantity` 为剩余电量（kWh）。照明 `6990` 与空调 `6946` 因此共用同一 `CloudLightingApi`（客户端限速 ≥2.5s + 繁忙退避重试），但必须在 `LifeSettings`、缓存命名空间（`jxau_cloud_aircon` vs `jxau_cloud_lighting`）和 `ElectricityReading.source`（`"cloud_aircon"` vs `"lighting"`）上彻底隔离，避免两块独立电表读数互相混算。
+- SWAE 学号通道复核：`xqh5.17wanxiao.com/smartWaterAndElectricityService` 未登录环境下 `AloneEntrance`/`SWAEEncryptServlet` 对非会话请求返回 `{"code_":55,"message_":"无效的参数"}` 或加密包装但业务参数受限；且官方 H5 JS 中「空调开/关」只出现在旧版调试 mock，真实 `getstuindexpage` 需要完美校园 App 内登录态/绑定关系，因此 v2.23.0 主通道采用免登录云缴费 `6946`，SWAE 仅作未绑定时的旧版兜底。
+
 ## 0. v2.20.0 新增公开栏目调研（2026-12-28 实测）
 
 | 来源 | URL | 实测结果与解析要点 |

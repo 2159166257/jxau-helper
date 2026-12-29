@@ -110,6 +110,14 @@ fun computeElectricityTrend(readings: List<ElectricityReading>, threshold: Doubl
     return ElectricityTrend(latest, previous, days, avg, if (avg != null && avg > 0) latest.balance / avg else null, latest.balance <= threshold)
 }
 
+/**
+ * 只取最新一条读数所属的电表来源（source）序列计算趋势，避免照明/空调/完美校园独立电表互相算出假消耗。
+ */
+fun computeIsolatedElectricityTrend(readings: List<ElectricityReading>, threshold: Double = 10.0): ElectricityTrend {
+    val latest = readings.maxByOrNull { it.recordedAt } ?: return ElectricityTrend()
+    return computeElectricityTrend(readings.filter { it.source == latest.source }, threshold)
+}
+
 data class CountdownTemplate(val key: String, val title: String, val note: String)
 val COUNTDOWN_TEMPLATES = listOf(
     CountdownTemplate("cet4", "大学英语四级", "全国大学英语四、六级考试 · 每年 6 月 / 12 月，具体以官方通知为准"),
