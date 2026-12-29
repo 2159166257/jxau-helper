@@ -569,8 +569,9 @@ fun NowClassScreen(
                                         if (session == null) {
                                             "未获取到教务会话，请先在 App 内登录教务后再拉取教室缓存"
                                         } else {
-                                            val res = ClassroomApi().fetchRoomSlots(session.first, session.second, state.semester.currentXq)
-                                            val snap = ClassroomCacheStore(ctx).mergeAsync(res, state.semester.currentXq, System.currentTimeMillis())
+                                            val cacheStore = ClassroomCacheStore(ctx)
+                                            val res = ClassroomApi().fetchRoomSlots(session.first, session.second, state.semester.currentXq, cache = cacheStore, timeBudgetMs = 120_000L)
+                                            val snap = cacheStore.load() ?: cacheStore.mergeAsync(res, res.term.ifBlank { state.semester.currentXq }, System.currentTimeMillis())
                                             "教室课表缓存拉取完成，共 ${snap.roomCount} 间教室"
                                         }
                                     } catch (e: Exception) {

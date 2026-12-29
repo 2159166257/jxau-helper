@@ -293,47 +293,71 @@ class ContractTest {
     // ---------------- 教室课表接口契约 ----------------
 
     @Test
-    fun classroomFetch_usesUuidInPathAndIncludesEmptyLeafRoomsAndDetectsHtmlLoginPage() = withServer { server ->
-            val uuid = "12345678-1234-1234-1234-123456789012"
-            server.enqueue(
-                json(
-                    """[{"text":"教一楼","children":[{"text":"教一楼101"},{"text":"教一楼102"}]},{"text":"实验楼301"}]"""
-                )
-            )
-            server.enqueue(json("""[]"""))
-            server.enqueue(
-                json("""{"Data":[{"Skdd":"教一楼101","XingQi":"1","SjdText":"1-2","SkZhou":"1-16周"}]}""")
-            )
-            server.enqueue(
-                json("""{"Data":[{"Skdd":"实验楼301","XingQi":"3","Sjd":"3","SkZhou":"2-16双周"}]}""")
-            )
-
+    fun classroomFetch_usesUuidInPathAndIncludesEmptyLeafRoomsAndDetectsHtmlLoginPage() {
+        val uuid = "12345678-1234-1234-1234-123456789012"
+        val server = MockWebServer()
+        server.start()
+        try {
+            val seenForm = java.util.Collections.synchronizedList(mutableListOf<String>())
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    val path = request.requestUrl?.encodedPath.orEmpty()
+                    val body = request.bodyUtf8()
+                    seenForm.add("${request.method} $path?${if (body.isNotBlank()) body else request.requestUrl?.encodedQuery.orEmpty()}")
+                    return when {
+                        path.endsWith("SystemService/GetSystemXueqi") ->
+                            json("""{"Result":true,"Data":[{"DqXq":"20261","DqXqqc":"2026-2027学年第一学期","SkZhou":18}]}""")
+                        path.contains("GetClassroomTree") && body.contains("parentid=treeroot") ->
+                            json("""[{"id":"2","nodeType":null,"name":null,"hasleaves":false,"children":null,"iconCls":null,"leaf":false,"text":"二教"},{"id":"10","nodeType":null,"name":null,"hasleaves":false,"children":null,"iconCls":null,"leaf":false,"text":"博学楼"}]""")
+                        path.contains("GetClassroomTree") && body.contains("parentid=2") ->
+                            json("""[{"id":"85","nodeType":"async","children":null,"leaf":true,"text":"2-101（南楼）"},{"id":"86","nodeType":"async","children":null,"leaf":true,"text":"2-102（南楼）"}]""")
+                        path.contains("GetClassroomTree") && body.contains("parentid=10") ->
+                            json("""[{"id":"685","nodeType":"async","children":null,"leaf":true,"text":"博学楼基础实验室1(401)-右"}]""")
+                        path.contains("GetkebiaoInfoBySkdd") && body.contains("skdd=2-101") || (path.contains("GetkebiaoInfoBySkdd") && body.contains("%E5%8D%97%E6%A5%BC")) ->
+                            if (java.net.URLDecoder.decode(body, "UTF-8").contains("skdd=2-101（南楼）")) {
+                                json("""{"Result":true,"totalCount":0,"Data":[{"Skdd":"2-101（南楼）","XingQi":"1.星期一","Sjd":"02","SjdText":"星期一 上午 3-4节","Jieci":"上午 3-4节","SkZhou":"8-11"}]}""")
+                            } else {
+                                json("""{"Result":true,"totalCount":0,"Data":[]}""")
+                            }
+                        path.contains("GetkebiaoInfoBySkdd") ->
+                            json("""{"Result":true,"totalCount":0,"Data":[]}""")
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
             val api = ClassroomApi(server.url("/").toString().trimEnd('/'))
-            val result = api.fetchRoomSlots(uuid, "ASP.NET_SessionId=abc123", "20261")
+            val result = runCatching { kotlinx.coroutines.runBlocking { api.fetchRoomSlots(uuid, "ASP.NET_SessionId=abc123", "20261") } }.getOrThrow()
 
-            assertTrue(result.treeNodes.contains("教一楼101"))
-            assertTrue(result.treeNodes.contains("实验楼301"))
-            assertTrue(result.roomSlots.containsKey("教一楼102"))
-            assertTrue(result.roomSlots.getValue("教一楼102").isEmpty())
-            assertEquals(setOf("教一楼101", "教一楼102", "实验楼301"), result.roomSlots.keys)
-            assertEquals(ClassroomSlot(3, 5, 6, setOf(2, 4, 6, 8, 10, 12, 14, 16)), result.roomSlots.getValue("实验楼301").single())
+            assertEquals("20261", result.term)
+            assertTrue(result.treeNodes.contains("2-101（南楼）"))
+            assertTrue(result.treeNodes.contains("博学楼基础实验室1(401)-右"))
+            assertEquals("二教", result.roomBuildings["2-101（南楼）"])
+            assertEquals("博学楼", result.roomBuildings["博学楼基础实验室1(401)-右"])
+            assertEquals(setOf("二教", "博学楼"), result.buildings.toSet())
+            assertTrue(result.roomSlots.containsKey("2-102（南楼）"))
+            assertTrue(result.roomSlots.getValue("2-102（南楼）").isEmpty())
+            assertEquals(3, result.roomSlots.size)
+            assertEquals(ClassroomSlot(1, 3, 4, setOf(8, 9, 10, 11)), result.roomSlots.getValue("2-101（南楼）").single())
 
-            val treeReq = server.takeRequest(2, TimeUnit.SECONDS)!!
-            assertEquals("POST", treeReq.method)
-            assertEquals("/PaikeManage/Enums/GetClassroomTree/$uuid", treeReq.path?.substringBefore('?'))
-            assertEquals("ASP.NET_SessionId=abc123", treeReq.getHeader("Cookie"))
-            assertEquals("start=0&limit=3000", treeReq.bodyUtf8())
+            assertTrue("skdd 必须使用叶子 text 而非 id 或楼栋名: $seenForm", seenForm.none { it.contains("skdd=85") || it.contains("skdd=%E4%BA%8C%E6%95%99") })
+            assertTrue(seenForm.filter { it.contains("GetkebiaoInfoBySkdd") }.all { it.contains("xq=20261") && it.contains("/$uuid?") })
 
-            val bodies = listOf(
-                server.takeRequest(2, TimeUnit.SECONDS)!!.bodyUtf8(),
-                server.takeRequest(2, TimeUnit.SECONDS)!!.bodyUtf8(),
-                server.takeRequest(2, TimeUnit.SECONDS)!!.bodyUtf8(),
-            )
-            assertTrue(bodies.any { it.contains("skdd=%E6%95%99%E4%B8%80%E6%A5%BC101") && it.contains("xq=20261") })
-            assertTrue(bodies.any { it.contains("skdd=%E5%AE%9E%E9%AA%8C%E6%A5%BC301") })
+            val emptyLeafEval = ClassroomLogic.evaluate(result.roomSlots, result.treeNodes, day = 2, start = 3, end = 4, targetWeeks = setOf(9), selectedBuildings = setOf("二教"), roomBuildings = result.roomBuildings)
+            assertEquals(2, emptyLeafEval.checked)
+            assertEquals(setOf("2-101（南楼）", "2-102（南楼）"), emptyLeafEval.rooms.filterNot { it.occupied }.map { it.name }.toSet())
 
-            server.enqueue(json("<html><body>login</body></html>"))
-            val expired = runCatching { api.classroomTree(uuid, "ASP.NET_SessionId=abc123") }.exceptionOrNull()
-            assertEquals("教务接口返回网页而非数据（缺少参数或无权限）", expired?.message)
+            withServer { s2 ->
+                val api2 = ClassroomApi(s2.url("/").toString().trimEnd('/'))
+                s2.enqueue(json("""<html><body>UserLogin 登录</body></html>"""))
+                val expired = runCatching { kotlinx.coroutines.runBlocking { api2.classroomTree(uuid, "ASP.NET_SessionId=abc123") } }.exceptionOrNull()
+                assertTrue(expired is ClassroomSessionException)
+
+                s2.enqueue(json("""<html><body>Forbidden no permission</body></html>"""))
+                val forbidden = runCatching { kotlinx.coroutines.runBlocking { api2.classroomTree(uuid, "ASP.NET_SessionId=abc123") } }.exceptionOrNull()
+                assertEquals("教务接口返回网页而非数据（缺少参数或无权限）", forbidden?.message)
+            }
+        } finally {
+            server.shutdown()
+        }
     }
 }

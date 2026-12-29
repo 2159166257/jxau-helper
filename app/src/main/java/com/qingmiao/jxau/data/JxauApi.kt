@@ -43,9 +43,11 @@ class JxauApi(
         .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(25, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        .dns(AlidnsDohDns)
         .build(),
+    private val baseOverride: String? = null,
 ) {
-    private val base = "https://jwgl.jxau.edu.cn/"
+    private val base = (baseOverride ?: "https://jwgl.jxau.edu.cn/").let { if (it.endsWith('/')) it else "$it/" }
     private val userAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 JiangnongHelper/1.1"
     private val emptyBody = ByteArray(0).toRequestBody("application/x-www-form-urlencoded".toMediaType())
 
@@ -288,6 +290,39 @@ class JxauApi(
     }
 
     suspend fun getSystemInfo(uuid: String = "", cookie: String = ""): SemesterInfo = withContext(Dispatchers.IO) {
+        // 先读教务当前系统学期 GetSystemXueqi：DqXq 才是本学期（如 20261）；GetKsXq 第一项往往是下学期（如 20262）。
+        runCatching {
+            val response = exchange("GET", base.toHttpUrl().newBuilder().addPathSegment("SystemService").addPathSegment("GetSystemXueqi").build(), cookie.ifBlank { null })
+            val body = response.body.trim()
+            if (!body.startsWith("<")) {
+                val root = parseObject(body, response.code, "学期信息")
+                if (root.optBoolean("Result", false) || root.optBoolean("success", false)) {
+                    val item = dataArray(root).optJSONObject(0)
+                    if (item != null) {
+                        val xqCode = pick(item, "DqXq", "Xq").trim()
+                        if (xqCode.length == 5 && xqCode.all(Char::isDigit)) {
+                            val term = pick(item, "DqXqqc", "DqXQMC", "Xqmc").ifBlank { DateUtils.semesterLabel(xqCode) }
+                            val week = pick(item, "SkZhou", "SKZHOU", "DqZhou").toIntOrNull()?.coerceIn(1, 30) ?: 1
+                            val plan = pick(item, "DqpkXq", "DqPkXq").ifBlank { xqCode }
+                            return@withContext SemesterInfo(
+                                academicYear = Regex("""\d{4}-\d{4}""").find(term)?.value ?: xqCode,
+                                termName = term,
+                                currentWeek = week,
+                                totalWeeks = maxOf(20, week),
+                                currentXq = xqCode,
+                                planXq = plan,
+                                schoolName = pick(item, "XxName").ifBlank { "江西农业大学" },
+                            )
+                        }
+                    }
+                }
+            } else if (uuid.isNotBlank()) {
+                throw JxauApiException("教务登录已过期，请重新登录", sessionExpired = true)
+            }
+        }.onFailure { e ->
+            if (e is JxauApiException && e.sessionExpired) throw e
+        }
+
         if (uuid.isNotBlank() && cookie.isNotBlank()) {
             try {
                 val terms = getTerms(uuid, cookie)
@@ -299,28 +334,28 @@ class JxauApi(
                     currentWeek = 1,
                     totalWeeks = 20,
                     currentXq = first.code,
-                    planXq = first.code,
+                    planXq = terms.getOrNull(1)?.code ?: first.code,
                 )
             } catch (e: JxauApiException) {
                 if (e.sessionExpired) throw e
             }
         }
-        val response = exchange("GET", base.toHttpUrl().newBuilder().addPathSegment("SystemService").addPathSegment("GetSystemXueqi").build(), cookie.ifBlank { null })
-        val root = parseObject(response.body, response.code, "学期信息")
-        requireOk(root, "学期信息")
-        val item = dataArray(root).optJSONObject(0) ?: throw JxauApiException("教务系统未返回当前学期信息")
-        val week = pick(item, "SkZhou", "SKZHOU", "DqZhou").toIntOrNull()?.coerceIn(1, 30) ?: 1
-        val term = pick(item, "DqXqqc", "DqXQMC", "Xqmc")
-        val xqCode = pick(item, "DqXq", "Xq")
-        SemesterInfo(
-            academicYear = term.substringBefore("学年").takeIf { it.contains("学年") }.orEmpty(),
-            termName = term.ifBlank { DateUtils.semesterLabel(xqCode) },
-            currentWeek = week,
-            totalWeeks = maxOf(20, week),
-            currentXq = if (xqCode.length == 5 && xqCode.all(Char::isDigit)) xqCode else xqCode,
-            planXq = pick(item, "DqpkXq", "DqPkXq"),
-            schoolName = pick(item, "XxName").ifBlank { "江西农业大学" },
-        )
+        throw JxauApiException("教务系统未返回当前学期信息")
+    }
+
+    /** 只读探测当前教务会话是否仍然有效（用于空教室查询前自动续期判断）。 */
+    suspend fun isSessionAlive(uuid: String, cookie: String): Boolean {
+        if (cookie.isBlank() || uuid.isBlank()) return false
+        return runCatching {
+            val url = base.toHttpUrl().newBuilder().addPathSegment("SystemService").addPathSegment("GetSystemXueqi").build()
+            val r = exchange("GET", url, cookie)
+            if (r.code !in 200..299) return@runCatching false
+            val body = r.body.trim()
+            if (!body.startsWith("{")) return@runCatching false
+            val o = runCatching { JSONObject(body) }.getOrNull() ?: return@runCatching false
+            (o.optBoolean("Result", false) || o.optBoolean("success", false)) &&
+                !dataArray(o).optJSONObject(0)?.optString("DqXq").isNullOrBlank()
+        }.getOrDefault(false)
     }
 
     suspend fun getUserInfo(uuid: String, cookie: String, studentId: String): StudentProfile = withContext(Dispatchers.IO) {

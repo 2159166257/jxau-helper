@@ -99,9 +99,10 @@ object ClassroomLogic {
 
     private val buildingSuffixes = listOf("中心", "楼", "馆", "栋", "区", "厅", "场")
 
-    fun buildingOf(roomName: String, treeNodes: Collection<String> = emptyList()): String {
+    fun buildingOf(roomName: String, treeNodes: Collection<String> = emptyList(), roomBuildings: Map<String, String> = emptyMap()): String {
         val name = roomName.trim()
         if (name.isEmpty()) return ""
+        roomBuildings[name]?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         // 「北区1栋302」这类带栋号的名称，优先保留到「栋」
         Regex("^(.+?\\d+栋)").find(name)?.let { return it.groupValues[1].trim() }
         // 匹配完整树节点前缀：其后紧跟数字/字母，或节点本身以楼栋后缀结尾
@@ -121,17 +122,17 @@ object ClassroomLogic {
         return cleanHead.ifEmpty { name }
     }
 
-    fun matchesBuilding(roomName: String, treeNodes: Collection<String>, building: String): Boolean {
+    fun matchesBuilding(roomName: String, treeNodes: Collection<String>, building: String, roomBuildings: Map<String, String> = emptyMap()): Boolean {
         if (building.isBlank()) return true
-        return buildingOf(roomName, treeNodes) == building || roomName.startsWith(building)
+        return buildingOf(roomName, treeNodes, roomBuildings) == building || roomName.startsWith(building)
     }
 
     /** 根据用户选择的楼栋过滤教室树节点；若无节点匹配则回退全部，避免漏查。 */
-    fun selectTreeNodes(treeNodes: List<String>, selectedBuildings: Set<String>): List<String> {
+    fun selectTreeNodes(treeNodes: List<String>, selectedBuildings: Set<String>, roomBuildings: Map<String, String> = emptyMap()): List<String> {
         val wanted = selectedBuildings.filter { it.isNotBlank() }.toSet()
         if (wanted.isEmpty()) return treeNodes
         val matched = treeNodes.filter { node ->
-            wanted.any { b -> matchesBuilding(node, treeNodes, b) || node.startsWith(b) || b.startsWith(node) }
+            node in wanted || wanted.any { b -> matchesBuilding(node, treeNodes, b, roomBuildings) || node.startsWith(b) || b.startsWith(node) }
         }
         return matched.ifEmpty { treeNodes }
     }
@@ -184,14 +185,17 @@ object ClassroomLogic {
         favoritesBuildings: List<String> = emptyList(),
         maxRooms: Int = 500,
         naturalSorter: Comparator<String> = Comparator { a, b -> naturalCompare(a, b) },
+        roomBuildings: Map<String, String> = emptyMap(),
+        allBuildings: Collection<String> = emptyList(),
     ): ClassroomEvaluation {
         require(day in 1..7) { "星期需在 1–7 之间" }
         require(start in 1..12 && end in start..12) { "节次范围无效" }
         val treeSet = treeNodes.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val relevant = roomSlots.filterKeys { name ->
             val clean = name.trim()
-            clean.isNotEmpty() && (clean.any(Char::isDigit) || clean !in treeSet) &&
-                (selectedBuildings.isEmpty() || selectedBuildings.any { b -> matchesBuilding(clean, treeNodes, b) })
+            val isTreeParent = clean in treeSet && clean !in roomBuildings
+            clean.isNotEmpty() && !isTreeParent &&
+                (selectedBuildings.isEmpty() || selectedBuildings.any { b -> matchesBuilding(clean, treeNodes, b, roomBuildings) })
         }
         val ordered = relevant.keys.sortedWith(naturalSorter)
         // 占用判定覆盖全部匹配教室，maxRooms 只用于界面展示截断标记，防止收藏教室因排序靠后被漏算
@@ -201,29 +205,31 @@ object ClassroomLogic {
                 slot.day == day && slot.start <= end && slot.end >= start &&
                     (targetWeeks.isEmpty() || slot.weeks.any { it in targetWeeks })
             }
-            ClassroomRoom(name, occupied, buildingOf(name, treeNodes))
+            ClassroomRoom(name, occupied, buildingOf(name, treeNodes, roomBuildings))
         }
-        val allBuildings = roomSlots.keys
-            .filter { name -> val c = name.trim(); c.isNotEmpty() && (c.any(Char::isDigit) || c !in treeSet) }
-            .map { buildingOf(it, treeNodes) }
+        val derivedBuildings = roomSlots.keys
+            .filter { name -> val c = name.trim(); c.isNotEmpty() && !(c in treeSet && c !in roomBuildings) }
+            .map { buildingOf(it, treeNodes, roomBuildings) }
+        val allBuildingsUnion = (allBuildings + derivedBuildings).filter { it.isNotBlank() }
         return ClassroomEvaluation(
             checked = rooms.size,
             rooms = rooms,
             truncated = rooms.size > maxRooms.coerceAtLeast(1),
-            buildings = sortBuildings(allBuildings, favoritesBuildings),
+            buildings = sortBuildings(allBuildingsUnion, favoritesBuildings),
             totalMatched = rooms.size,
         )
     }
 
     /** 对空教室列表排序：收藏教室置顶（按收藏顺序），其次按收藏楼栋顺序归组，其余保持传入顺序。 */
-    fun orderEmptyRooms(empty: List<String>, favoriteRooms: List<String>, favoriteBuildings: List<String>): List<String> {
+    fun orderEmptyRooms(empty: List<String>, favoriteRooms: List<String>, favoriteBuildings: List<String>, roomBuildings: Map<String, String> = emptyMap()): List<String> {
         val favSet = favoriteRooms.toSet()
         val used = HashSet<String>()
         val out = ArrayList<String>(empty.size)
         for (r in favoriteRooms) if (r in empty && used.add(r)) out += r
         for (b in favoriteBuildings) {
             for (r in empty) {
-                if (r !in favSet && r !in used && r.startsWith(b)) {
+                val belongs = r.startsWith(b) || roomBuildings[r] == b
+                if (r !in favSet && r !in used && belongs) {
                     used.add(r)
                     out += r
                 }

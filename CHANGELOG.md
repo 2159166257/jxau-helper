@@ -2,6 +2,15 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.22.0：空教室协议全链路修复、真实占用课表解析与登录入口修复
+
+`versionCode 32 / versionName 2.22.0`。沿用 v2.5.1–v2.21.0 同一发布签名证书（SHA-256 `AA:71:DD:EE:B1:26:3E:87:86:34:52:03:0F:E0:F3:A4:A3:B5:F8:76:7A:B2:C5:E2:AC:B5:17:22:6F:41:A1:CE`），可直接覆盖安装。
+
+- **空教室协议重构（`ClassroomApi`）**：适配 `GetClassroomTree` 懒加载树（根节点 34 个楼栋 + `parentid` 展开子节点，2 并发 + 退避重试避免 ASP.NET 会话锁竞争），`skdd` 只传叶子 `text` 全名，忽略恒为 0 的 `totalCount` 而按 `Data.length()` 计数；以父节点楼栋名建立教室归属（兼容 `2-101（南楼）`、`E-102` 等命名）；重写 `Sjd` 节次编码解析以准确排除有课教室；新增 `ClassroomSessionException`（真正会话失效）与 `ClassroomTransientException`（HTTP 5xx / `<title>Error</title>` 错误页 / 非预期重定向）分流重试，杜绝把服务端繁忙页误判为登录过期。
+- **当前学期与自动续期**：`JxauApi.getSystemInfo` 优先读取 `SystemService/GetSystemXueqi` 的 `DqXq`（当前学期 `20261`），避免误用 `GetKsXq` 首项（下学期 `20262`）；新增 `JxauApi.isSessionAlive`；`CampusRepository.classroomSession()` 在会话失效时自动用本地保存凭据静默重登并落盘；`AppViewModel.queryEmptyClassrooms` 按目标楼栋补拉未缓存教室、合并本地缓存并节流上报实时进度。
+- **UI 与体验**：`EmptyClassroomScreen` 楼栋改平级点击 Chip（单击选中/取消）、「常用教学楼 (6栋)」一键多选/清空、「刷新楼栋列表」、按楼栋完成进度提示；`NowClassScreen` 手动刷新走新解析器并保留缓存原始拉取时间；修复 `QingmiaoApp` 在首次安装 `onboarding` 未完成时 `showLogin` 被新手引导遮挡导致登录页打不开的问题；`GqekScreen` 默认学号改为空。
+- **测试**：新增 `ClassroomV222Test`、扩充 `ContractTest` 空教室协议契约用例（懒加载树、`skdd` 全名、HTML 登录页检测、Error 页重试），新增可开关线上端到端测试 `ClassroomLiveE2ETest`（模拟器真实教务账号验证 34 楼栋 / 853 间教室与第 10 周占用排除准确率）。
+
 ## v2.21.0：空调电费与照明电费拆分，照明支持免登录四级点选
 
 `versionCode 31 / versionName 2.21.0`。沿用 v2.5.1–v2.20.0 同一发布签名证书。

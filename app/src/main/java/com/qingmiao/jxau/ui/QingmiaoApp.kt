@@ -312,12 +312,8 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             }
 
             when {
-                ui.onboarding -> {
-                    WelcomeScreen(
-                        onLogin = vm::openLogin,
-                        onDemo = vm::enterDemo,
-                    )
-                }
+                // showLogin 必须排在 onboarding 之前：首次安装未进主页时点欢迎页「登录教务」只置 showLogin=true，
+                // 若先匹配 onboarding 会导致登录页永远无法展示；返回时 closeLogin 置 showLogin=false 再回欢迎页。
                 ui.showLogin -> {
                     BackHandler(enabled = !ui.loginLoading) { vm.closeLogin() }
                     LoginScreen(
@@ -329,6 +325,12 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenWeb = {
                             runCatching { uriHandler.openUri("https://jwgl.jxau.edu.cn/") }
                         },
+                    )
+                }
+                ui.onboarding -> {
+                    WelcomeScreen(
+                        onLogin = vm::openLogin,
+                        onDemo = vm::enterDemo,
                     )
                 }
                 editorVisible -> {
@@ -494,6 +496,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         initialRoom = classroomParams["room"]?.takeIf { it.isNotBlank() },
                         autoQuery = classroomParams["auto"] == "1",
                         autoQueryKey = classroomParams.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" },
+                        onLoadBuildings = vm::loadClassroomBuildings,
                     )
                 }
                 huishuiVisible -> {

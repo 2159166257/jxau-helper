@@ -36,6 +36,8 @@ class ClassroomCacheStore(context: Context) {
         val term: String,
         val treeNodes: List<String>,
         val roomSlots: Map<String, List<ClassroomSlot>>,
+        val roomBuildings: Map<String, String> = emptyMap(),
+        val roomFetchedAt: Map<String, Long> = emptyMap(),
     ) {
         val roomCount: Int get() = roomSlots.size
         fun toJsonString(): String {
@@ -47,11 +49,17 @@ class ClassroomCacheStore(context: Context) {
                 }
                 slotsObj.put(room, arr)
             }
+            val bldObj = JSONObject()
+            roomBuildings.forEach { (k, v) -> if (v.isNotBlank()) bldObj.put(k, v) }
+            val tsObj = JSONObject()
+            roomFetchedAt.forEach { (k, v) -> tsObj.put(k, v) }
             return JSONObject()
                 .put("fetchedAt", fetchedAt)
                 .put("term", term)
                 .put("treeNodes", JSONArray(treeNodes))
                 .put("roomSlots", slotsObj)
+                .put("roomBuildings", bldObj)
+                .put("roomFetchedAt", tsObj)
                 .toString()
         }
 
@@ -77,10 +85,16 @@ class ClassroomCacheStore(context: Context) {
                 }
                 val tree = mutableListOf<String>()
                 obj.optJSONArray("treeNodes")?.let { ta -> for (i in 0 until ta.length()) tree += ta.optString(i) }
-                return Snapshot(obj.optLong("fetchedAt", 0L), obj.optString("term", ""), tree, map)
+                val bld = LinkedHashMap<String, String>()
+                obj.optJSONObject("roomBuildings")?.let { bo -> for (k in bo.keys()) bld[k] = bo.optString(k) }
+                val rts = LinkedHashMap<String, Long>()
+                obj.optJSONObject("roomFetchedAt")?.let { to -> for (k in to.keys()) rts[k] = to.optLong(k, 0L) }
+                return Snapshot(obj.optLong("fetchedAt", 0L), obj.optString("term", ""), tree, map, bld, rts)
             }
         }
     }
+
+    val staleMs: Long get() = STALE_MS
 
     fun load(): Snapshot? = runCatching {
         if (!file.exists()) null else Snapshot.fromJsonString(file.readText(Charsets.UTF_8))
@@ -101,13 +115,32 @@ class ClassroomCacheStore(context: Context) {
 
     suspend fun mergeAsync(result: ClassroomFetchResult, term: String, nowMs: Long): Snapshot = withContext(Dispatchers.IO) {
         val old = load()
+        val targetTerm = term.ifBlank { old?.term.orEmpty() }
+        val sameTerm = old == null || targetTerm.isBlank() || old.term.isBlank() || old.term == targetTerm
         val merged = LinkedHashMap<String, List<ClassroomSlot>>()
-        old?.roomSlots?.let { merged.putAll(it) }
-        result.roomSlots.forEach { (k, v) -> merged[k.trim()] = v }
-        val tree = (result.treeNodes + (old?.treeNodes.orEmpty())).distinct()
-        val snap = Snapshot(nowMs, term.ifBlank { old?.term.orEmpty() }, tree, merged)
+        val bld = LinkedHashMap<String, String>()
+        val rts = LinkedHashMap<String, Long>()
+        if (sameTerm && old != null) {
+            merged.putAll(old.roomSlots)
+            bld.putAll(old.roomBuildings)
+            rts.putAll(old.roomFetchedAt)
+        }
+        result.roomBuildings.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) bld[k] = v }
+        result.roomSlots.forEach { (k, v) ->
+            val clean = k.trim()
+            if (clean.isNotEmpty()) {
+                merged[clean] = v
+                rts[clean] = nowMs
+            }
+        }
+        val tree = (result.treeNodes + (if (sameTerm) old?.treeNodes.orEmpty() else emptyList())).distinct()
+        val snap = Snapshot(nowMs, targetTerm, tree, merged, bld, rts)
         save(snap)
         snap
+    }
+
+    fun clear() {
+        runCatching { if (file.exists()) file.delete() }
     }
 
     companion object {
@@ -189,16 +222,18 @@ class NowPlayingNotifier(context: Context) {
         if (shouldFetch) {
             store.lastFetchAttemptAt = now
             val fetched = runCatching {
-                withTimeoutOrNull(18_000L) {
+                withTimeoutOrNull(55_000L) {
                     val session = CampusRepository(app).classroomSession()
                     if (session != null) {
-                        val term = localState.semester.currentXq
-                        val res = ClassroomApi().fetchRoomSlots(session.first, session.second, term)
-                        cacheStore.mergeAsync(res, term, System.currentTimeMillis())
+                        // 内部按 timeBudgetMs 返回已完成的增量结果并写入缓存，避免外层超时直接丢弃部分结果
+                        ClassroomApi().fetchRoomSlots(
+                            session.first, session.second, localState.semester.currentXq,
+                            cache = cacheStore, timeBudgetMs = 42_000L,
+                        )
                     } else null
                 }
             }.getOrNull()
-            if (fetched != null) snapshot = fetched
+            if (fetched != null) snapshot = cacheStore.load()
         }
 
         val ps = CurrentClassEngine.compute(
@@ -209,6 +244,7 @@ class NowPlayingNotifier(context: Context) {
         val freeRooms = CurrentClassEngine.nextFreeRooms(
             ps, snapshot?.roomSlots.orEmpty(), snapshot?.treeNodes.orEmpty(),
             localState.favoriteBuildings, localState.favoriteRooms, limit = 12,
+            roomBuildings = snapshot?.roomBuildings.orEmpty(),
         )
         if (store.enabled) postOngoing(ps, freeRooms, snapshot != null)
         ps
@@ -227,6 +263,7 @@ class NowPlayingNotifier(context: Context) {
         val freeRooms = CurrentClassEngine.nextFreeRooms(
             ps, snapshot?.roomSlots.orEmpty(), snapshot?.treeNodes.orEmpty(),
             localState.favoriteBuildings, localState.favoriteRooms, limit = 12,
+            roomBuildings = snapshot?.roomBuildings.orEmpty(),
         )
         if (store.enabled) postOngoing(ps, freeRooms, snapshot != null)
         return ps

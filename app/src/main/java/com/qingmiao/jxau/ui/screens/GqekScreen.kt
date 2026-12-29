@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun GqekScreen(onDismiss: () -> Unit) {
     val s = MaterialTheme.colorScheme; val api = remember { GqekApi() }; val scope = rememberCoroutineScope()
-    var user by remember { mutableStateOf("6020263072") }; var pwd by remember { mutableStateOf("") }; var cap by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }; var pwd by remember { mutableStateOf("") }; var cap by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf<GqekCaptcha?>(null) }; var snap by remember { mutableStateOf<GqekSnapshot?>(null) }
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     fun newCaptcha() { scope.launch { runCatching { withContext(Dispatchers.IO) { api.captcha() } }.onSuccess { captcha = it; cap = "" }.onFailure { err = it.message?.take(100) ?: "验证码加载失败" } } }

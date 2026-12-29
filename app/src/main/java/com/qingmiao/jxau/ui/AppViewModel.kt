@@ -141,6 +141,11 @@ data class ClassroomUi(
     val start: Int = 1,
     val end: Int = 12,
     val error: String? = null,
+    val roomBuildings: Map<String, String> = emptyMap(),
+    val progressText: String = "",
+    val partial: Boolean = false,
+    val term: String = "",
+    val lastFetchedAt: Long = 0L,
 )
 
 data class XxtUi(
@@ -1782,20 +1787,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         _ui.update {
             it.copy(classrooms = it.classrooms.copy(
-                loading = true, error = null, queried = false, day = day, start = start, end = end,
+                loading = true, error = null, day = day, start = start, end = end,
                 week = firstWeek, endWeek = lastWeek, weekLabel = weekLabel,
+                progressText = "正在连接教务并读取教室树…",
                 selectedBuildings = selectedBuildings.filter { b -> b.isNotBlank() },
             ))
         }
         viewModelScope.launch {
             try {
-                val session = withContext(Dispatchers.IO) { runCatching { repo.classroomSession() }.getOrNull() }
+                val cacheStore = com.qingmiao.jxau.data.ClassroomCacheStore(getApplication<android.app.Application>())
+                val session = withContext(Dispatchers.IO) {
+                    runCatching { repo.classroomSession() }
+                }.getOrNull()
                 if (session == null) {
-                    _ui.update { it.copy(showLogin = true, classrooms = it.classrooms.copy(loading = false, error = "教务会话已失效，请先登录教务账号")) }
+                    _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, progressText = "", error = "教务登录已失效或未登录，请先在「我的 → 登录教务」重新登录后再试（本页筛选条件已保留）")) }
                     return@launch
                 }
-                val fetched = withContext(Dispatchers.IO) {
-                    classroomApi.fetchRoomSlots(session.first, session.second, sem.currentXq, selectedBuildings)
+                var lastProgressEmit = 0L
+                val fetched = try {
+                    withContext(Dispatchers.IO) {
+                        classroomApi.fetchRoomSlots(
+                            session.first, session.second, sem.currentXq,
+                            selectedBuildings = selectedBuildings,
+                            cache = cacheStore,
+                            timeBudgetMs = 150_000L,
+                            maxParallel = 6,
+                        ) { done, total ->
+                            val nowMs = System.currentTimeMillis()
+                            if (done == total || nowMs - lastProgressEmit > 450L) {
+                                lastProgressEmit = nowMs
+                                _ui.update { st ->
+                                    st.copy(classrooms = st.classrooms.copy(
+                                        progressText = "正在拉取教室课表 $done / $total 间…（已自动缓存，下次秒出）",
+                                    ))
+                                }
+                            }
+                        }
+                    }
+                } catch (e: com.qingmiao.jxau.data.ClassroomSessionException) {
+                    _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, progressText = "", error = "教务登录已过期，请先在「我的 → 登录教务」重新登录后再试（本页筛选条件已保留）")) }
+                    return@launch
                 }
                 val persistedNow = _ui.value.persisted
                 val eval = ClassroomLogic.evaluate(
@@ -1806,26 +1837,60 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     selectedBuildings = selectedBuildings,
                     favoritesBuildings = persistedNow.favoriteBuildings,
                     maxRooms = Int.MAX_VALUE,
+                    roomBuildings = fetched.roomBuildings,
+                    allBuildings = fetched.buildings,
                 )
                 val orderedAll = ClassroomLogic.orderEmptyRooms(
                     eval.rooms.filterNot { it.occupied }.map { it.name },
                     persistedNow.favoriteRooms,
                     persistedNow.favoriteBuildings,
+                    fetched.roomBuildings,
                 )
-                // 收藏教室/收藏楼栋已在最前；仅截断展示的尾部非收藏教室
                 val ordered = orderedAll.take(500)
                 _ui.update { state ->
-                    // 楼栋选项保留历史并集（收藏优先），避免选中某个楼栋后其他楼栋选项消失
-                    val mergedBuildings = (eval.buildings + state.classrooms.availableBuildings).distinct()
+                    val mergedBuildings = (fetched.buildings + state.classrooms.availableBuildings).distinct()
                     val sortedBuildings = ClassroomLogic.sortBuildings(mergedBuildings, persistedNow.favoriteBuildings)
-                    state.copy(classrooms = state.classrooms.copy(
-                        loading = false, queried = true, emptyRooms = ordered, checked = eval.totalMatched,
-                        truncated = orderedAll.size > ordered.size, availableBuildings = sortedBuildings,
-                        selectedBuildings = selectedBuildings.filter { b -> b.isNotBlank() },
-                    ))
+                    val partialNote = if (fetched.partial) " · 部分教室暂未拉完，再次查询可继续补齐" else ""
+                    state.copy(
+                        classrooms = state.classrooms.copy(
+                            loading = false, queried = true, emptyRooms = ordered, checked = eval.totalMatched,
+                            truncated = orderedAll.size > ordered.size, availableBuildings = sortedBuildings,
+                            selectedBuildings = selectedBuildings.filter { b -> b.isNotBlank() },
+                            roomBuildings = fetched.roomBuildings,
+                            progressText = "",
+                            partial = fetched.partial,
+                            term = fetched.term,
+                            lastFetchedAt = System.currentTimeMillis(),
+                            weekLabel = weekLabel + partialNote,
+                        ),
+                        notice = if (eval.totalMatched == 0) "未获取到所选范围的教室课表，请确认教务权限或切换楼栋重试"
+                        else "教务课表已更新（${fetched.term}）：检查 ${eval.totalMatched} 间，空闲 ${orderedAll.size} 间",
+                    )
                 }
             } catch (e: Exception) {
-                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, error = e.message?.take(160) ?: "空教室查询失败")) }
+                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, progressText = "", error = e.message?.take(180) ?: "空教室查询失败")) }
+            }
+        }
+    }
+
+    /** 进入空教室页时后台预取一级楼栋名（1 次请求），让楼栋筛选 Chip 立即出现全部 34 个真实楼栋。 */
+    fun loadClassroomBuildings() {
+        if (_ui.value.persisted.isDemo) return
+        viewModelScope.launch {
+            try {
+                val session = withContext(Dispatchers.IO) { runCatching { repo.classroomSession() }.getOrNull() } ?: return@launch
+                val buildings = withContext(Dispatchers.IO) {
+                    runCatching { classroomApi.fetchBuildingsOnly(session.first, session.second) }.getOrDefault(emptyList())
+                }
+                if (buildings.isNotEmpty()) {
+                    val fav = _ui.value.persisted.favoriteBuildings
+                    _ui.update { st ->
+                        val merged = (fav.filter { it in buildings } + buildings + st.classrooms.availableBuildings).distinct()
+                        st.copy(classrooms = st.classrooms.copy(availableBuildings = merged))
+                    }
+                }
+            } catch (_: Exception) {
+                // 楼栋预取失败不打断页面，用户点「一键查询」仍会走完整拉取与报错提示
             }
         }
     }

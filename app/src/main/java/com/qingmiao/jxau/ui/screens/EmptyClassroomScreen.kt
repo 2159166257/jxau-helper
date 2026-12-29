@@ -1,12 +1,14 @@
 package com.qingmiao.jxau.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -17,6 +19,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +52,7 @@ fun EmptyClassroomScreen(
     initialRoom: String? = null,
     autoQuery: Boolean = false,
     autoQueryKey: String = "",
+    onLoadBuildings: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     var day by rememberSaveable { mutableStateOf((initialDay ?: defaultDay).coerceIn(1, 7)) }
@@ -61,6 +69,10 @@ fun EmptyClassroomScreen(
     var endTime by rememberSaveable { mutableStateOf((initialEnd ?: 2).coerceIn((initialStart ?: 1).coerceIn(1, 12), 12)) }
     val slots = listOf(1 to 2, 3 to 4, 5 to 6, 7 to 8, 9 to 10, 11 to 12)
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (ui.availableBuildings.isEmpty()) onLoadBuildings()
+    }
+
     androidx.compose.runtime.LaunchedEffect(autoQueryKey, autoQuery) {
         if (autoQuery) {
             kotlinx.coroutines.delay(150)
@@ -76,16 +88,18 @@ fun EmptyClassroomScreen(
 
     fun triggerQuery() = onQuery(day, startTime, endTime, weeksInput, selectedBuildings)
 
-    val displayedRooms = remember(ui.emptyRooms, onlyFavorites, favoriteRooms, favoriteBuildings) {
+    val displayedRooms = remember(ui.emptyRooms, onlyFavorites, favoriteRooms, favoriteBuildings, ui.roomBuildings) {
         if (!onlyFavorites) ui.emptyRooms
-        else ui.emptyRooms.filter { r -> r in favoriteRooms || favoriteBuildings.any { b -> r.startsWith(b) } }
+        else ui.emptyRooms.filter { r ->
+            r in favoriteRooms || favoriteBuildings.any { b -> r.startsWith(b) || ui.roomBuildings[r] == b }
+        }
     }
 
     Column(Modifier.fillMaxSize().background(scheme.background)) {
         PageHero("空教室", "周次校验 · 楼栋收藏 · 只读教务课表", onBack = onDismiss)
 
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().testTag("classroom_lazy_list"),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -146,34 +160,66 @@ fun EmptyClassroomScreen(
 
                     if (allBuildings.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("楼栋筛选（可多选）", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-                            Spacer(Modifier.weight(1f))
+                            Text("楼栋筛选（共 ${allBuildings.size} 栋，可多选；不选=全部教室）", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                             if (selectedBuildings.isNotEmpty()) {
                                 TextButton(onClick = { selectedBuildings = emptySet() }) { Text("清空", fontSize = 12.sp) }
                             }
                         }
-                        Text("点星标收藏常用楼栋，收藏楼栋与教室会自动置顶，同步课表也不会丢失。", fontSize = 11.sp, color = scheme.onSurfaceVariant, lineHeight = 16.sp)
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        val presetBuildings = remember(allBuildings) {
+                            listOf("二教", "一教", "五教", "博学楼", "厚德楼", "东区主教学楼").filter { b -> allBuildings.any { it == b } }
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = false, onClick = { selectedBuildings = presetBuildings.toSet() }, label = { Text("常用教学楼 (${presetBuildings.size}栋)", fontSize = 11.sp) })
+                            FilterChip(selected = false, onClick = { onLoadBuildings() }, label = { Text("刷新楼栋列表", fontSize = 11.sp) })
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             allBuildings.forEach { b ->
                                 val fav = b in favBuildingSet
-                                FilterChip(
-                                    selected = b in selectedBuildings,
-                                    onClick = {
-                                        selectedBuildings = if (b in selectedBuildings) selectedBuildings - b else selectedBuildings + b
-                                    },
-                                    label = { Text(b, fontSize = 12.sp) },
-                                    leadingIcon = {
+                                val selected = b in selectedBuildings
+                                // 选中区域与星标收藏拆成两个平级独立点击区，避免嵌套 clickable 吞掉外层 OnClick 语义
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (selected) scheme.secondaryContainer else scheme.surfaceVariant.copy(alpha = 0.55f))
+                                            .border(
+                                                1.dp,
+                                                if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.5f),
+                                                RoundedCornerShape(50),
+                                            )
+                                            .toggleable(
+                                                value = selected,
+                                                role = Role.Checkbox,
+                                                onValueChange = { nowSelected ->
+                                                    selectedBuildings = if (nowSelected) selectedBuildings + b else selectedBuildings - b
+                                                },
+                                            )
+                                            .padding(start = 11.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(b, fontSize = 12.sp, color = if (selected) scheme.onSecondaryContainer else scheme.onSurface)
+                                    }
+                                    Spacer(Modifier.width(3.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { onToggleFavoriteBuilding(b) }
+                                            .semantics { contentDescription = if (fav) "取消收藏楼栋 $b" else "收藏楼栋 $b" },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Icon(
                                             if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                            contentDescription = if (fav) "取消收藏楼栋" else "收藏楼栋",
-                                            tint = if (fav) scheme.primary else scheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp).clickable { onToggleFavoriteBuilding(b) },
+                                            contentDescription = null,
+                                            tint = if (fav) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                            modifier = Modifier.size(16.dp),
                                         )
-                                    },
-                                )
+                                    }
+                                }
                             }
                         }
                     }
@@ -185,7 +231,11 @@ fun EmptyClassroomScreen(
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         if (ui.loading) { CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                        Text(if (ui.loading) "正在分析教室课表…" else "一键查询空教室", fontWeight = FontWeight.Medium)
+                        Text(if (ui.loading) "正在查询教务教室课表…" else "一键查询空教室", fontWeight = FontWeight.Medium)
+                    }
+                    if (ui.loading && ui.progressText.isNotBlank()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(ui.progressText, color = scheme.primary, fontSize = 12.sp)
                     }
                     ui.error?.let { Text(it, color = scheme.error, fontSize = 12.sp, lineHeight = 18.sp) }
                 }
@@ -210,7 +260,8 @@ fun EmptyClassroomScreen(
                             Text("已检查 ${ui.checked} 间教室", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                         }
                         if (ui.weekLabel.isNotBlank()) {
-                            Text(ui.weekLabel, fontSize = 12.sp, color = scheme.onSurfaceVariant, lineHeight = 17.sp)
+                            val termPrefix = if (ui.term.isNotBlank()) "教务学期 ${ui.term} · " else ""
+                            Text("$termPrefix${ui.weekLabel}", fontSize = 12.sp, color = scheme.onSurfaceVariant, lineHeight = 17.sp)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
@@ -230,7 +281,11 @@ fun EmptyClassroomScreen(
                         }
                         if (displayedRooms.isEmpty()) {
                             Text(
-                                if (onlyFavorites) "该时段暂无收藏楼栋/收藏教室空闲，可切回「全部空教室」查看。" else "该时段（含所选周次）暂未找到可用空教室，可换一个节次或调整周次再试。",
+                                when {
+                                    onlyFavorites -> "该时段暂无收藏楼栋/收藏教室空闲，可切回「全部空教室」查看。"
+                                    ui.checked == 0 -> "本次未检查到所选范围内的教室（0 间），请点「刷新楼栋列表」或切换楼栋后重新点击查询。"
+                                    else -> "该时段（含所选周次）暂未找到可用空教室，可换一个节次或调整周次再试。"
+                                },
                                 color = scheme.onSurfaceVariant, fontSize = 13.sp,
                             )
                         }
@@ -247,7 +302,13 @@ fun EmptyClassroomScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(7.dp).background(scheme.primary, RoundedCornerShape(50)))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 2)
+                                    Column(Modifier.weight(1f)) {
+                                        val bLabel = ui.roomBuildings[name].orEmpty()
+                                        if (bLabel.isNotBlank() && !name.startsWith(bLabel)) {
+                                            Text(bLabel, fontSize = 10.sp, color = scheme.primary, maxLines = 1)
+                                        }
+                                        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 2)
+                                    }
                                     Icon(
                                         if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                         contentDescription = if (isFav) "取消收藏教室" else "收藏教室",

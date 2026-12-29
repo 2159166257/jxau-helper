@@ -133,6 +133,7 @@ object CurrentClassEngine {
         favoriteBuildings: List<String> = emptyList(),
         favoriteRooms: List<String> = emptyList(),
         limit: Int = 12,
+        roomBuildings: Map<String, String> = emptyMap(),
     ): List<String> {
         if (!state.hasUpcomingPeriod || roomSlots.isEmpty()) return emptyList()
         val targetWeeks = if (state.week in 1..30) setOf(state.week) else (1..12).toSet()
@@ -146,6 +147,7 @@ object CurrentClassEngine {
                 targetWeeks = targetWeeks,
                 favoritesBuildings = favoriteBuildings,
                 maxRooms = 2000,
+                roomBuildings = roomBuildings,
             )
             val empty = ev.rooms.filter { !it.occupied }.map { it.name }
             ClassroomLogic.orderEmptyRooms(empty, favoriteRooms, favoriteBuildings).take(limit)

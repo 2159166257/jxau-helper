@@ -4,8 +4,23 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业与考试倒计时。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.21.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.22.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.22.0：空教室协议全链路修复、真实占用课表解析与登录入口修复
+
+`versionCode 32 / versionName 2.22.0`。沿用 v2.5.1 起不变的发布签名证书（证书 SHA-256 `AA:71:DD:EE:…:A1:CE`），可直接覆盖安装。
+
+- **修复空教室查询恒为 0 或全空的四个叠加协议根因**（`data/ClassroomApi.kt` 重构，已在真实教务账号与模拟器端到端验证）：
+  - **教室树是懒加载的**：`GetClassroomTree` 不带 `parentid` 只返回 34 个楼栋父节点（`children=null`），旧代码只收叶子导致 0 间教室。现先拿根楼栋，再以 `parentid=<楼栋id>` 用受控并发（2 并发 + 重试）展开各楼栋下的叶子教室，拿到约 **853 间**真实叶子教室；`skdd` 严格传叶子 `text` 全名（如 `2-101（南楼）`），并以响应 `Data` 数组长度为准（教务接口 `totalCount` 恒为 0）。
+  - **当前学期误取下学期**：`GetKsXq` 首项是下学期 `20262`，旧代码误用作当前学期导致查下学期空课表。现优先读取 `SystemService/GetSystemXueqi` 的 `DqXq`（如 `20261`）作为教务当前学期，与课程表周次推算一致。
+  - **`Sjd` 节次编码解析修正**：教务 `Sjd` 存在 `0102`/`030405` 等压缩连写编码，旧正则/切分方式漏掉部分课表导致误判空闲；重写 `Sjd` 解析，兼容固定位宽连写、分隔符与单节数字，按真实占用节次与周次（`Zc`）排除。
+  - **教务会话自动续期与「返回 Error 页」不误判过期**：教务服务端在 ASP.NET 会话锁竞争或高并发下偶发返回 HTTP 200 + `<title>Error</title>`（约 1443B）错误页，旧逻辑把非 JSON 一律当「登录过期」导致死循环重登。现区分 `ClassroomTransientException`（Error 页/HTTP 5xx，指数退避重试）与 `ClassroomSessionException`（真正登录页 HTML/明确失效），遇到真过期自动用已保存凭据静默重登（`CampusRepository.classroomSession()`），无需用户手动操作。
+  - **楼栋归属不靠名称猜**：教室名称如 `2-101（南楼）`、`E-102` 本身不含「二教」「东区主教学楼」字样，改为直接使用教室树父节点所属楼栋名做归属映射，筛选准确不串楼。
+- **空教室页交互焕新（`EmptyClassroomScreen`）**：按你的习惯把楼栋选择改为平级可点选的 `FilterChip`（点一下选中、再点一下取消），内置「常用教学楼 (6栋)」一键全选/清空（二教、五教、一教、东区主教学楼、博学楼、信数楼），支持多楼栋同时联查；新增「刷新楼栋列表」按钮与按楼栋完成的实时进度条（显示已查/总数/命中空闲数）；结果卡片显示所属楼栋与教室号，支持星标收藏教室和楼栋。首页「现在上课」手动刷新同样走新解析器并复用本地快照缓存。
+- **修复首次安装「登录教务」按钮打不开登录页**：`ui/QingmiaoApp.kt` 启动路由判断原先先看 `ui.onboarding`（新手引导页）再看 `ui.showLogin`，首次安装尚未进入主页时点击登录无法展示登录页；现调整顺序优先响应 `ui.showLogin`，保证首次使用一键直达教务登录。
+- **其他清理**：`JxauApi` 新增 `isSessionAlive` 会话探活，教务 `planXq` 取学期列表第二项以对齐当前学期；移除学号查询页遗留的默认学号占位，避免误用示例学号查询。
+- **测试与真实环境验证**：新增 `ClassroomV222Test` 契约/回归测试，重写 `ContractTest` 空教室用例覆盖懒加载树与重试；新增仪器测试 `ClassroomLiveE2ETest`（通过 instrumentation 参数传入账号密码，CI 默认跳过、不进 APK），在模拟器登录真实教务账号实测：返回 34 个楼栋、约 853 间教室，第 18 周二教查询与第 10 周二教+五教查询（292 间中正确排除 109 间有课教室、返回 183 间空闲）均与缓存课表交叉核验一致。
 
 ## v2.21.0：空调电费与照明电费彻底拆开，照明支持免登录四级点选
 

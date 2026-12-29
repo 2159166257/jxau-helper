@@ -60,11 +60,34 @@ class CampusRepository(private val appContext: Context) {
 
     fun savedUsername(): String = credential?.username.orEmpty()
 
-    /** 仅在本机复用已加密保存的教务会话，返回 (会话UUID, Cookie头) 供空教室只读查询使用。 */
+    /**
+     * 获取可用于教室/课表只读接口的有效 (会话UUID, Cookie头)。
+     * 先复用本地凭证并探测会话存活；若已过期且本机存有教务密码（或内存中本次登录密码），自动重登并落盘。
+     */
     suspend fun classroomSession(): Pair<String, String>? {
-        val cred = credential ?: return null
-        val ready = ensureUuid(cred)
-        return ready.uuid to ready.cookie
+        val cred = activeCredential() ?: return null
+        val ready = runCatching { ensureUuid(cred) }.getOrDefault(cred)
+        if (ready.uuid.isNotBlank() && api.isSessionAlive(ready.uuid, ready.cookie)) {
+            return ready.uuid to ready.cookie
+        }
+        val pwd = sessionPassword?.takeIf { it.isNotBlank() } ?: cred.password.takeIf { it.isNotBlank() }
+        if (pwd != null) {
+            val refreshed = runCatching {
+                val login = api.login(cred.username, pwd)
+                val finalLogin = if (login.uuid.isNotBlank()) login else {
+                    val (u, merged) = api.ensureSession(login.cookie)
+                    login.copy(uuid = u, cookie = merged)
+                }
+                sessionPassword = pwd
+                persistCredential(ready.copy(cookie = finalLogin.cookie, cookieName = finalLogin.cookieName, uuid = finalLogin.uuid))
+                finalLogin
+            }.getOrNull()
+            if (refreshed != null && refreshed.uuid.isNotBlank() && refreshed.cookie.isNotBlank()) {
+                return refreshed.uuid to refreshed.cookie
+            }
+        }
+        // 若无密码或重登失败但手里有现成 uuid，最后兜底返回让上层接口自行判断（兼容部分宽松接口）
+        return if (ready.uuid.isNotBlank() && ready.cookie.isNotBlank()) ready.uuid to ready.cookie else null
     }
 
     suspend fun classroomTerms(): List<TermOption> {
