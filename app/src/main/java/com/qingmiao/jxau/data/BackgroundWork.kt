@@ -61,6 +61,7 @@ object BackgroundScheduler {
         runCatching { scheduleSportsSubscription(context) }
         runCatching { ExamCalendarStore.schedule(context) }
         runCatching { CampusNoticeWorker.schedule(context) }
+        runCatching { CampusDigestWorker.schedule(context) }
         runCatching { NowPlayingNotifier.scheduleNextIfEnabled(context) }
         runCatching { ClassAlarmScheduler(context).rescheduleFromLocalState() }
     }

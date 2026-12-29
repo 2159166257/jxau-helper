@@ -29,6 +29,8 @@ import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.computeElectricityTrend
 import com.qingmiao.jxau.data.computePowerInsight
+import com.qingmiao.jxau.data.computeAllPowerInsights
+import com.qingmiao.jxau.data.summarizePowerBills
 import com.qingmiao.jxau.data.PowerInsight
 import com.qingmiao.jxau.data.PowerPoint
 import com.qingmiao.jxau.data.PowerReconcile
@@ -192,6 +194,8 @@ fun ElectricityScreen(
     val manualReadings = state.electricityReadings.filter { it.unit != "kWh" }
     val trend = remember(autoReadings, manualReadings, threshold) { computeIsolatedElectricityTrend(if (autoReadings.isNotEmpty()) autoReadings else manualReadings, threshold) }
     val insight = remember(state.electricitySnapshots, state.electricityReadings, threshold) { computePowerInsight(state) }
+    val allInsights = remember(state.electricitySnapshots, threshold) { computeAllPowerInsights(state) }
+    val billSummary = remember(state.electricitySnapshots, state.electricityReadings, threshold) { summarizePowerBills(state) }
     val bills = remember(state.electricitySnapshots, state.electricityReadings, insight) {
         PowerReconcile.monthlyBills(state, insight, months = 6)
     }
@@ -269,6 +273,59 @@ fun ElectricityScreen(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                if (allInsights.isNotEmpty()) {
+                    QmCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("双电表合并月账单", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("照明 + 空调分路独立估算，再合并本月/月底预计用量与耗尽日期", style = MaterialTheme.typography.bodySmall, color = QmD.sub(), modifier = Modifier.padding(top = 2.dp))
+                                }
+                                Pill("本地估算", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                            allInsights.forEach { item ->
+                                val label = when (item.source) {
+                                    "cloud_aircon" -> "空调用电"
+                                    "lighting" -> "照明用电"
+                                    "energy" -> "智慧能源"
+                                    else -> item.source
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = QmD.border())
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("$label" + if (item.roomName.isNotBlank()) " · ${item.roomName}" else "", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = QmD.ink())
+                                        Text(
+                                            buildString {
+                                                append("剩余 ${"%.2f".format(item.latestBalance)} ${item.unit}")
+                                                item.dailyAverage?.let { append(" · 日均 ${"%.2f".format(it)} 度") }
+                                                item.daysLeft?.let { append(" · 预计可用 ") ; append("%.1f".format(it)); append(" 天") }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = QmD.sub(),
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                        Text(
+                                            buildString {
+                                                if (item.depletionDateLabel != null) append("约 ${item.depletionDateLabel} 耗尽")
+                                                item.monthKwh?.let { if (isNotEmpty()) append(" · "); append("本月已用 ${"%.1f".format(it)} 度") }
+                                                item.forecastMonthKwh?.let { if (isNotEmpty()) append(" · "); append("月底预计 ${"%.1f".format(it)} 度") }
+                                                item.forecastMonthCost?.let { append("（约 ${yuan(it)}）") }
+                                            }.ifBlank { "样本积累中，暂无趋势" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = QmD.sub(),
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
+                                    if (item.lowBalance) Pill("偏低", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(billSummary.summaryLine, style = MaterialTheme.typography.bodySmall, color = QmD.ink(), lineHeight = 18.sp)
+                            Text("按本机查询快照估算，仅供参考，以学校结算为准", style = MaterialTheme.typography.labelSmall, color = QmD.sub(), modifier = Modifier.padding(top = 3.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
             }
 
             if (section == "aircon" || section == "all") {

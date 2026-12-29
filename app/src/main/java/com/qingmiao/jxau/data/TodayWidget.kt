@@ -50,11 +50,15 @@ class TodayWidget : GlanceAppWidget() {
                 WidgetSnapshot("江农helper", "", emptyList(), "打开应用登录教务后显示今日课表", lifeSummary = "电量与快递暂无快照")
             } else {
                 val hs = HolidayAdjustStore(context)
+                val runProgress = RunProgress.load(context)
                 buildWidgetSnapshot(
                     state,
                     holidayRules = if (hs.enabled) hs.rules() else emptyMap(),
                     weekOverrides = hs.weekOverrides(),
                     skipOfficialBreaks = hs.enabled && hs.skipOfficialBreaks,
+                    examItems = ExamCalendarStore(context).items(),
+                    runCompletedKm = runProgress.completedKm,
+                    runTargetKm = runProgress.targetKm,
                 )
             }
         }
@@ -103,25 +107,36 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
                         if (snapshot.tomorrowLines.isEmpty()) {
                             Text("明天没有课", style = TextStyle(color = sub, fontSize = 11.sp), maxLines = 1)
                         } else {
-                            snapshot.tomorrowLines.forEach { line ->
+                            snapshot.tomorrowLines.take(if (size.height >= 150.dp) 3 else 2).forEach { line ->
                                 Text(line, style = TextStyle(color = fg, fontSize = 11.sp), maxLines = 1)
                                 Spacer(GlanceModifier.height(2.dp))
                             }
                         }
                         Spacer(GlanceModifier.height(4.dp))
                         Text(snapshot.todoSummary, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
-                        Text(snapshot.lifeSummary, style = TextStyle(color = accent, fontSize = 10.sp), maxLines = 1)
-                        if (snapshot.focusText.isNotBlank()) Text(snapshot.focusText, style = TextStyle(color = fg, fontSize = 10.sp), maxLines = 1)
-                        if (snapshot.progressText.isNotBlank()) Text(snapshot.progressText, style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
+                        val digest = widgetDigestLines(snapshot, if (size.height >= 175.dp) 3 else 2)
+                        digest.forEachIndexed { index, line ->
+                            Text(line, style = TextStyle(color = if (index == 0) accent else fg, fontSize = 10.sp), maxLines = 1)
+                        }
+                        if (snapshot.progressText.isNotBlank() && (digest.size < 3 || size.height >= 200.dp)) {
+                            Text(snapshot.progressText, style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
+                        }
                     }
                 }
             }
             size.height < 135.dp -> {
-                Text(snapshot.focusText.ifBlank { snapshot.footer }, style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 2)
+                Text(
+                    snapshot.examText.ifBlank { snapshot.focusText.ifBlank { snapshot.footer } },
+                    style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 2,
+                )
                 Spacer(GlanceModifier.height(4.dp))
                 val first = snapshot.lines.firstOrNull()
                 if (first != null) Text(first, style = TextStyle(color = sub, fontSize = 11.sp), maxLines = 1)
-                Text(listOf(snapshot.todoSummary, snapshot.lifeSummary, snapshot.progressText).filter { it.isNotBlank() }.joinToString(" · "), style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
+                val compactStatus = listOf(snapshot.powerText, snapshot.runText).filter { it.isNotBlank() }.ifEmpty {
+                    listOf(snapshot.todoSummary, snapshot.lifeSummary, snapshot.studyHintText, snapshot.progressText).filter { it.isNotBlank() }
+                }.joinToString(" · ")
+                Text(compactStatus, style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
             }
             else -> {
                 if (snapshot.todayLines.isEmpty()) {
@@ -134,12 +149,29 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
                 }
                 Spacer(GlanceModifier.height(4.dp))
                 Text(snapshot.footer, style = TextStyle(color = sub, fontSize = 10.sp), maxLines = 1)
-                Text(snapshot.lifeSummary, style = TextStyle(color = accent, fontSize = 10.sp), maxLines = 1)
-                if (snapshot.focusText.isNotBlank() && snapshot.todayLines.size <= 3) Text(snapshot.focusText, style = TextStyle(color = fg, fontSize = 10.sp), maxLines = 1)
-                if (snapshot.progressText.isNotBlank()) Text(snapshot.progressText, style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
+                val digest = widgetDigestLines(snapshot, if (size.height >= 195.dp) 3 else 2)
+                digest.forEachIndexed { index, line ->
+                    Text(line, style = TextStyle(color = if (index == 0) accent else fg, fontSize = 10.sp), maxLines = 1)
+                }
+                if (snapshot.progressText.isNotBlank() && (digest.size < 2 || size.height >= 220.dp)) {
+                    Text(snapshot.progressText, style = TextStyle(color = sub, fontSize = 9.sp), maxLines = 1)
+                }
             }
         }
     }
+}
+
+/** 新状态优先于普通提示，每行限定单行并由调用方按可用高度截取 2~3 条。 */
+private fun widgetDigestLines(snapshot: WidgetSnapshot, maxLines: Int): List<String> {
+    val primary = snapshot.examText.ifBlank { snapshot.focusText }
+    val ordered = listOf(
+        primary,
+        snapshot.powerText,
+        snapshot.runText,
+        snapshot.studyHintText,
+        snapshot.lifeSummary,
+    ).filter { it.isNotBlank() }
+    return ordered.take(maxLines)
 }
 
 class TodayWidgetReceiver : GlanceAppWidgetReceiver() {

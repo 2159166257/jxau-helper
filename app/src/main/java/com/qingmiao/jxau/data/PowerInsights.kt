@@ -39,7 +39,21 @@ data class PowerInsight(
     /** 同一房间相邻快照余额明显上升时识别到的最近一次充值。 */
     val lastRechargeKwh: Double? = null,
     val lastRechargeAt: Long? = null,
+    /** v2.25.0：按当前日均推算的预计耗尽日期（如「1月8日」，样本不足时为 null）。 */
+    val depletionDateLabel: String? = null,
 )
+
+/** 当前绑定多路电表的合并月账单汇总（按来源区分，避免照明与空调互相减出假消耗）。 */
+data class PowerBillSummary(
+    val items: List<PowerInsight> = emptyList(),
+    val totalMonthKwh: Double = 0.0,
+    val totalForecastMonthKwh: Double = 0.0,
+    val totalMonthCost: Double = 0.0,
+    val totalForecastMonthCost: Double = 0.0,
+    val summaryLine: String = "",
+) {
+    val hasData: Boolean get() = items.isNotEmpty()
+}
 
 /** 低于日均用量 3 天视为电量偏低（动态阈值）。 */
 const val POWER_LOW_DAYS = 3.0
@@ -125,78 +139,7 @@ fun computePowerInsight(
     val latest = snapshots.maxByOrNull { it.capturedAt }
 
     if (latest != null) {
-        val room = snapshots.filter { it.roomKey == latest.roomKey && it.source == latest.source }.sortedBy { it.capturedAt }
-        val daily = latest.dailyUse
-            .filter { it.day.isNotBlank() && it.kwh.isFinite() && it.kwh >= 0.0 }
-            .sortedBy { it.day }
-        val recent = daily.takeLast(7)
-        val recent30 = mergeDailyUsage(room).takeLast(30)
-        val mergedDaily = mergeDailyUsage(room).map { WanxiaoUsage(it.day, "", it.kwh) }
-        var dailyAvg: Double? = recent.takeIf { it.isNotEmpty() }?.map { it.kwh }?.average()?.takeIf { it > 0.0 }
-
-        if (dailyAvg == null && room.size >= 2) {
-            val first = room.first()
-            val days = ChronoUnit.DAYS.between(
-                java.time.Instant.ofEpochMilli(first.capturedAt).atZone(zone).toLocalDate(),
-                java.time.Instant.ofEpochMilli(latest.capturedAt).atZone(zone).toLocalDate(),
-            ).coerceAtLeast(1L)
-            val spent = first.remainingKwh - latest.remainingKwh
-            if (spent > 0.0) dailyAvg = spent / days
-        }
-
-        val balance = latest.remainingKwh
-        val daysLeft = dailyAvg?.takeIf { it > 0.0 }?.let { balance / it }
-        val weekKwh = daily.takeLast(7).takeIf { it.isNotEmpty() }?.sumOf { it.kwh }
-        val monthPrefix = String.format(Locale.US, "%04d-%02d", today.year, today.monthValue)
-        val monthFromDaily = daily.filter { it.day.startsWith(monthPrefix) }.takeIf { it.isNotEmpty() }?.sumOf { it.kwh }
-        val monthKwh = latest.monthKwh.takeIf { it > 0.0 } ?: monthFromDaily
-        val monthCost = latest.monthCost.takeIf { it > 0.0 }
-        val dayOfMonth = today.dayOfMonth.coerceAtLeast(1)
-        val daysInMonth = today.lengthOfMonth().toDouble()
-        val forecastMonthKwh = when {
-            monthKwh != null -> monthKwh / dayOfMonth * daysInMonth
-            dailyAvg != null -> dailyAvg * daysInMonth
-            else -> null
-        }
-        // 没有金额或单价时只预测用量，不编造金额。
-        val forecastMonthCost = when {
-            monthCost != null -> monthCost / dayOfMonth * daysInMonth
-            dailyAvg != null && latest.monthKwh > 0.0 && latest.monthCost > 0.0 ->
-                latest.monthCost / latest.monthKwh * dailyAvg * daysInMonth
-            else -> null
-        }
-        val low = when {
-            balance <= 0.0 -> true
-            dailyAvg != null && dailyAvg > 0.0 -> balance < dailyAvg * POWER_LOW_DAYS
-            else -> threshold > 0.0 && balance <= threshold
-        }
-        val surge = detectUsageSurge(mergedDaily)
-        val recharge = findLastRecharge(room)
-        return PowerInsight(
-            roomKey = latest.roomKey,
-            roomName = latest.roomName,
-            source = latest.source,
-            latestBalance = balance,
-            unit = "kWh",
-            dailyAverage = dailyAvg,
-            daysLeft = daysLeft,
-            weekKwh = weekKwh,
-            monthKwh = monthKwh,
-            monthCost = monthCost,
-            forecastMonthKwh = forecastMonthKwh,
-            forecastMonthCost = forecastMonthCost,
-            updatedAt = latest.capturedAt,
-            lowBalance = low,
-            series = recent.map { PowerPoint(it.day, it.kwh) },
-            series30 = recent30.map { PowerPoint(it.day, it.kwh) },
-            hasSnapshot = true,
-            usageSurge = surge != null,
-            surgeDay = surge?.first,
-            surgeKwh = surge?.second,
-            surgeMultiple = surge?.third,
-            lastRechargeKwh = recharge?.first,
-            lastRechargeAt = recharge?.second,
-        )
+        return computeRoomPowerInsight(latest, snapshots, threshold, today, zone)
     }
 
     // 回退：没有快照时用本地读数（完美校园 kWh 优先，其次手动余额）。
@@ -228,8 +171,162 @@ fun computePowerInsight(
         daysLeft = daysLeft,
         updatedAt = latestReading.recordedAt,
         lowBalance = low,
+        depletionDateLabel = daysLeft?.let { depletionDateLabel(today, it) },
     )
 }
+
+private fun depletionDateLabel(today: LocalDate, daysLeft: Double): String {
+    val d = today.plusDays(kotlin.math.ceil(daysLeft).toLong().coerceAtLeast(0L))
+    return "${d.monthValue}月${d.dayOfMonth}日"
+}
+
+private fun computeRoomPowerInsight(
+    latest: ElectricitySnapshot,
+    allSnapshots: List<ElectricitySnapshot>,
+    threshold: Double,
+    today: LocalDate,
+    zone: ZoneId,
+): PowerInsight {
+    val room = allSnapshots.filter { it.roomKey == latest.roomKey && it.source == latest.source }.sortedBy { it.capturedAt }
+    val daily = latest.dailyUse
+        .filter { it.day.isNotBlank() && it.kwh.isFinite() && it.kwh >= 0.0 }
+        .sortedBy { it.day }
+    val recent = daily.takeLast(7)
+    val recent30 = mergeDailyUsage(room).takeLast(30)
+    val mergedDaily = mergeDailyUsage(room).map { WanxiaoUsage(it.day, "", it.kwh) }
+    var dailyAvg: Double? = recent.takeIf { it.isNotEmpty() }?.map { it.kwh }?.average()?.takeIf { it > 0.0 }
+
+    if (dailyAvg == null && room.size >= 2) {
+        val first = room.first()
+        val days = ChronoUnit.DAYS.between(
+            java.time.Instant.ofEpochMilli(first.capturedAt).atZone(zone).toLocalDate(),
+            java.time.Instant.ofEpochMilli(latest.capturedAt).atZone(zone).toLocalDate(),
+        ).coerceAtLeast(1L)
+        val spent = first.remainingKwh - latest.remainingKwh
+        if (spent > 0.0) dailyAvg = spent / days
+    }
+
+    val balance = latest.remainingKwh
+    val daysLeft = dailyAvg?.takeIf { it > 0.0 }?.let { balance / it }
+    val weekKwh = daily.takeLast(7).takeIf { it.isNotEmpty() }?.sumOf { it.kwh }
+    val monthPrefix = String.format(Locale.US, "%04d-%02d", today.year, today.monthValue)
+    val monthFromDaily = daily.filter { it.day.startsWith(monthPrefix) }.takeIf { it.isNotEmpty() }?.sumOf { it.kwh }
+    val monthKwh = latest.monthKwh.takeIf { it > 0.0 } ?: monthFromDaily
+    val monthCost = latest.monthCost.takeIf { it > 0.0 }
+    val dayOfMonth = today.dayOfMonth.coerceAtLeast(1)
+    val daysInMonth = today.lengthOfMonth().toDouble()
+    val forecastMonthKwh = when {
+        monthKwh != null -> monthKwh / dayOfMonth * daysInMonth
+        dailyAvg != null -> dailyAvg * daysInMonth
+        else -> null
+    }
+    val forecastMonthCost = when {
+        monthCost != null -> monthCost / dayOfMonth * daysInMonth
+        dailyAvg != null && latest.monthKwh > 0.0 && latest.monthCost > 0.0 ->
+            latest.monthCost / latest.monthKwh * dailyAvg * daysInMonth
+        else -> null
+    }
+    val low = when {
+        balance <= 0.0 -> true
+        dailyAvg != null && dailyAvg > 0.0 -> balance < dailyAvg * POWER_LOW_DAYS
+        else -> threshold > 0.0 && balance <= threshold
+    }
+    val surge = detectUsageSurge(mergedDaily)
+    val recharge = findLastRecharge(room)
+    return PowerInsight(
+        roomKey = latest.roomKey,
+        roomName = latest.roomName,
+        source = latest.source,
+        latestBalance = balance,
+        unit = "kWh",
+        dailyAverage = dailyAvg,
+        daysLeft = daysLeft,
+        weekKwh = weekKwh,
+        monthKwh = monthKwh,
+        monthCost = monthCost,
+        forecastMonthKwh = forecastMonthKwh,
+        forecastMonthCost = forecastMonthCost,
+        updatedAt = latest.capturedAt,
+        lowBalance = low,
+        series = recent.map { PowerPoint(it.day, it.kwh) },
+        series30 = recent30.map { PowerPoint(it.day, it.kwh) },
+        hasSnapshot = true,
+        usageSurge = surge != null,
+        surgeDay = surge?.first,
+        surgeKwh = surge?.second,
+        surgeMultiple = surge?.third,
+        lastRechargeKwh = recharge?.first,
+        lastRechargeAt = recharge?.second,
+        depletionDateLabel = daysLeft?.let { depletionDateLabel(today, it) },
+    )
+}
+
+/**
+ * 计算全部已知电表的洞察：按 (source, roomKey) 分组各自独立取最新快照计算，
+ * 保证照明 6990（source=lighting）与空调 6946（source=cloud_aircon）绝不共用差值序列。
+ */
+fun computeAllPowerInsights(
+    state: PersistedState,
+    now: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<PowerInsight> {
+    val threshold = state.lifeSettings.lowBalanceThreshold
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val groups = state.electricitySnapshots.groupBy { it.source to it.roomKey }
+    val orderedKeys = groups.keys.sortedWith(compareBy({ sourceRank(it.first) }, { it.second }))
+    return orderedKeys.mapNotNull { key ->
+        val list = groups[key].orEmpty()
+        val latest = list.maxByOrNull { it.capturedAt } ?: return@mapNotNull null
+        computeRoomPowerInsight(latest, list, threshold, today, zone)
+    }
+}
+
+private fun sourceRank(source: String): Int = when (source) {
+    "cloud_aircon" -> 0
+    "lighting" -> 1
+    "energy" -> 2
+    else -> 3
+}
+
+/** 汇总照明/空调（优先展示云缴费与智慧能源当前绑定来源）的合并月账单。 */
+fun summarizePowerBills(
+    state: PersistedState,
+    now: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): PowerBillSummary {
+    val all = computeAllPowerInsights(state, now, zone)
+    if (all.isEmpty()) return PowerBillSummary()
+    // 每个来源只取一间主表（避免同一来源换绑多房间时把历史房间重复累加进当月账单）
+    val modernSources = listOf("cloud_aircon", "lighting", "energy")
+    val picked = mutableListOf<PowerInsight>()
+    modernSources.forEach { src -> all.firstOrNull { it.source == src }?.let { picked += it } }
+    if (picked.isEmpty()) picked += all.take(2)
+    val totalMonthKwh = picked.sumOf { it.monthKwh ?: it.weekKwh?.div(7.0)?.times(todayDayOfMonth(now, zone)) ?: 0.0 }
+    val totalForecast = picked.mapNotNull { it.forecastMonthKwh }.sumOf { it }
+    val hasForecast = picked.any { it.forecastMonthKwh != null }
+    val totalCost = picked.mapNotNull { it.monthCost }.sumOf { it }
+    val hasCost = picked.any { it.monthCost != null }
+    val totalForecastCost = picked.mapNotNull { it.forecastMonthCost }.sumOf { it }
+    val hasForecastCost = picked.any { it.forecastMonthCost != null }
+    val earliest = picked.mapNotNull { p -> p.daysLeft?.let { d -> (p.depletionDateLabel ?: "") to d } }.minByOrNull { it.second }
+    val line = buildString {
+        append("照明+空调月账单合计：已用约 ${String.format(Locale.US, "%.1f", totalMonthKwh)} 度")
+        if (hasForecast) append("，月底预计约 ${String.format(Locale.US, "%.1f", totalForecast)} 度")
+        if (hasForecastCost) append("（约 ${String.format(Locale.US, "%.1f", totalForecastCost)} 元）")
+        earliest?.let { append("；最先耗尽约 ${it.first}") }
+    }
+    return PowerBillSummary(
+        items = picked,
+        totalMonthKwh = totalMonthKwh,
+        totalForecastMonthKwh = if (hasForecast) totalForecast else 0.0,
+        totalMonthCost = if (hasCost) totalCost else 0.0,
+        totalForecastMonthCost = if (hasForecastCost) totalForecastCost else 0.0,
+        summaryLine = line,
+    )
+}
+
+private fun todayDayOfMonth(now: Long, zone: ZoneId): Double =
+    java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().dayOfMonth.toDouble()
 
 /** 把洞察拼成一句可读的低电量提醒文案（供通知中心与首页复用）。 */
 fun PowerInsight.alertBody(): String {

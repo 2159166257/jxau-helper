@@ -2,6 +2,16 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.25.0：智能空教室 2.0、桌面小组件与每日摘要、生活费管家
+
+`versionCode 35 / versionName 2.25.0`。沿用 v2.5.1–v2.24.0 同一发布签名证书，可直接覆盖安装。
+
+- **智能空教室 2.0（`SmartClassroom.kt` + 现在上课页）**：新增「下课连续空教室推荐」——按当前课程与下一节上课时间算出连堂课后的连续空闲窗口（最多 5 节，自动截断到下一门课开始前），优先收藏教室、同当前教学楼与连续空闲节数更多的房间，点击直达自动查询；新增「楼栋空教室热力图」——按 6 个时段（1-2/3-4/…/11-12 节）统计各教学楼空闲教室比例并以深浅色块展示，点选楼栋与时段直达空教室查询；`NowClassScreen` 检测到本地教室缓存缺失或超过 2 小时自动在后台调 `ClassroomApi.fetchRoomSlots` 预热刷新。
+- **桌面小组件升级（`WidgetSnapshot.kt` + `TodayWidget.kt`）**：宽版/标准版/紧凑版小组件新增最近一场考试倒计时（含校历考试周与自定义考试）、乐跑自查进度（公里数与百分比，标注本地自查）、照明与空调两路电表剩余电量、按当前时刻与课表生成的自习建议；新增纯函数 `nextExamSummary`、`runProgressSummary`、`powerSnapshotSummary`、`studyHintSummary`。
+- **每日校园摘要（`CampusDigest.kt` + `CampusDigestWorker.kt`）**：每天后台（`campus_digest_v225`，30 分钟首延时）汇总提醒，复用 `AlertEvaluator` 并补齐另一路电表低余额提醒、每周一乐跑里程碑（25%/50%/75%/100%），开关、免打扰与 20 小时去重统一走 `NotificationCenter`；自定义考试提醒继续由 `ExamCalendarWorker` 单独负责，避免重复推送。
+- **生活费管家（`LifeCostReport.kt` + `CardLedger.kt` + `CampusCardScreen.kt` + 电费页）**：校园卡消费账本支持自动/手动消费分类（餐饮美食、校园超市、水电缴费、交通出行、生活日用、学习娱乐、充值收入、其他），每条记录可改分类、按分类筛选；新增独立账本月度预算与进度条、按已过天数外推的月底预计支出、本月分类占比与高频消费 Top；校园码页新增第 4 个「生活费」页签，合并展示校园卡本月支出、水电预计月支出（照明 + 空调）与预算进度；电费「全部」页新增「双电表合并月账单」卡片，分路展示剩余电量、日均、预计可用天数、预计耗尽日期、本月已用与月底预计，再汇总当月总度数/预计电费；全部数据本地估算、以学校结算为准。
+- **验证**：新增 `SmartClassroomTest`（5 项）、`CampusDigestTest`（9 项）、`LifeCostReportTest`（6 项），连同全量 JVM 单测与 Android Lint 验证。
+
 ## v2.24.0：本地 GPS 乐跑、校园卡账本、考证日历、校园黄页与多课表档案
 
 `versionCode 34 / versionName 2.24.0`。沿用 v2.5.1–v2.23.0 同一发布签名证书，可直接覆盖安装。

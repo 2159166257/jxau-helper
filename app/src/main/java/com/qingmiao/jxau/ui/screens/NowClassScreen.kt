@@ -54,6 +54,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,12 +64,14 @@ import androidx.core.app.NotificationManagerCompat
 import com.qingmiao.jxau.data.CampusRepository
 import com.qingmiao.jxau.data.ClassroomApi
 import com.qingmiao.jxau.data.ClassroomCacheStore
+import com.qingmiao.jxau.data.ClassroomLogic
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.CurrentClassEngine
 import com.qingmiao.jxau.data.HolidayAdjustStore
 import com.qingmiao.jxau.data.NowPlayingNotifier
 import com.qingmiao.jxau.data.NowPlayingStore
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.SmartClassroom
 import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
@@ -119,6 +122,8 @@ fun NowClassScreen(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var fetchingCache by remember { mutableStateOf(false) }
     var manualRefreshing by remember { mutableStateOf(false) }
+    var autoPrewarmAttempted by remember { mutableStateOf(false) }
+    var selectedHeatBuilding by remember { mutableStateOf("") }
 
     // 本地缓存与胶囊同步：每 30 秒在 IO 线程刷新一次，绝不在主线程做磁盘/网络 IO
     LaunchedEffect(cacheTick, enabled) {
@@ -170,7 +175,68 @@ fun NowClassScreen(
             state.favoriteBuildings,
             state.favoriteRooms,
             limit = 20,
+            roomBuildings = cacheSnapshot?.roomBuildings.orEmpty(),
         )
+    }
+    val continuousFreeRooms = remember(ps, cacheSnapshot, state.favoriteBuildings, state.favoriteRooms) {
+        val snap = cacheSnapshot
+        if (snap == null || snap.roomSlots.isEmpty()) emptyList()
+        else SmartClassroom.recommendContinuous(
+            state = ps,
+            roomSlots = snap.roomSlots,
+            roomBuildings = snap.roomBuildings,
+            favoriteBuildings = state.favoriteBuildings,
+            favoriteRooms = state.favoriteRooms,
+            allCourses = state.courses,
+            limit = 12,
+        )
+    }
+    val heatmapRows = remember(ps, cacheSnapshot, state.favoriteBuildings) {
+        val snap = cacheSnapshot
+        if (snap == null || snap.roomSlots.isEmpty()) emptyList()
+        else {
+            val rows = SmartClassroom.heatmap(
+                roomSlots = snap.roomSlots,
+                roomBuildings = snap.roomBuildings,
+                treeNodes = snap.treeNodes,
+                day = ps.effectiveDay,
+                week = ps.week,
+            )
+            ClassroomLogic.sortBuildings(rows.map { it.building }, state.favoriteBuildings)
+                .mapNotNull { b -> rows.firstOrNull { it.building == b } }
+        }
+    }
+
+    // 缓存预热：进入页面且本地缓存缺失/过期（>2h）时，后台静默拉取一次，不打扰用户
+    LaunchedEffect(Unit) {
+        if (autoPrewarmAttempted) return@LaunchedEffect
+        autoPrewarmAttempted = true
+        val snap = withContext(Dispatchers.IO) { runCatching { ClassroomCacheStore(ctx).load() }.getOrNull() }
+        val stale = snap == null || snap.roomSlots.isEmpty() ||
+            (System.currentTimeMillis() - snap.fetchedAt > ClassroomCacheStore.STALE_MS)
+        if (stale) {
+            val hasSession = withContext(Dispatchers.IO) {
+                runCatching { CampusRepository(ctx).classroomSession() != null }.getOrDefault(false)
+            }
+            if (hasSession && !fetchingCache) {
+                fetchingCache = true
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        val session = CampusRepository(ctx).classroomSession() ?: return@runCatching
+                        val res = ClassroomApi().fetchRoomSlots(
+                            session.first,
+                            session.second,
+                            state.semester.currentXq,
+                            cache = cacheStore,
+                            timeBudgetMs = 120_000L,
+                        )
+                        cacheStore.load() ?: cacheStore.mergeAsync(res, res.term.ifBlank { state.semester.currentXq }, System.currentTimeMillis())
+                    }
+                    cacheTick++
+                    withContext(Dispatchers.Main) { fetchingCache = false }
+                }
+            }
+        }
     }
 
     val canExactAlarm = remember(cacheTick, enabled) {
@@ -598,6 +664,168 @@ fun NowClassScreen(
                                 Text("正在拉取教室课表缓存…")
                             } else {
                                 Text(if (cache == null || cache.roomSlots.isEmpty()) "立即联网拉取教室课表缓存" else "重新拉取最新教室课表缓存")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "continuousFree") {
+                QmCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.School, contentDescription = null, tint = QmD.accent(), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("下课连续空教室推荐", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = QmD.ink())
+                            Spacer(Modifier.weight(1f))
+                            if (continuousFreeRooms.isNotEmpty()) {
+                                Pill(text = "自第 ${ps.targetStartPeriod} 节起", containerColor = QmD.accentBg(), contentColor = QmD.accent())
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "结合课表找出从第 ${ps.targetStartPeriod} 节起连续空闲的教室，优先常用教室与同楼栋，点击直达查询。",
+                            fontSize = 12.sp,
+                            color = QmD.sub(),
+                            lineHeight = 17.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (continuousFreeRooms.isEmpty()) {
+                            Text(
+                                if (cacheSnapshot?.roomSlots.isNullOrEmpty())
+                                    "拉取教室缓存后自动生成连续空教室推荐"
+                                else "当前时段没有连续空闲的教室（可能马上要上课或教室全满）",
+                                fontSize = 12.sp,
+                                color = QmD.sub(),
+                            )
+                        } else {
+                            continuousFreeRooms.forEach { rec ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = QmD.accentBg(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 6.dp)
+                                        .clickable {
+                                            onOpenClassroom(
+                                                "classroom?day=${ps.effectiveDay}&start=${rec.fromPeriod}&end=${rec.toPeriod}&week=${ps.week}&auto=1&room=${java.net.URLEncoder.encode(rec.room, "UTF-8")}",
+                                            )
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(rec.room, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = QmD.ink())
+                                            Text(
+                                                "${rec.building} · 第${rec.fromPeriod}-${rec.toPeriod}节连续空闲（共 ${rec.freePeriods} 节）" +
+                                                    if (rec.sameBuildingAsCurrent) " · 同楼直达" else "",
+                                                fontSize = 11.sp,
+                                                color = QmD.sub(),
+                                                lineHeight = 16.sp,
+                                            )
+                                        }
+                                        if (rec.sameBuildingAsCurrent) {
+                                            Pill(text = "同楼", containerColor = QmD.card(), contentColor = QmD.accent())
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = QmD.sub(), modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "heatmap") {
+                QmCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = QmD.accent(), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("楼栋空教室热力图", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = QmD.ink())
+                            Spacer(Modifier.weight(1f))
+                            Pill(text = "第 ${ps.week} 周 · $weekdayLabel", containerColor = QmD.accentBg(), contentColor = QmD.accent())
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "颜色越深表示该时段整栋楼的空教室越多；点选楼栋查看，点击时段直达空教室查询。",
+                            fontSize = 12.sp,
+                            color = QmD.sub(),
+                            lineHeight = 17.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (heatmapRows.isEmpty()) {
+                            Text(
+                                if (cacheSnapshot?.roomSlots.isNullOrEmpty()) "拉取教室缓存后自动生成楼栋热力图" else "当前无可用楼栋数据",
+                                fontSize = 12.sp,
+                                color = QmD.sub(),
+                            )
+                        } else {
+                            val activeBuilding = selectedHeatBuilding.takeIf { sel -> heatmapRows.any { it.building == sel } }
+                                ?: heatmapRows.first().building
+                            val activeRow = heatmapRows.first { it.building == activeBuilding }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                heatmapRows.forEach { row ->
+                                    val selected = row.building == activeBuilding
+                                    Pill(
+                                        text = "${row.building} ${row.totalRooms}间",
+                                        containerColor = if (selected) QmD.accent() else QmD.paper(),
+                                        contentColor = if (selected) QmD.card() else QmD.ink(),
+                                        fontSize = 11,
+                                        modifier = Modifier.clickable { selectedHeatBuilding = row.building },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                activeRow.cells.forEach { cell ->
+                                    val ratio = cell.freeRatio.toFloat()
+                                    val bg = lerp(QmD.paper(), QmD.accent(), 0.10f + 0.85f * ratio)
+                                    val fg = if (ratio > 0.55f) QmD.card() else QmD.ink()
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                onOpenClassroom(
+                                                    "classroom?day=${ps.effectiveDay}&start=${cell.startPeriod}&end=${cell.endPeriod}&week=${ps.week}&building=${java.net.URLEncoder.encode(activeRow.building, "UTF-8")}&auto=1",
+                                                )
+                                            },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(34.dp)
+                                                .background(bg, RoundedCornerShape(8.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text("${cell.freeRooms}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fg)
+                                        }
+                                        Spacer(Modifier.height(3.dp))
+                                        Text("${cell.startPeriod}-${cell.endPeriod}", fontSize = 10.sp, color = QmD.sub())
+                                    }
+                                }
+                            }
+                            val best = SmartClassroom.bestBlocks(activeRow, fromPeriod = ps.targetStartPeriod)
+                            if (best.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "今日剩余时段最空：" + best.joinToString("、") {
+                                        "第 ${it.startPeriod}-${it.endPeriod} 节（${it.freeRooms}/${it.totalRooms} 间）"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = QmD.sub(),
+                                    lineHeight = 16.sp,
+                                )
                             }
                         }
                     }

@@ -1,7 +1,11 @@
 package com.qingmiao.jxau.data
 
 import java.time.LocalDateTime
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /** 桌面小组件快照：纯函数生成，方便单元测试。lines 与 footer 保持原有语义，供紧凑卡片使用。 */
 data class WidgetSnapshot(
@@ -21,7 +25,139 @@ data class WidgetSnapshot(
     val focusText: String = "",
     /** v2.24.0 增强：学期周次进度（如「第12周/20周 · 学期已过 60%」）。 */
     val progressText: String = "",
+    /** v2.25.0：最近一场考试、乐跑进度、照明/空调电量与自习建议。 */
+    val examText: String = "",
+    val runText: String = "",
+    val powerText: String = "",
+    val studyHintText: String = "",
 )
+
+private data class ExamSummaryCandidate(val date: LocalDate, val title: String, val reference: Boolean)
+
+/** 合并教务考试与考试日历条目，优先展示官方/自定义考试；仅剩参考窗口时明确标注「参考」。 */
+fun nextExamSummary(exams: List<ExamRecord>, plans: List<ExamPlanItem>, today: LocalDate): String {
+    fun cleanTitle(raw: String): String = raw.trim().ifBlank { "考试安排" }
+    fun isReference(item: ExamPlanItem): Boolean =
+        !item.official && (item.id.startsWith("ref_") || item.title.contains("参考"))
+
+    val schoolExams = exams.mapNotNull { exam ->
+        val date = DateUtils.examStartDateTime(exam)?.toLocalDate()
+            ?: DateUtils.parseDate(exam.time)
+            ?: DateUtils.parseDate(exam.dateHint)
+            ?: return@mapNotNull null
+        if (date.isBefore(today)) null else ExamSummaryCandidate(date, cleanTitle(exam.name), false)
+    }
+    val planExams = plans.mapNotNull { item ->
+        val date = item.localDate() ?: return@mapNotNull null
+        if (date.isBefore(today)) null else ExamSummaryCandidate(date, cleanTitle(item.title), isReference(item))
+    }
+    val all = schoolExams + planExams
+    val preferred = all.filterNot { it.reference }
+    val pool = if (preferred.isNotEmpty()) preferred else all
+    val next = pool.minWithOrNull(compareBy<ExamSummaryCandidate> { it.date }.thenBy { it.title }) ?: return ""
+    val days = ChronoUnit.DAYS.between(today, next.date)
+    val whenText = when (days) {
+        0L -> "今天开考"
+        1L -> "明天考试"
+        else -> "${days}天后"
+    }
+    val suffix = if (next.reference) "（参考）" else ""
+    return "最近考试：${next.title} · ${whenText}（${next.date.monthValue}月${next.date.dayOfMonth}日）$suffix"
+}
+
+fun runProgressSummary(completedKm: Double, targetKm: Double): String {
+    val target = if (targetKm.isFinite() && targetKm > 0.0) targetKm else 0.0
+    val done = if (completedKm.isFinite()) completedKm.coerceAtLeast(0.0) else 0.0
+    if (target <= 0.0) return "乐跑自查 已达标"
+    val doneLabel = String.format(Locale.US, "%.1f", done)
+    val targetLabel = String.format(Locale.US, "%.1f", target)
+    if (done >= target) return "乐跑自查 $doneLabel/${targetLabel}km · 已达标"
+    val percent = (done / target * 100.0).roundToInt().coerceIn(0, 100)
+    return "乐跑自查 $doneLabel/${targetLabel}km ($percent%)"
+}
+
+/** 纯函数：按来源最新快照拼接照明/空调余量，无两路读数时回退到最新一条快照。 */
+fun powerSnapshotSummary(state: PersistedState): String {
+    val snapshots = state.electricitySnapshots.filter { it.remainingKwh.isFinite() && it.remainingKwh >= 0.0 }
+    fun latestOf(source: String): ElectricitySnapshot? = snapshots
+        .filter { it.source == source }
+        .maxByOrNull { it.capturedAt }
+    fun labelOf(source: String): String = when (source) {
+        "lighting" -> "照明"
+        "cloud_aircon" -> "空调"
+        "energy" -> "能源"
+        "wanxiao" -> "校园电"
+        "aircon" -> "空调"
+        else -> "电量"
+    }
+    fun format(snapshot: ElectricitySnapshot): String =
+        "${labelOf(snapshot.source)} ${String.format(Locale.US, "%.1f", snapshot.remainingKwh)}度"
+
+    val lighting = latestOf("lighting")
+    val aircon = latestOf("cloud_aircon")
+    if (lighting != null || aircon != null) {
+        return listOfNotNull(lighting, aircon).joinToString(" · ") { format(it) }
+    }
+    val latest = snapshots.maxByOrNull { it.capturedAt } ?: return ""
+    return format(latest)
+}
+
+/** 依据今日课程与当前时间给出保守的两节自习空档建议；不联网、不依赖 Android。 */
+fun studyHintSummary(courses: List<Course>, now: LocalDateTime, periodTimes: List<PeriodTime>): String {
+    val total = periodTimes.size.coerceAtMost(12)
+    if (total <= 0) return "暂无节次时间，可自行安排自习"
+    val occupied = BooleanArray(total)
+    courses.forEach { course ->
+        val from = (course.start - 1).coerceIn(0, total - 1)
+        val to = (course.end - 1).coerceIn(from, total - 1)
+        for (i in from..to) occupied[i] = true
+    }
+    if (occupied.none { it }) return "今天没有课 · 可安排自习"
+
+    val nowMinutes = now.hour * 60 + now.minute
+    val spans = periodTimes.take(total).map { DateUtils.parseMinutes(it.start) to DateUtils.parseMinutes(it.end) }
+    fun sectionLabel(index: Int): String = when {
+        index < 4 -> "上午"
+        index < 8 -> "午后"
+        else -> "晚间"
+    }
+    val currentIndex = spans.indexOfFirst { (start, end) ->
+        start != null && end != null && nowMinutes in start until end
+    }
+    if (currentIndex >= 0 && !occupied[currentIndex]) {
+        var right = currentIndex
+        while (right < total - 1 && !occupied[right + 1]) right++
+        return if (currentIndex == right) {
+            "第${currentIndex + 1}节空闲，可安排自习"
+        } else {
+            "第${currentIndex + 1}-${currentIndex + 2}节空闲，可安排自习"
+        }
+    }
+
+    val startIndex = if (currentIndex >= 0) {
+        currentIndex + 1
+    } else {
+        spans.indexOfFirst { (start, _) -> start != null && start > nowMinutes }.let { if (it >= 0) it else total }
+    }
+    var singleIndex = -1
+    var index = startIndex
+    while (index < total) {
+        if (occupied[index]) {
+            index++
+            continue
+        }
+        var end = index
+        while (end + 1 < total && !occupied[end + 1]) end++
+        if (end - index + 1 >= 2) {
+            return "${sectionLabel(index)}第${index + 1}-${index + 2}节可安排自习"
+        }
+        if (singleIndex < 0) singleIndex = index
+        index = end + 1
+    }
+    if (singleIndex >= 0) return "${sectionLabel(singleIndex)}第${singleIndex + 1}节空闲，可安排自习"
+    val lastEnd = spans.mapNotNull { it.second }.maxOrNull() ?: 0
+    return if (nowMinutes >= lastEnd) "今日课程已结束，可安排复习" else "今日课程较多，可安排课后复习"
+}
 
 fun buildWidgetSnapshot(
     state: PersistedState,
@@ -29,6 +165,10 @@ fun buildWidgetSnapshot(
     holidayRules: Map<String, Int> = emptyMap(),
     weekOverrides: Map<String, Int> = emptyMap(),
     skipOfficialBreaks: Boolean = false,
+    examItems: List<ExamPlanItem> = emptyList(),
+    runCompletedKm: Double? = null,
+    runTargetKm: Double = 40.0,
+    powerTextOverride: String? = null,
 ): WidgetSnapshot {
     val settings = state.settings
     val today = now.toLocalDate()
@@ -74,6 +214,7 @@ fun buildWidgetSnapshot(
     val powerText = powerInsight.latestBalance?.let {
         if (powerInsight.unit == "kWh") "电量 ${"%.1f".format(it)} 度" else "电费 ${"%.2f".format(it)} 元"
     }.orEmpty()
+    val snapshotPowerText = powerTextOverride ?: powerSnapshotSummary(state)
     val lifeSummary = listOfNotNull(
         powerText.takeIf { it.isNotBlank() },
         if (pendingParcels > 0) "待取 $pendingParcels 件" else null,
@@ -110,5 +251,9 @@ fun buildWidgetSnapshot(
         lifeSummary = lifeSummary,
         focusText = focusText,
         progressText = progressText,
+        examText = nextExamSummary(state.exams, examItems, today),
+        runText = runCompletedKm?.let { runProgressSummary(it, runTargetKm) }.orEmpty(),
+        powerText = snapshotPowerText,
+        studyHintText = studyHintSummary(todays, now, times),
     )
 }

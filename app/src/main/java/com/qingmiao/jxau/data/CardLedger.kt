@@ -21,10 +21,12 @@ data class CardLedgerEntry(
     val isIncome: Boolean,
     val note: String = "",
     val source: String = "manual",
+    val category: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("date", date).put("title", title)
         .put("amount", amount).put("isIncome", isIncome).put("note", note).put("source", source)
+        .put("category", category)
 
     companion object {
         fun fromJson(o: JSONObject) = CardLedgerEntry(
@@ -35,16 +37,22 @@ data class CardLedgerEntry(
             isIncome = o.optBoolean("isIncome", false),
             note = o.optString("note"),
             source = o.optString("source", "manual"),
+            category = o.optString("category").let { raw -> if (raw == "null") "" else raw.trim() },
         )
     }
 }
 
+/**
+ * 账本汇总。前 5 个位置参数顺序保持向后兼容，新增字段只能追加在末尾并给默认值。
+ */
 data class CardLedgerSummary(
     val openingBalance: Double,
     val totalIncome: Double,
     val totalExpense: Double,
     val estimatedBalance: Double,
     val monthExpense: Double,
+    val monthIncome: Double = 0.0,
+    val monthBudget: Double = 0.0,
 )
 
 object CardLedgerParser {
@@ -89,6 +97,15 @@ class CardLedgerStore(context: Context) {
         get() = prefs.getFloat(KEY_OPENING, 0f).toDouble()
         set(value) { prefs.edit().putFloat(KEY_OPENING, value.coerceIn(0.0, 100000.0).toFloat()).apply() }
 
+    /** 校园卡账本月预算（元），0 表示未设置；与 LifeSettings.monthlyBudget（生活费总预算）相互独立。 */
+    var monthlyBudget: Double
+        get() = prefs.getFloat(KEY_MONTHLY_BUDGET, 0f).toDouble().let { if (it.isFinite() && it >= 0.0) it else 0.0 }
+        set(value) {
+            if (value.isFinite() && value >= 0.0) {
+                prefs.edit().putFloat(KEY_MONTHLY_BUDGET, value.coerceAtMost(100_000_000.0).toFloat()).apply()
+            }
+        }
+
     fun entries(): List<CardLedgerEntry> = runCatching {
         val arr = JSONArray(prefs.getString(KEY_ENTRIES, "[]") ?: "[]")
         (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(CardLedgerEntry::fromJson) }
@@ -98,6 +115,10 @@ class CardLedgerStore(context: Context) {
     fun add(entry: CardLedgerEntry) {
         if (entry.amount <= 0.0 || entry.amount > 100000.0) return
         val list = listOf(entry) + entries()
+        saveEntries(list)
+    }
+
+    private fun saveEntries(list: List<CardLedgerEntry>) {
         val arr = JSONArray()
         list.take(500).forEach { arr.put(it.toJson()) }
         prefs.edit().putString(KEY_ENTRIES, arr.toString()).apply()
@@ -114,19 +135,33 @@ class CardLedgerStore(context: Context) {
         prefs.edit().putString(KEY_ENTRIES, arr.toString()).apply()
     }
 
+    /** 更新单条记录的自定义分类（传空串恢复「自动识别」）并立即持久化。 */
+    fun setCategory(id: String, category: String) {
+        val clean = category.trim()
+        val current = entries()
+        if (current.none { it.id == id }) return
+        saveEntries(current.map { if (it.id == id) it.copy(category = clean) else it })
+    }
+
     fun clear() = prefs.edit().remove(KEY_ENTRIES).apply()
 
     fun summary(month: String = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())): CardLedgerSummary {
         val list = entries()
         val income = list.filter { it.isIncome }.sumOf { it.amount }
         val expense = list.filterNot { it.isIncome }.sumOf { it.amount }
-        val monthExpense = list.filterNot { it.isIncome }.filter { it.date.startsWith(month) }.sumOf { it.amount }
-        return CardLedgerSummary(openingBalance, income, expense, openingBalance + income - expense, monthExpense)
+        val normalizedMonth = LifeCostReport.normalizeMonth(month)
+        val monthIncome = list.filter { it.isIncome }.filter { LifeCostReport.normalizeDate(it.date).startsWith(normalizedMonth) }.sumOf { it.amount }
+        val monthExpense = list.filterNot { it.isIncome }.filter { LifeCostReport.normalizeDate(it.date).startsWith(normalizedMonth) }.sumOf { it.amount }
+        return CardLedgerSummary(openingBalance, income, expense, openingBalance + income - expense, monthExpense, monthIncome, monthlyBudget)
     }
+
+    fun monthlyReport(month: String = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())): MonthlyBudgetReport =
+        LifeCostReport.monthlyReport(entries(), monthlyBudget, month)
 
     companion object {
         const val PREF = "card_ledger_v224"
         private const val KEY_ENTRIES = "entries"
         private const val KEY_OPENING = "opening_balance"
+        private const val KEY_MONTHLY_BUDGET = "monthly_budget"
     }
 }
