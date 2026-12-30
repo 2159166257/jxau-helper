@@ -87,16 +87,30 @@ object QmD {
     @Composable
     fun card(): Color {
         val anime = LocalQmAnime.current
-        return if (anime.enabled) {
-            if (LocalQmDark.current) Color(0xFF101D2E) else Color(0xFFFFFFFF)
+        val base = if (anime.enabled) {
+            if (LocalQmDark.current) Color(0xFF0F1E31) else Color(0xFFFFFFFF)
         } else if (LocalQmDark.current) DarkSurface else White
+        // v2.27.0：壁纸展示时让直接引用 QmD.card() 的 Surface / background 也统一变透明（卡片不透明度全局联动）
+        return if (anime.enabled && LocalQmBackdrop.current && anime.globalUiOpacity) {
+            base.copy(alpha = anime.cardOpacity.coerceIn(0.05f, 1.0f))
+        } else base
+    }
+
+    /** 纯享透明模式（cardOpacity < 0.35）下的柔和文字光晕色：叠在文字下方保证壁纸透出时文字依然清晰。 */
+    @Composable
+    fun legibilityHalo(): Color {
+        val anime = LocalQmAnime.current
+        if (!anime.enabled || !LocalQmBackdrop.current || anime.cardOpacity >= 0.35f) return Color.Transparent
+        return (if (LocalQmDark.current) Color(0xFF07111F) else Color(0xFFFFFFFF)).copy(alpha = 0.55f)
     }
     @Composable
     fun border(): Color {
         val anime = LocalQmAnime.current
         if (anime.enabled) {
             val p = Color(if (LocalQmDark.current) animePaletteOf(anime.palette).darkPrimary else animePaletteOf(anime.palette).lightPrimary)
-            return p.copy(alpha = if (LocalQmDark.current) 0.26f else 0.16f)
+            val baseA = if (LocalQmDark.current) 0.26f else 0.16f
+            val pureBoost = if (LocalQmBackdrop.current && anime.cardOpacity < 0.35f) 0.12f * (1f - anime.cardOpacity / 0.35f) else 0f
+            return p.copy(alpha = (baseA + pureBoost).coerceAtMost(0.42f))
         }
         return if (LocalQmDark.current) DarkBorder else Border
     }
@@ -119,9 +133,13 @@ object QmD {
     @Composable
     fun accentBg(): Color {
         val anime = LocalQmAnime.current
-        return if (anime.enabled) {
-            Color(if (LocalQmDark.current) animePaletteOf(anime.palette).darkContainer else animePaletteOf(anime.palette).lightContainer)
-        } else if (LocalQmDark.current) DarkAccentBg else AccentBg
+        if (anime.enabled) {
+            val c = Color(if (LocalQmDark.current) animePaletteOf(anime.palette).darkContainer else animePaletteOf(anime.palette).lightContainer)
+            return if (LocalQmBackdrop.current && anime.globalUiOpacity) {
+                c.copy(alpha = (0.24f + anime.cardOpacity.coerceIn(0.05f, 1.0f) * 0.68f).coerceAtMost(1f))
+            } else c
+        }
+        return if (LocalQmDark.current) DarkAccentBg else AccentBg
     }
     @Composable
     fun accentLine(): Color {
@@ -285,10 +303,19 @@ fun QingmiaoTheme(
     val effectiveAccent = if (animeTheme.enabled) "anime_${animeTheme.palette}" else accentName
     val accent = accentPalette(effectiveAccent, darkTheme)
     val base = if (darkTheme) DarkColors else LightColors
+    val surfaceAlpha = if (animeTheme.enabled && animeTheme.globalUiOpacity) animeTheme.cardOpacity.coerceIn(0.05f, 1.0f) else 1f
     val scheme = base.copy(
         primary = accent.primary, onPrimary = accent.onPrimary,
-        primaryContainer = accent.primaryContainer, onPrimaryContainer = accent.onPrimaryContainer,
+        primaryContainer = if (animeTheme.enabled && animeTheme.globalUiOpacity) accent.primaryContainer.copy(alpha = (0.3f + surfaceAlpha * 0.7f).coerceAtMost(1f)) else accent.primaryContainer,
+        onPrimaryContainer = accent.onPrimaryContainer,
         outline = if (animeTheme.enabled) accent.primary.copy(alpha = if (darkTheme) 0.26f else 0.16f) else base.outline,
+        // v2.27.0：全局壁纸透明度联动 Material3 默认表面（Card/Surface/NavigationBar 等）
+        background = if (animeTheme.enabled && animeTheme.globalUiOpacity) base.background.copy(alpha = surfaceAlpha) else base.background,
+        surface = if (surfaceAlpha < 1f) base.surface.copy(alpha = surfaceAlpha) else base.surface,
+        surfaceVariant = if (surfaceAlpha < 1f) base.surfaceVariant.copy(alpha = (0.3f + surfaceAlpha * 0.7f).coerceAtMost(1f)) else base.surfaceVariant,
+        surfaceContainerLow = if (surfaceAlpha < 1f) base.surfaceContainerLow.copy(alpha = surfaceAlpha) else base.surfaceContainerLow,
+        surfaceContainer = if (surfaceAlpha < 1f) base.surfaceContainer.copy(alpha = surfaceAlpha) else base.surfaceContainer,
+        surfaceContainerHigh = if (surfaceAlpha < 1f) base.surfaceContainerHigh.copy(alpha = (0.4f + surfaceAlpha * 0.6f).coerceAtMost(1f)) else base.surfaceContainerHigh,
     )
     val shapes = if (animeTheme.enabled) {
         when (animeTheme.buttonShape) {
@@ -371,7 +398,13 @@ object QmBrand {
 @Composable
 fun heroBrush(): Brush {
     val accent = LocalQmAccent.current
-    return Brush.linearGradient(listOf(accent.heroStart, accent.heroMid, accent.heroEnd))
+    val anime = LocalQmAnime.current
+    val a = if (anime.enabled && LocalQmBackdrop.current && anime.globalUiOpacity) {
+        (0.22f + anime.cardOpacity.coerceIn(0.05f, 1.0f) * 0.72f).coerceAtMost(1f)
+    } else 1f
+    return Brush.linearGradient(
+        listOf(accent.heroStart.copy(alpha = a), accent.heroMid.copy(alpha = a), accent.heroEnd.copy(alpha = a)),
+    )
 }
 
 @Composable

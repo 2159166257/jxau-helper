@@ -76,10 +76,10 @@ fun QmCard(
         anime.enabled && isDefaultShape && style == "glass" -> RoundedCornerShape(22.dp)
         else -> shape
     }
-    val resolvedColor = if (color != Color.Unspecified) color else when {
-        !anime.enabled || style == "clean" -> QmD.card()
-        backdrop -> QmD.card().copy(alpha = anime.cardOpacity.coerceIn(0.55f, 1.0f))
-        else -> QmD.card()
+    val resolvedColor = if (color != Color.Unspecified) {
+        if (anime.enabled && backdrop && anime.globalUiOpacity && color == QmD.card()) QmD.card() else color
+    } else {
+        QmD.card()
     }
     val resolvedBorder = if (anime.enabled && style == "jelly") {
         BorderStroke(1.4.dp, QmD.accentLine())
@@ -155,10 +155,14 @@ fun PageHero(
     onBack: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    val animeTop = LocalQmAnime.current
+    val topBg = if (animeTop.enabled && LocalQmBackdrop.current) {
+        QmD.card()
+    } else QmD.paper()
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(QmD.paper())
+            .background(topBg)
             .statusBarsPadding()
             .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 10.dp),
     ) {
@@ -203,6 +207,10 @@ fun PageHero(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (animeTop.enabled && LocalWallpaperPanel.current != null) {
+                WallpaperTopButton()
+                Spacer(Modifier.width(6.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
         }

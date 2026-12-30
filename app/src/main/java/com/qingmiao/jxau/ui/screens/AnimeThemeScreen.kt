@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,23 +61,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.qingmiao.jxau.data.ANIME_BACKGROUNDS
+import com.qingmiao.jxau.data.ANIME_BG_SERIES
 import com.qingmiao.jxau.data.ANIME_BUTTON_SHAPES
 import com.qingmiao.jxau.data.ANIME_CARD_STYLES
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BG_FILE
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BTN_FILE
 import com.qingmiao.jxau.data.ANIME_PALETTES
+import com.qingmiao.jxau.data.ANIME_STICKER_SERIES
 import com.qingmiao.jxau.data.ANIME_STICKERS
+import com.qingmiao.jxau.data.ANIME_WALLPAPER_FITS
 import com.qingmiao.jxau.data.AnimeBackground
 import com.qingmiao.jxau.data.AnimePalette
 import com.qingmiao.jxau.data.AnimeSticker
 import com.qingmiao.jxau.data.AnimeThemeConfig
+import com.qingmiao.jxau.data.animeCharacterBadgeLabel
+import com.qingmiao.jxau.data.animeCharacterLabel
 import com.qingmiao.jxau.data.animePaletteOf
-import com.qingmiao.jxau.data.animeStickerOf
 import com.qingmiao.jxau.ui.components.AnimeBackdrop
+import com.qingmiao.jxau.data.AnimeWallpaperMath
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.RimuruJellyButton
 import com.qingmiao.jxau.ui.components.RimuruSticker
+import com.qingmiao.jxau.ui.components.WallpaperInteractivePreview
 import com.qingmiao.jxau.ui.components.animeBackgroundRes
 import com.qingmiao.jxau.ui.theme.QmD
 import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
@@ -85,10 +93,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * v2.26.0 二次元主题工坊：第一款「萌王利姆路」。
- * 实时预览 + 5 套配色 / 7 种背景（含动态星空与相册自定义）/ 3 种卡片风格 /
- * 16 张 Q 版与立绘贴纸按键图案 / 可自定义看板娘 / 萌图收藏馆。
- * 所有修改即时生效并随设置本地保存，0 网络请求、0 权限申请。
+ * v2.27.0 二次元主题工坊：萌王利姆路 / 初音未来 / 芙宁娜 / 蕾姆 / 史莱姆跨角色主题。
+ * 实时预览 + 6 套配色 / 38 张内置壁纸（分角色筛选）+ 动态星空 + 相册自定义 / 3 种卡片风格 /
+ * 64 张跨角色贴纸按键图案 / 可自定义看板娘 / 萌图收藏馆。
  */
 @Composable
 fun AnimeThemeScreen(
@@ -101,6 +108,9 @@ fun AnimeThemeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedSticker by remember { mutableStateOf<AnimeSticker?>(null) }
+    var bgSeries by remember { mutableStateOf("all") }
+    var stickerSeries by remember { mutableStateOf("all") }
+    var mascotSeries by remember { mutableStateOf("all") }
 
     fun update(transform: (AnimeThemeConfig) -> AnimeThemeConfig) {
         onChange(transform(config))
@@ -133,10 +143,24 @@ fun AnimeThemeScreen(
         }
     }
 
+    val charLabel = animeCharacterLabel(config)
+    val charBadge = animeCharacterBadgeLabel(config)
+    val filteredBgs = remember(bgSeries) {
+        ANIME_BACKGROUNDS.filter {
+            bgSeries == "all" || it.series == bgSeries || it.key in listOf("none", "starry", "custom")
+        }
+    }
+    val filteredStickers = remember(stickerSeries) {
+        ANIME_STICKERS.filter { stickerSeries == "all" || it.series == stickerSeries }
+    }
+    val filteredMascots = remember(mascotSeries) {
+        ANIME_STICKERS.filter { !it.circleOk && (mascotSeries == "all" || it.series == mascotSeries) }
+    }
+
     Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero(
-            title = "萌王主题工坊",
-            subtitle = "萌王利姆路 · 打造专属于你的二次元校园助手",
+            title = "${charLabel}主题工坊",
+            subtitle = "$charBadge · 萌王 / 初音 / 芙宁娜 / 蕾姆 / 史莱姆 跨角色主题打造",
             onBack = onBack,
         ) {
             Surface(
@@ -171,11 +195,11 @@ fun AnimeThemeScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = QmD.accent(), modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("萌王利姆路 · 二次元主题", color = QmD.ink(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("$charLabel · 二次元主题", color = QmD.ink(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                                 }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    if (config.enabled) "已全局生效：页面、卡片、按钮与底部导航都会换上萌王风格" else "打开开关即可预览，随时可一键恢复经典外观",
+                                    if (config.enabled) "已全局生效：页面、卡片、按钮与底部导航都会换上二次元主题" else "打开开关即可预览，随时可一键恢复经典外观",
                                     color = QmD.sub(),
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp,
@@ -185,7 +209,7 @@ fun AnimeThemeScreen(
                                 checked = config.enabled,
                                 onCheckedChange = { checked ->
                                     update { it.copy(enabled = checked) }
-                                    onNotify(if (checked) "萌王利姆路主题已开启" else "已恢复经典外观")
+                                    onNotify(if (checked) "$charLabel 主题已开启" else "已恢复经典外观")
                                 },
                             )
                         }
@@ -195,11 +219,11 @@ fun AnimeThemeScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!config.enabled) {
                                 RimuruJellyButton(
-                                    text = "启用萌王利姆路主题",
+                                    text = "启用$charLabel 主题",
                                     stickerKey = config.buttonIcon,
                                     onClick = {
                                         update { it.copy(enabled = true) }
-                                        onNotify("萌王利姆路主题已开启，去首页看看吧～")
+                                        onNotify("$charLabel 主题已开启，去首页看看吧～")
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
@@ -207,7 +231,7 @@ fun AnimeThemeScreen(
                                 TextButton(
                                     onClick = {
                                         update { AnimeThemeConfig(enabled = true) }
-                                        onNotify("已恢复萌王默认搭配")
+                                        onNotify("已恢复默认搭配")
                                     },
                                     modifier = Modifier.weight(1f),
                                 ) { Text("恢复默认搭配", fontSize = 12.5.sp) }
@@ -226,7 +250,7 @@ fun AnimeThemeScreen(
 
             // 1. 配色
             item(key = "palettes") {
-                SectionCard(title = "萌王配色", subtitle = "五套性格鲜明的利姆路配色，自动适配浅色 / 深色模式") {
+                SectionCard(title = "主题配色", subtitle = "六套性格鲜明的动漫配色（含初音苍绿 / 芙宁娜水蓝 / 蕾姆晴空），自动适配浅色 / 深色模式") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ANIME_PALETTES.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -250,11 +274,20 @@ fun AnimeThemeScreen(
             // 2. 背景
             item(key = "backgrounds") {
                 SectionCard(
-                    title = "背景壁纸",
-                    subtitle = "插画 / 动态星空 / 相册自定义，全部本地离线渲染；可自由调节遮罩浓度",
+                    title = "背景壁纸（${ANIME_BACKGROUNDS.count { it.drawableName != null && it.key != "custom" }} 张内置）",
+                    subtitle = "萌王利姆路 / 初音未来 / 芙宁娜 / 蕾姆 跨角色插画壁纸，全部本地离线渲染；可调遮罩与构图",
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ANIME_BACKGROUNDS.chunked(3).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SeriesChip("all", "全部", bgSeries == "all") { bgSeries = "all" }
+                            ANIME_BG_SERIES.forEach { s ->
+                                SeriesChip(s.key, s.label, bgSeries == s.key) { bgSeries = s.key }
+                            }
+                        }
+                        filteredBgs.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { bg ->
                                     BackgroundTile(
@@ -270,7 +303,13 @@ fun AnimeThemeScreen(
                                                     bgPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                                 }
                                             } else {
-                                                update { it.copy(background = bg.key) }
+                                                val suggested = ANIME_BG_SERIES.firstOrNull { it.key == bg.series }?.suggestedPalette
+                                                update {
+                                                    it.copy(
+                                                        background = bg.key,
+                                                        palette = if (bg.key in listOf("none", "starry", "custom")) it.palette else (suggested ?: it.palette),
+                                                    )
+                                                }
                                             }
                                         },
                                         modifier = Modifier.weight(1f),
@@ -301,11 +340,33 @@ fun AnimeThemeScreen(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
+                    Text("壁纸比例适配（与顶部壁纸速调面板完全联动）", color = QmD.sub(), fontSize = 11.5.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        ANIME_WALLPAPER_FITS.forEach { (fkey, flabel) ->
+                            ChoicePill(
+                                text = flabel.substringBefore(" · "),
+                                selected = config.wallpaperFit == fkey,
+                                onClick = { update { it.copy(wallpaperFit = fkey) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    if (config.wallpaperFit == AnimeWallpaperMath.CROP && config.background !in listOf("none", "starry")) {
+                        Spacer(Modifier.height(10.dp))
+                        WallpaperInteractivePreview(
+                            config = config,
+                            dark = darkTheme,
+                            onChange = { next -> onChange(next) },
+                            modifier = Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(16.dp)),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text("壁纸柔光遮罩（越高文字越清晰） · ${(config.scrim * 100).toInt()}%", color = QmD.sub(), fontSize = 11.5.sp)
                     Slider(
-                        value = config.scrim,
+                        value = config.scrim.coerceIn(0f, 0.85f),
                         onValueChange = { v -> update { it.copy(scrim = (v * 100).toInt() / 100f) } },
-                        valueRange = 0.15f..0.80f,
+                        valueRange = 0f..0.85f,
                         modifier = Modifier.fillMaxWidth().height(32.dp),
                     )
                 }
@@ -314,11 +375,21 @@ fun AnimeThemeScreen(
             // 3. 按键图案
             item(key = "button-icons") {
                 SectionCard(
-                    title = "按键图案",
-                    subtitle = "选一枚 Q 版萌王 / 史莱姆作为底部导航首页图标、快捷按钮与主题按钮的装饰",
+                    title = "按键图案（${ANIME_STICKERS.size} 款跨角色贴纸）",
+                    subtitle = "萌王利姆路 / 史莱姆 / 初音未来 / 芙宁娜 / 蕾姆 Q 版贴纸，选一枚作为底部导航首页图标、快捷按钮与主题按钮装饰",
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ANIME_STICKER_SERIES.forEach { (key, label) ->
+                            SeriesChip(key, label, stickerSeries == key) { stickerSeries = key }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     ButtonIconGrid(
                         current = config.buttonIcon,
+                        stickers = filteredStickers,
                         onSelect = { key ->
                             update { it.copy(buttonIcon = key) }
                             if (key == "custom") {
@@ -343,7 +414,7 @@ fun AnimeThemeScreen(
                     Spacer(Modifier.height(4.dp))
                     SwitchRow(
                         title = "底部导航萌系图标",
-                        subtitle = "首页 / 课表 / 服务 / 我的 与右侧按钮换上萌王贴纸",
+                        subtitle = "首页 / 课表 / 服务 / 我的 与右侧按钮换上主题贴纸",
                         checked = config.navIconsEnabled,
                         onCheckedChange = { v -> update { it.copy(navIconsEnabled = v) } },
                     )
@@ -352,7 +423,7 @@ fun AnimeThemeScreen(
 
             // 4. 卡片与通透度
             item(key = "cards") {
-                SectionCard(title = "卡片与通透度", subtitle = "让信息卡片以不同质感浮在壁纸之上") {
+                SectionCard(title = "卡片与通透度", subtitle = "让信息卡片以不同质感浮在壁纸之上，最低可调至 5% 纯享透明") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ANIME_CARD_STYLES.forEach { (key, label) ->
                             ChoicePill(
@@ -366,20 +437,26 @@ fun AnimeThemeScreen(
                     Spacer(Modifier.height(10.dp))
                     Text("卡片不透明度 · ${(config.cardOpacity * 100).toInt()}%", color = QmD.sub(), fontSize = 11.5.sp)
                     Slider(
-                        value = config.cardOpacity,
+                        value = config.cardOpacity.coerceIn(0.05f, 1.0f),
                         onValueChange = { v -> update { it.copy(cardOpacity = (v * 100).toInt() / 100f) } },
-                        valueRange = 0.55f..1.0f,
+                        valueRange = 0.05f..1.0f,
                         modifier = Modifier.fillMaxWidth().height(32.dp),
+                    )
+                    SwitchRow(
+                        title = "全局联动透明度",
+                        subtitle = "关闭后仅卡片透气，文字与页面底色保持清晰（适合低透明度时使用）",
+                        checked = config.globalUiOpacity,
+                        onCheckedChange = { v -> update { it.copy(globalUiOpacity = v) } },
                     )
                 }
             }
 
             // 5. 看板娘与装饰
             item(key = "mascot") {
-                SectionCard(title = "萌王看板娘与装饰", subtitle = "右下角常驻看板娘，点她可以对话；也可随时关闭保持清爽") {
+                SectionCard(title = "$charLabel 看板娘与装饰", subtitle = "右下角常驻看板娘，点她可以对话；支持 60 款跨角色 Q 版形象") {
                     SwitchRow(
                         title = "看板娘挂件",
-                        subtitle = "屏幕右下角悬浮一只 Q 版萌王 / 利姆路立绘",
+                        subtitle = "屏幕右下角悬浮一只 Q 版萌王 / 初音 / 芙宁娜 / 蕾姆立绘",
                         checked = config.mascotEnabled,
                         onCheckedChange = { v -> update { it.copy(mascotEnabled = v) } },
                     )
@@ -387,8 +464,17 @@ fun AnimeThemeScreen(
                         Spacer(Modifier.height(8.dp))
                         Text("选择看板娘形象", color = QmD.sub(), fontSize = 11.5.sp)
                         Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ANIME_STICKER_SERIES.forEach { (key, label) ->
+                                SeriesChip(key, label, mascotSeries == key) { mascotSeries = key }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ANIME_STICKERS.filter { !it.circleOk }.chunked(5).forEach { row ->
+                            filteredMascots.chunked(5).forEach { row ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     row.forEach { sticker ->
                                         StickerPickCell(
@@ -411,7 +497,7 @@ fun AnimeThemeScreen(
                         onCheckedChange = { v -> update { it.copy(bubblesEnabled = v) } },
                     )
                     SwitchRow(
-                        title = "首页萌王主题横幅",
+                        title = "首页主题横幅",
                         subtitle = "在首页显示「今天想换成什么风格？」快捷入口",
                         checked = config.homeBannerEnabled,
                         onCheckedChange = { v -> update { it.copy(homeBannerEnabled = v) } },
@@ -422,11 +508,19 @@ fun AnimeThemeScreen(
             // 6. 萌图收藏馆
             item(key = "gallery") {
                 SectionCard(
-                    title = "萌图收藏馆 · 16 款萌王贴纸",
+                    title = "萌图收藏馆 · ${ANIME_STICKERS.size} 款跨角色贴纸",
                     subtitle = "点任意一张放大欣赏，并可一键设为按键图案或看板娘",
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ANIME_STICKERS.chunked(4).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ANIME_STICKER_SERIES.forEach { (key, label) ->
+                                SeriesChip(key, label, stickerSeries == key) { stickerSeries = key }
+                            }
+                        }
+                        filteredStickers.chunked(4).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { sticker ->
                                     GalleryCell(
@@ -446,7 +540,7 @@ fun AnimeThemeScreen(
 
             item(key = "about") {
                 Text(
-                    "二次元主题「萌王利姆路」为江农 helper 原创主题功能；Q 版与立绘贴纸与背景插画来自 Safebooru 公开同人图集（仅作个人主题装饰，著作权归原作者及《关于我转生变成史莱姆这档事》版权方所有）。所有图片均已打包在应用内，离线可用，不收集、不上传任何用户数据。",
+                    "二次元主题为江农 helper 原创主题功能；内置壁纸与 Q 版贴纸来自 Safebooru 公开同人图集（含《关于我转生变成史莱姆这档事》萌王利姆路与史莱姆、《VOCALOID》初音未来、《原神》芙宁娜、《Re:从零开始的异世界生活》蕾姆等），仅作个人主题装饰，著作权归原作者及各作品版权方所有。所有图片均已打包在应用内，离线可用，不收集、不上传任何用户数据。",
                     color = QmD.faint(),
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -472,6 +566,24 @@ fun AnimeThemeScreen(
                 onNotify("已把「${sticker.label}」设为看板娘")
                 selectedSticker = null
             },
+        )
+    }
+}
+
+@Composable
+private fun SeriesChip(key: String, label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) QmD.accent() else QmD.borderSoft().copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, if (selected) QmD.accent() else QmD.border()),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else QmD.sub(),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
     }
 }
@@ -715,9 +827,14 @@ private fun GradientPreview(palette: AnimePalette, darkTheme: Boolean) {
 }
 
 @Composable
-private fun ButtonIconGrid(current: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun ButtonIconGrid(
+    current: String,
+    stickers: List<AnimeSticker>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ANIME_STICKERS.chunked(4).forEach { row ->
+        stickers.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { sticker ->
                     val selected = current == sticker.key
@@ -734,11 +851,11 @@ private fun ButtonIconGrid(current: String, onSelect: (String) -> Unit, modifier
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .clip(CircleShape)
+                                .clip(if (sticker.circleOk) CircleShape else RoundedCornerShape(12.dp))
                                 .background(QmD.card().copy(alpha = 0.9f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            RimuruSticker(sticker.key, Modifier.size(38.dp), circular = true)
+                            RimuruSticker(sticker.key, Modifier.size(38.dp), circular = sticker.circleOk)
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -901,7 +1018,7 @@ private fun StickerPreviewDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = QmD.card(),
+            color = QmD.card().copy(alpha = 0.98f),
             border = BorderStroke(1.dp, QmD.accentLine()),
         ) {
             Column(
@@ -910,7 +1027,7 @@ private fun StickerPreviewDialog(
                     .clip(RoundedCornerShape(26.dp))
                     .background(
                         Brush.verticalGradient(
-                            listOf(QmD.accentBg().copy(alpha = 0.85f), QmD.card()),
+                            listOf(QmD.accentBg().copy(alpha = 0.85f), QmD.card().copy(alpha = 0.98f)),
                         ),
                     )
                     .padding(18.dp),

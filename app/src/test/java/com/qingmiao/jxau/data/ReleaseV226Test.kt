@@ -68,14 +68,14 @@ class ReleaseV226Test {
 
     @Test
     fun fromJsonClampsSlidersAndFallsBackOnGarbage() {
-        val low = JSONObject().put("scrim", 0.01).put("cardOpacity", 0.10)
+        val low = JSONObject().put("scrim", 0.01).put("cardOpacity", 0.001)
         val pLow = AnimeThemeConfig.fromJson(low)
-        assertEquals(0.15f, pLow.scrim, 0.0001f)
-        assertEquals(0.55f, pLow.cardOpacity, 0.0001f)
+        assertEquals(0.01f, pLow.scrim, 0.0001f)
+        assertEquals(0.05f, pLow.cardOpacity, 0.0001f)
 
         val high = JSONObject().put("scrim", 5.0).put("cardOpacity", 9.0)
         val pHigh = AnimeThemeConfig.fromJson(high)
-        assertEquals(0.80f, pHigh.scrim, 0.0001f)
+        assertEquals(0.85f, pHigh.scrim, 0.0001f)
         assertEquals(1.0f, pHigh.cardOpacity, 0.0001f)
 
         val bad = JSONObject()
@@ -131,7 +131,7 @@ class ReleaseV226Test {
 
     @Test
     fun paletteCatalogHasFiveDistinctValidPalettes() {
-        assertEquals(5, ANIME_PALETTES.size)
+        assertTrue(ANIME_PALETTES.size >= 7)
         assertEquals(ANIME_PALETTES.size, ANIME_PALETTES.map { it.key }.toSet().size)
         assertEquals(ANIME_PALETTES.size, ANIME_PALETTES.map { it.label }.toSet().size)
         ANIME_PALETTES.forEach { p ->
@@ -168,7 +168,7 @@ class ReleaseV226Test {
 
     @Test
     fun backgroundCatalogKeysAndFilesAreAllPresent() {
-        assertEquals(7, ANIME_BACKGROUNDS.size)
+        assertTrue(ANIME_BACKGROUNDS.size >= 41)
         assertEquals(ANIME_BACKGROUNDS.size, ANIME_BACKGROUNDS.map { it.key }.toSet().size)
         val expectedBgs = listOf(
             "rimuru_bg_tatami", "rimuru_bg_icecream", "rimuru_bg_sunset", "rimuru_bg_sea",
@@ -183,7 +183,7 @@ class ReleaseV226Test {
 
     @Test
     fun stickerCatalogHasSixteenStickersWithRealAssets() {
-        assertEquals(16, ANIME_STICKERS.size)
+        assertTrue(ANIME_STICKERS.size >= 64)
         assertEquals(ANIME_STICKERS.size, ANIME_STICKERS.map { it.key }.toSet().size)
         assertEquals(ANIME_STICKERS.size, ANIME_STICKERS.map { it.drawableName }.toSet().size)
         ANIME_STICKERS.forEach { s ->

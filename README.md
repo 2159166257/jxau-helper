@@ -4,8 +4,18 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业、考试倒计时、本地乐跑、校园卡账本、考证日历、校园黄页、多课表档案与萌王二次元主题工坊。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.26.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.27.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.27.0：全角色二次元主题工坊 2.0（五角色系列壁纸 · 手势交互主壁纸 · 壁纸快捷面板）
+
+`versionCode 37 / versionName 2.27.0`。沿用 v2.5.1 起不变的发布签名证书，可直接覆盖安装。
+
+- **跨角色素材库**：壁纸与贴纸从单萌王扩展为「萌王利姆路 / 初音未来 / 芙宁娜 / 蕾姆 / 史莱姆」五大系列；内置 60+ 张壁纸（含专属柔和模糊底图）与 64+ 枚透明底 WebP 贴纸，主题工坊内按系列筛选，全部离线内置。
+- **主壁纸手势交互（`AnimeWallpaperMath.kt` / `AnimeDecor.kt`）**：支持 Crop 裁切 / Fit 完整 / 纸白纯色底适配切换，焦点 X/Y 与缩放倍率持久化；双指缩放、拖拽平移实时生效；模糊底图与前景主图分离渲染，纯享透明模式自动开启文字光晕保证可读性。
+- **壁纸快捷面板（`WallpaperQuickPanel.kt`）**：顶栏新增壁纸按钮，任意页面呼出底部快捷面板快速切换系列壁纸、调节遮罩与卡片不透明度、切换适配方式与主题预设。
+- **角色化与主题预设**：新增多套主题预设与全局界面透明度联动；底部导航与看板娘随角色系列切换对应贴纸，角色专属看板娘气泡台词与徽标同步适配。
+- **验证**：`ReleaseV226Test` 容值更新并新增 `ReleaseV227Test` 5 项契约测试，全量 **237 项 JVM 单测 0 失败**，`assembleDebug` / `assembleRelease` / `lintDebug` 全部通过。
 
 ## v2.26.0：萌王利姆路二次元主题工坊（实时预览 · 五套配色 · 七种背景 · 贴纸按键）
 

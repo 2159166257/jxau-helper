@@ -1,7 +1,25 @@
 package com.qingmiao.jxau.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Context
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import com.qingmiao.jxau.data.ANIME_CUSTOM_BG_BLUR_FILE
+import com.qingmiao.jxau.data.AnimeWallpaperMath
+import com.qingmiao.jxau.data.animeCharacterBadgeLabel
+import com.qingmiao.jxau.data.animeCharacterKey
+import com.qingmiao.jxau.data.animeMascotQuips
+import com.qingmiao.jxau.data.isPureShowcase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.FileOutputStream
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -68,9 +86,8 @@ import java.util.Random
 import kotlin.math.sin
 
 /**
- * v2.26.0 全屏二次元壁纸层：
- * 渐变主题底 → 插画 / 动态星空 / 相册自定义图 → 柔光遮罩 → 漂浮史莱姆气泡与星尘。
- * 静态图片均为 drawable-nodpi 本地资源，零网络请求、离线可用。
+ * v2.27.0 全屏壁纸层：支持「模糊底·完整显示 / 纯色底·完整显示 / 铺满自由构图」三种比例模式。
+ * 静态图片与预模糊底图均放在 drawable-nodpi 本地资源中，零网络请求、离线可用。
  */
 @Composable
 fun AnimeBackdrop(
@@ -78,9 +95,64 @@ fun AnimeBackdrop(
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    AnimeWallpaperStack(
+        config = config,
+        dark = dark,
+        modifier = modifier,
+        showEffects = true,
+    )
+}
+
+/** 确保相册自定义壁纸拥有对应的预模糊底图（低分辨率 + 三次盒式模糊，全机型秒级生成）。 */
+suspend fun ensureCustomWallpaperBlur(context: Context) {
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val srcFile = File(context.filesDir, ANIME_CUSTOM_BG_FILE)
+            val blurFile = File(context.filesDir, ANIME_CUSTOM_BG_BLUR_FILE)
+            if (!srcFile.exists()) return@runCatching
+            if (blurFile.exists() && blurFile.length() > 512L && blurFile.lastModified() >= srcFile.lastModified()) {
+                return@runCatching
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(srcFile.absolutePath, bounds)
+            val bw = if (bounds.outWidth > 0) bounds.outWidth else 1080
+            val sample = (bw / 240).coerceAtLeast(1)
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val raw = BitmapFactory.decodeFile(srcFile.absolutePath, opts) ?: return@runCatching
+            val tw = 96
+            val th = ((raw.height.toFloat() / raw.width.toFloat()) * tw).toInt().coerceIn(48, 240)
+            val scaled = Bitmap.createScaledBitmap(raw, tw, th, true)
+            val px = IntArray(tw * th)
+            scaled.getPixels(px, 0, tw, 0, 0, tw, th)
+            val blurred = AnimeWallpaperMath.boxBlurRgba(px, tw, th, radius = 7, passes = 3)
+            val outBmp = Bitmap.createBitmap(blurred, tw, th, Bitmap.Config.ARGB_8888)
+            FileOutputStream(blurFile).use { out ->
+                outBmp.compress(Bitmap.CompressFormat.JPEG, 84, out)
+            }
+            if (scaled != raw) scaled.recycle()
+            raw.recycle()
+        }
+    }
+}
+
+/**
+ * 共用壁纸图层栈：全屏背景与主题工坊 / 快捷面板的实时预览框都调用它，确保「所见即所得」。
+ */
+@Composable
+fun AnimeWallpaperStack(
+    config: AnimeThemeConfig,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    showEffects: Boolean = true,
+) {
     val palette = animePaletteOf(config.palette)
     val bgDef = ANIME_BACKGROUNDS.firstOrNull { it.key == config.background } ?: ANIME_BACKGROUNDS.first()
     val context = LocalContext.current
+    val fit = AnimeWallpaperMath.sanitizeFit(config.wallpaperFit)
+    val pure = config.isPureShowcase()
+    val isStarry = config.background == "starry"
+    val isSolid = config.background == "none"
+
     val baseBrush = if (dark) {
         Brush.linearGradient(listOf(Color(palette.darkHeroStart), Color(palette.darkHeroMid), Color(palette.darkHeroEnd)))
     } else {
@@ -88,76 +160,235 @@ fun AnimeBackdrop(
     }
     val primary = Color(if (dark) palette.darkPrimary else palette.lightPrimary)
 
-    Box(modifier.fillMaxSize().background(baseBrush)) {
-        when (config.background) {
-            "tatami", "icecream", "sunset", "sea" -> {
-                val res = animeBackgroundRes(config.background)
-                if (res != null) {
-                    val alignment = when {
-                        bgDef.alignEnd -> Alignment.CenterEnd
-                        bgDef.alignTop -> Alignment.TopCenter
-                        else -> Alignment.Center
-                    }
+    // 内置插画主图与预模糊底图资源
+    val mainRes = if (!isStarry && !isSolid && config.background != "custom") animeBackgroundRes(config.background) else null
+    val blurRes = if (mainRes != null && config.background != "custom") animeBackgroundBlurRes(config.background) else null
+
+    // 自定义壁纸与自定义模糊底图
+    val customFile = remember(context.filesDir.absolutePath) { File(context.filesDir, ANIME_CUSTOM_BG_FILE) }
+    val customBlurFile = remember(context.filesDir.absolutePath) { File(context.filesDir, ANIME_CUSTOM_BG_BLUR_FILE) }
+    val customBitmap = remember(customFile, config.customBgStamp, config.background) {
+        if (config.background != "custom" || !customFile.exists()) null
+        else runCatching { BitmapFactory.decodeFile(customFile.absolutePath)?.asImageBitmap() }.getOrNull()
+    }
+    val customBlurBitmap = remember(customBlurFile, config.customBgStamp, config.background) {
+        if (config.background != "custom" || !customBlurFile.exists()) null
+        else runCatching { BitmapFactory.decodeFile(customBlurFile.absolutePath)?.asImageBitmap() }.getOrNull()
+    }
+
+    // 若进入主题时自定义模糊底尚未生成，在后台自动补齐
+    LaunchedEffect(config.background, config.customBgStamp) {
+        if (config.background == "custom" && customFile.exists()) {
+            ensureCustomWallpaperBlur(context)
+        }
+    }
+
+    val hasMainImage = when {
+        isStarry || isSolid -> false
+        config.background == "custom" -> customBitmap != null
+        else -> mainRes != null
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(baseBrush)) {
+        // 1. 底层：动态星空 或 模糊底 / 纯色底
+        if (isStarry) {
+            StarryBackdrop(dark = dark, palette = palette)
+        } else if (!isSolid && fit == AnimeWallpaperMath.BLUR_FILL && hasMainImage) {
+            if (config.background == "custom") {
+                val bmp = customBlurBitmap ?: customBitmap
+                if (bmp != null) {
                     Image(
-                        painter = painterResource(res),
+                        bitmap = bmp,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alignment = alignment,
+                        filterQuality = FilterQuality.Low,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+            } else if (blurRes != null) {
+                Image(
+                    painter = painterResource(blurRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (mainRes != null) {
+                // 兜底：旧资源无独立模糊底时用低采样主图 + 色彩晕染
+                Image(
+                    painter = painterResource(mainRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f },
+                )
             }
-            "starry" -> StarryBackdrop(dark = dark, palette = palette)
-            "custom" -> {
-                val file = File(context.filesDir, ANIME_CUSTOM_BG_FILE)
-                val bitmap = remember(file.exists(), file.lastModified(), config.customBgStamp) {
-                    runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
-                }
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-            else -> { /* 主题纯色：保留渐变底 + 气泡 */ }
+            // 模糊底层色彩晕染（与当前主题配色呼应）
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(palette.swatch).copy(alpha = if (dark) 0.28f else 0.24f),
+                                Color(if (dark) 0xFF08111E else 0xFFFFFFFF).copy(alpha = if (pure) 0.04f else 0.14f),
+                                Color(palette.swatch2).copy(alpha = if (dark) 0.24f else 0.18f),
+                            ),
+                        ),
+                    ),
+            )
+        } else if (fit == AnimeWallpaperMath.PAPER_FIT && !isSolid && hasMainImage) {
+            // 纯色底模式：柔和主题纸白 / 石墨渐变，完整衬托原画
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(palette.swatch).copy(alpha = if (dark) 0.16f else 0.12f),
+                                Color(if (dark) palette.darkHeroStart else palette.lightHeroMid).copy(alpha = 0.92f),
+                                Color(if (dark) palette.darkHeroEnd else palette.lightHeroStart).copy(alpha = 0.95f),
+                            ),
+                        ),
+                    ),
+            )
         }
 
-        // 柔光遮罩：保证文字与卡片在繁复插画上依然清晰可读
-        val scrim = config.scrim.coerceIn(0.15f, 0.80f)
-        val scrimBase = if (dark) Color(0xFF08111E) else Color.White
-        val topAlpha = if (config.background == "none") 0.05f else scrim * 0.78f
-        Box(
-            Modifier
+        // 2. 前景主壁纸：按 wallpaperFit 决定 Crop / Fit，焦点与缩放实时生效
+        if (hasMainImage && !isStarry && !isSolid) {
+            val contentScale = if (fit == AnimeWallpaperMath.CROP) ContentScale.Crop else ContentScale.Fit
+            val bias = AnimeWallpaperMath.alignmentBias(fit, config.wallpaperFocusX, config.wallpaperFocusY)
+            val alignment = BiasAlignment(bias.first, bias.second)
+            val panFrac = AnimeWallpaperMath.panFraction(fit, config.wallpaperFocusX, config.wallpaperFocusY)
+            val zoom = AnimeWallpaperMath.clampZoom(config.wallpaperZoom)
+            val pivotX = config.wallpaperFocusX.coerceIn(0f, 1f)
+            val pivotY = config.wallpaperFocusY.coerceIn(0f, 1f)
+            val layerMod = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to scrimBase.copy(alpha = topAlpha),
-                        0.40f to scrimBase.copy(alpha = scrim),
-                        1f to scrimBase.copy(alpha = (scrim + 0.10f).coerceAtMost(0.92f)),
-                    ),
-                ),
-        )
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    transformOrigin = TransformOrigin(pivotX, pivotY)
+                    translationX = panFrac.first * size.width
+                    translationY = panFrac.second * size.height
+                }
+            if (config.background == "custom") {
+                customBitmap?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = null,
+                        contentScale = contentScale,
+                        alignment = alignment,
+                        filterQuality = FilterQuality.High,
+                        modifier = layerMod,
+                    )
+                }
+            } else if (mainRes != null) {
+                Image(
+                    painter = painterResource(mainRes),
+                    contentDescription = null,
+                    contentScale = contentScale,
+                    alignment = alignment,
+                    modifier = layerMod,
+                )
+            }
+        }
 
-        // 主题色氛围晕染
+        // 3. 柔光遮罩：纯享模式为 0；模糊底/纯色底模式自动削弱遮罩让壁纸更通透
+        val scrimAlpha = AnimeWallpaperMath.scrimAlpha(fit, config.scrim, pure)
+        if (scrimAlpha > 0.001f) {
+            val scrimBase = if (dark) Color(0xFF08111E) else Color.White
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to scrimBase.copy(alpha = scrimAlpha * 0.85f),
+                            0.5f to scrimBase.copy(alpha = scrimAlpha),
+                            1f to scrimBase.copy(alpha = (scrimAlpha * 1.15f).coerceAtMost(0.88f)),
+                        ),
+                    ),
+            )
+        }
+
+        // 4. 极轻的主题色氛围过渡（纯享态几乎完全透明）
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            primary.copy(alpha = if (dark) 0.12f else 0.08f),
+                            primary.copy(alpha = if (pure) 0.02f else (if (dark) 0.10f else 0.06f)),
                             Color.Transparent,
-                            primary.copy(alpha = if (dark) 0.10f else 0.07f),
+                            primary.copy(alpha = if (pure) 0.02f else (if (dark) 0.08f else 0.05f)),
                         ),
                     ),
                 ),
         )
 
-        if (config.bubblesEnabled) {
+        if (showEffects && config.bubblesEnabled && !pure) {
             SlimeBubblesLayer(config = config, dark = dark, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/**
+ * 可交互的壁纸构图预览框：直接用手指拖动平移焦点、双指捏合缩放，实时写回 config。
+ * 在主题工坊和全局壁纸速控面板中复用，背后整屏壁纸也会同步刷新（所见即所得）。
+ */
+@Composable
+fun WallpaperInteractivePreview(
+    config: AnimeThemeConfig,
+    dark: Boolean,
+    onChange: (AnimeThemeConfig) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latest by rememberUpdatedState(config)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(QmD.card())
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoomChange, _ ->
+                    val cur = latest
+                    val (nx, ny) = AnimeWallpaperMath.focusAfterDrag(
+                        cur.wallpaperFocusX,
+                        cur.wallpaperFocusY,
+                        pan.x,
+                        pan.y,
+                        size.width.toFloat(),
+                        size.height.toFloat(),
+                    )
+                    val nz = AnimeWallpaperMath.clampZoom(cur.wallpaperZoom * zoomChange)
+                    if (nx != cur.wallpaperFocusX || ny != cur.wallpaperFocusY || nz != cur.wallpaperZoom) {
+                        onChange(
+                            cur.copy(
+                                wallpaperFocusX = nx,
+                                wallpaperFocusY = ny,
+                                wallpaperZoom = nz,
+                            ),
+                        )
+                    }
+                }
+            },
+    ) {
+        AnimeWallpaperStack(
+            config = config,
+            dark = dark,
+            modifier = Modifier.matchParentSize(),
+            showEffects = false,
+        )
+        // 底部提示胶囊
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = Color(0xFF0B0F19).copy(alpha = 0.55f),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+        ) {
+            Text(
+                text = "单指拖动构图 · 双指缩放 · 实时同步全屏",
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
         }
     }
 }
@@ -275,7 +506,7 @@ fun RimuruHomeBanner(onOpenTheme: () -> Unit, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        listOf(QmD.accentBg().copy(alpha = 0.94f), QmD.card().copy(alpha = 0.92f)),
+                        listOf(QmD.accentBg(), QmD.card()),
                     ),
                 )
                 .padding(start = 15.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
@@ -284,7 +515,7 @@ fun RimuruHomeBanner(onOpenTheme: () -> Unit, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Surface(shape = RoundedCornerShape(50), color = QmD.accent().copy(alpha = 0.14f)) {
                     Text(
-                        "RIMURU TEMPEST · 萌王利姆路",
+                        when (animeCharacterKey(anime)) { "miku" -> "HATSUNE MIKU · 初音未来"; "furina" -> "FURINA · 芙宁娜"; "rem" -> "REM · 蕾姆"; "slime" -> "SLIME · 史莱姆萌物"; else -> "RIMURU TEMPEST · 萌王利姆路" },
                         color = QmD.accent(),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
@@ -329,9 +560,10 @@ fun RimuruMascotCorner(
     onOpenTheme: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (!config.enabled || !config.mascotEnabled) return
+    if (!config.enabled || !config.mascotEnabled || config.isPureShowcase()) return
     val dark = LocalQmDark.current
     val mascot = animeStickerOf(config.mascot)
+    val quips = remember(config.palette, config.background) { animeMascotQuips(animeCharacterKey(config)) }
     var quipIndex by remember { mutableIntStateOf(-1) }
     var talking by remember { mutableStateOf(false) }
     LaunchedEffect(talking, quipIndex) {
@@ -358,7 +590,7 @@ fun RimuruMascotCorner(
                     shadowElevation = 4.dp,
                 ) {
                     Text(
-                        text = RIMURU_QUIPS[quipIndex.coerceIn(0, RIMURU_QUIPS.lastIndex)],
+                        text = quips[quipIndex.coerceIn(0, quips.lastIndex)],
                         color = QmD.ink(),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -374,7 +606,7 @@ fun RimuruMascotCorner(
                     .width(84.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .clickable {
-                        quipIndex = if (quipIndex < 0) 0 else (quipIndex + 1) % RIMURU_QUIPS.size
+                        quipIndex = if (quipIndex < 0) 0 else (quipIndex + 1) % quips.size
                         talking = true
                     },
                 contentDescription = "看板娘 ${mascot.label}，点一下对话",
@@ -387,7 +619,7 @@ fun RimuruMascotCorner(
                 border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
             ) {
                 Text(
-                    "萌王 · 换装",
+                    animeCharacterBadgeLabel(config),
                     color = QmD.accent(),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,

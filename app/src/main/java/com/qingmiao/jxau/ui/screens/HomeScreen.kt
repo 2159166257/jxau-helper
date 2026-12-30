@@ -78,7 +78,12 @@ import com.qingmiao.jxau.ui.components.RimuruSticker
 import com.qingmiao.jxau.ui.components.Dot
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.theme.LocalQmAnime
+import com.qingmiao.jxau.ui.theme.LocalQmBackdrop
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.data.AnimeThemeConfig
+import com.qingmiao.jxau.data.animeCharacterBadgeLabel
+import com.qingmiao.jxau.data.animeCharacterKey
+import com.qingmiao.jxau.data.animeMascotQuips
 import com.qingmiao.jxau.ui.theme.QmMono
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -95,8 +100,12 @@ private const val LIVE_ENDED = 2
 private const val LIVE_UNKNOWN = 3
 
 @Composable
-private fun HomeAnimeBanner(paletteKey: String, mascot: String, onClick: () -> Unit) {
-    val palette = animePaletteOf(paletteKey)
+private fun HomeAnimeBanner(config: AnimeThemeConfig, onClick: () -> Unit) {
+    val palette = animePaletteOf(config.palette)
+    val surfaceAlpha = if (LocalQmBackdrop.current) config.cardOpacity.coerceIn(0.08f, 1f) else 1f
+    val seriesKey = animeCharacterKey(config)
+    val quips = animeMascotQuips(if (seriesKey == "slime") "slime" else seriesKey)
+    val greeting = quips[LocalDate.now().dayOfMonth % quips.size]
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
@@ -111,7 +120,11 @@ private fun HomeAnimeBanner(paletteKey: String, mascot: String, onClick: () -> U
                 .fillMaxWidth()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(QmD.accentBg(), QmD.card().copy(alpha = 0.92f), QmD.accentBg().copy(alpha = 0.75f)),
+                        listOf(
+                            QmD.accentBg().copy(alpha = (surfaceAlpha * 0.9f).coerceIn(0.05f, 1f)),
+                            QmD.card().copy(alpha = surfaceAlpha),
+                            QmD.accentBg().copy(alpha = (surfaceAlpha * 0.7f).coerceIn(0.04f, 1f)),
+                        ),
                     ),
                 )
                 .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
@@ -120,7 +133,7 @@ private fun HomeAnimeBanner(paletteKey: String, mascot: String, onClick: () -> U
             Column(Modifier.weight(1f)) {
                 Surface(shape = RoundedCornerShape(50), color = QmD.accent()) {
                     Text(
-                        "萌王利姆路 · ${palette.label}",
+                        "${animeCharacterBadgeLabel(config)} · ${palette.label}",
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -128,7 +141,7 @@ private fun HomeAnimeBanner(paletteKey: String, mascot: String, onClick: () -> U
                     )
                 }
                 Spacer(Modifier.height(7.dp))
-                Text("今天也要加油哦，利姆路！", color = QmD.ink(), fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold)
+                Text(greeting, color = QmD.ink(), fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
                 Spacer(Modifier.height(3.dp))
                 Text(
                     "换壁纸 · 配色 · 按键图案 · 看板娘  →",
@@ -138,9 +151,9 @@ private fun HomeAnimeBanner(paletteKey: String, mascot: String, onClick: () -> U
                 )
             }
             RimuruSticker(
-                key = mascot,
-                modifier = Modifier.size(width = 76.dp, height = 78.dp),
-                contentDescription = "萌王利姆路看板娘",
+                key = config.mascot,
+                modifier = Modifier.size(width = 72.dp, height = 76.dp),
+                contentDescription = animeCharacterBadgeLabel(config),
             )
         }
     }
@@ -259,8 +272,7 @@ fun HomeScreen(
         if (animeCfg.enabled && animeCfg.homeBannerEnabled) {
             item(key = "anime_banner") {
                 HomeAnimeBanner(
-                    paletteKey = animeCfg.palette,
-                    mascot = animeCfg.mascot,
+                    config = animeCfg,
                     onClick = onOpenAnimeTheme,
                 )
             }
@@ -378,7 +390,7 @@ private fun HomeTopBar(syncing: Boolean, now: LocalDateTime, onSync: () -> Unit)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(QmD.paper())
+            .background(if (LocalQmAnime.current.enabled && LocalQmBackdrop.current) androidx.compose.ui.graphics.Color.Transparent else QmD.paper())
             .statusBarsPadding()
             .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp),
     ) {
@@ -415,6 +427,10 @@ private fun HomeTopBar(syncing: Boolean, now: LocalDateTime, onSync: () -> Unit)
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.Rounded.Refresh, contentDescription = "同步中", tint = QmD.accent(), modifier = Modifier.size(12.dp))
                 }
+            }
+            if (LocalQmAnime.current.enabled && com.qingmiao.jxau.ui.components.LocalWallpaperPanel.current != null) {
+                Spacer(Modifier.width(4.dp))
+                com.qingmiao.jxau.ui.components.WallpaperTopButton()
             }
         }
     }

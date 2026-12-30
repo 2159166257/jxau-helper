@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
@@ -112,6 +113,14 @@ import com.qingmiao.jxau.ui.screens.AnimeThemeScreen
 import com.qingmiao.jxau.ui.components.AnimeBackdrop
 import com.qingmiao.jxau.ui.components.RimuruMascotCorner
 import com.qingmiao.jxau.ui.components.RimuruSticker
+import com.qingmiao.jxau.ui.components.PureWallpaperOverlay
+import com.qingmiao.jxau.ui.components.WallpaperPanelState
+import com.qingmiao.jxau.ui.components.WallpaperQuickPanelOverlay
+import com.qingmiao.jxau.ui.components.LocalWallpaperPanel
+import com.qingmiao.jxau.data.ANIME_BACKGROUNDS
+import com.qingmiao.jxau.data.ANIME_BG_SERIES
+import com.qingmiao.jxau.data.animeDockStickerKeys
+import com.qingmiao.jxau.ui.theme.LocalQmDark
 import com.qingmiao.jxau.ui.theme.LocalQmAnime
 import com.qingmiao.jxau.ui.theme.LocalQmBackdrop
 import com.qingmiao.jxau.ui.theme.QingmiaoTheme
@@ -158,17 +167,36 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             controller.isAppearanceLightNavigationBars = !darkTheme
         }
 
+        val wpPanel = remember { WallpaperPanelState() }
+        val animeTheme = ui.persisted.settings.animeTheme
+        val switchPureWallpaper: (Int) -> Unit = { delta ->
+            val pool = ANIME_BACKGROUNDS.filter { it.drawableName != null && it.key != "custom" }
+            if (pool.isNotEmpty()) {
+                val rawIdx = pool.indexOfFirst { it.key == animeTheme.background }
+                val curIdx = if (rawIdx < 0) 0 else rawIdx
+                val nextBg = pool[((curIdx + delta) % pool.size + pool.size) % pool.size]
+                val seriesPal = ANIME_BG_SERIES.firstOrNull { it.key == nextBg.series }?.suggestedPalette ?: animeTheme.palette
+                val rimuruPals = setOf("azure", "slime", "sakura", "maou", "mint")
+                vm.updateAnimeTheme { cur ->
+                    cur.copy(
+                        background = nextBg.key,
+                        palette = if (nextBg.series == "rimuru" && cur.palette in rimuruPals) cur.palette else seriesPal,
+                    )
+                }
+            }
+        }
+        CompositionLocalProvider(LocalWallpaperPanel provides wpPanel) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (ui.persisted.settings.animeTheme.enabled) {
+            if (animeTheme.enabled) {
                 AnimeBackdrop(
-                    config = ui.persisted.settings.animeTheme,
+                    config = if (wpPanel.pureMode) animeTheme.copy(scrim = 0f, bubblesEnabled = false, mascotEnabled = false) else animeTheme,
                     dark = darkTheme,
                     modifier = Modifier.matchParentSize(),
                 )
             }
             Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = if (ui.persisted.settings.animeTheme.enabled) Color.Transparent else MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize().alpha(if (wpPanel.pureMode) 0f else 1f),
+                color = if (animeTheme.enabled) Color.Transparent else MaterialTheme.colorScheme.background,
             ) {
             if (!ui.loaded) {
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -273,6 +301,14 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 sportsInitialNoticeId = null
                 libraryInitialTab = 0
                 classroomParams = emptyMap()
+            }
+
+            LaunchedEffect(wpPanel.quickOpen, wpPanel.pureMode) {
+                if (wpPanel.requestFullTheme) {
+                    wpPanel.requestFullTheme = false
+                    resetSubPages()
+                    animeThemeVisible = true
+                }
             }
 
             fun openRouteKey(rawKey: String) {
@@ -858,7 +894,32 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             }
             }
         }
-    }
+    
+            if (wpPanel.quickOpen && animeTheme.enabled && !wpPanel.pureMode) {
+                WallpaperQuickPanelOverlay(
+                    config = animeTheme,
+                    dark = darkTheme,
+                    onChange = { transform -> vm.updateAnimeTheme { transform(it) } },
+                    onEnterPure = {
+                        wpPanel.quickOpen = false
+                        wpPanel.pureMode = true
+                    },
+                    onOpenFullTheme = {
+                        wpPanel.quickOpen = false
+                        wpPanel.requestFullTheme = true
+                    },
+                    onDismiss = { wpPanel.quickOpen = false },
+                )
+            }
+            if (wpPanel.pureMode) {
+                PureWallpaperOverlay(
+                    onPrev = { switchPureWallpaper(-1) },
+                    onNext = { switchPureWallpaper(1) },
+                    onExit = { wpPanel.pureMode = false },
+                )
+            }
+        }
+        }
 }
 
 @Composable
@@ -1103,7 +1164,13 @@ private fun DockBar(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
         shape = RoundedCornerShape(24.dp),
-        color = QmD.card().copy(alpha = if (anime.enabled && LocalQmBackdrop.current) 0.90f else 0.95f),
+        color = if (anime.enabled && LocalQmBackdrop.current) {
+            if (anime.dockFollowOpacity && anime.globalUiOpacity) {
+                QmD.card().copy(alpha = anime.cardOpacity.coerceIn(0.15f, 1f))
+            } else {
+                QmD.card().copy(alpha = 0.95f)
+            }
+        } else QmD.card().copy(alpha = 0.95f),
         shadowElevation = 10.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, QmD.border()),
     ) {
@@ -1134,15 +1201,10 @@ private fun DockBar(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (animeNav) {
-                            val stickerKey = when (index) {
-                                0 -> anime.buttonIcon
-                                1 -> if (anime.buttonIcon == "head_hug") "head_mask" else "head_hug"
-                                2 -> "bubble"
-                                else -> if (anime.buttonIcon == "head_mask") "head_hug" else "head_mask"
-                            }
+                            val stickerKey = animeDockStickerKeys(anime)[index]
                             RimuruSticker(
                                 key = stickerKey,
-                                modifier = Modifier.size(25.dp),
+                                modifier = Modifier.size(if (animeStickerCircleOk(stickerKey)) 25.dp else 28.dp),
                                 circular = animeStickerCircleOk(stickerKey),
                                 contentDescription = entry.label,
                             )
@@ -1150,7 +1212,7 @@ private fun DockBar(
                             Icon(
                                 entry.icon,
                                 contentDescription = entry.label,
-                                tint = if (selected) QmD.card() else QmD.sub(),
+                                tint = if (selected) Color(if (LocalQmDark.current) 0xFF0F1E31 else 0xFFFFFFFF) else QmD.sub(),
                                 modifier = Modifier.size(19.dp),
                             )
                         }
@@ -1158,7 +1220,7 @@ private fun DockBar(
                         Text(
                             entry.label,
                             color = if (selected) {
-                                if (animeNav) QmD.accent() else QmD.card()
+                                if (animeNav) QmD.accent() else Color(if (LocalQmDark.current) 0xFF0F1E31 else 0xFFFFFFFF)
                             } else QmD.sub(),
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1187,9 +1249,9 @@ private fun DockBar(
                 Box(contentAlignment = Alignment.Center) {
                     if (animeNav) {
                         RimuruSticker(
-                            key = if (anime.buttonIcon == "chibi_mask") "chibi_witch" else "chibi_mask",
+                            key = animeDockStickerKeys(anime)[4],
                             modifier = Modifier.size(32.dp),
-                            contentDescription = "萌王主题工坊",
+                            contentDescription = "二次元主题工坊",
                         )
                     } else {
                         Icon(Icons.Rounded.Terminal, contentDescription = "打开服务广场", tint = QmD.accent(), modifier = Modifier.size(19.dp))
