@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,11 +66,12 @@ fun LoginScreen(
     onBack: () -> Unit,
     onSubmit: (String, String, Boolean) -> Unit,
     onOpenWeb: () -> Unit,
+    onOpenWebVpn: () -> Unit = onOpenWeb,
 ) {
     var studentId by rememberSaveable { mutableStateOf(initialId) }
-    var password by remember { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
     var rememberPassword by rememberSaveable { mutableStateOf(false) }
-    var showPassword by remember { mutableStateOf(false) }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
 
     fun submit() {
         if (!loading) onSubmit(studentId, password, rememberPassword)
@@ -168,7 +170,7 @@ fun LoginScreen(
                         onClick = { submit() },
                         enabled = !loading,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login:submit"),
                     ) {
                         if (loading) {
                             CircularProgressIndicator(
@@ -199,7 +201,7 @@ fun LoginScreen(
                             modifier = Modifier.size(18.dp).padding(top = 1.dp),
                         )
                         Text(
-                            "教务系统偶发维护或校外访问限制时，可先用离线演示体验课表、成绩与备份功能；已同步的数据在离线状态下仍可查看。",
+                            "教务系统 jwgl.jxau.edu.cn 仅校园网可直连：校外请先连接学校 WebVPN 或切换校园网 Wi-Fi 后再登录；已同步的数据离线仍可查看。密码仅直传学校服务器。",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
@@ -210,6 +212,11 @@ fun LoginScreen(
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("在浏览器打开网页版教务", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = onOpenWebVpn, enabled = !loading, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("打开学校 WebVPN（校外访问）", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

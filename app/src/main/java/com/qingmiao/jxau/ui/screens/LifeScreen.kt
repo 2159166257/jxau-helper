@@ -135,7 +135,7 @@ private val lifeServices = listOf(
     LifeService("融合门户", "智慧江农办事大厅", "https://portal.jxau.edu.cn/", Icons.Rounded.Apps, Color(0xFF8A72D6)),
     LifeService("教务系统", "课表 · 成绩 · 考试", "https://jwgl.jxau.edu.cn/", Icons.Rounded.School, Color(0xFFD99A2B)),
     LifeService("教务处", "教学通知与校历", "https://jwc.jxau.edu.cn/", Icons.Rounded.Campaign, Color(0xFFE58B5A)),
-    LifeService("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4)),
+    LifeService("WebVPN", "校外访问校内资源", "https://webvpnnew.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4)),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

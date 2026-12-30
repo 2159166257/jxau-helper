@@ -29,8 +29,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "2.27.0"
+        versionCode = 38
+        versionName = "2.28.0"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

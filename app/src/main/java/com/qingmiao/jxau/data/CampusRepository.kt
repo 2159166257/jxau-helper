@@ -119,10 +119,32 @@ class CampusRepository(private val appContext: Context) {
         )
         sessionPassword = password
         val saved = persistCredential(newCredential)
-        return fetchAll(
-            resolvedLogin, previous, id,
-            extraWarnings = if (saved) emptyList() else listOf("登录凭据未能写入系统安全存储，本次会话关闭后可能需要重新登录"),
-        )
+        val extraWarnings = if (saved) emptyList() else listOf("登录凭据未能写入系统安全存储，本次会话关闭后可能需要重新登录")
+        return try {
+            fetchAll(resolvedLogin, previous, id, extraWarnings = extraWarnings)
+        } catch (e: Exception) {
+            // v2.28.0：登录本身已成功且凭据已落盘——首次同步遇到超时、接口维护或会话探测异常时，
+            // 不再把用户挡回登录页；进入 App 保留本地数据并提示稍后下拉刷新。
+            val cleanBase = if (previous.isDemo) {
+                PersistedState(
+                    profile = StudentProfile(studentId = id),
+                    settings = previous.settings.copy(semesterStartDate = ""),
+                    favoriteBuildings = previous.favoriteBuildings,
+                    favoriteRooms = previous.favoriteRooms,
+                )
+            } else {
+                previous.copy(profile = previous.profile.copy(studentId = id))
+            }
+            val tip = e.toUserMessage().take(80)
+            val fallbackWarnings = (extraWarnings + "登录已成功，但首次同步课表暂未完成：$tip。已保留本地数据，可稍后在首页下拉刷新").distinct().take(6)
+            val fallback = cleanBase.copy(isDemo = false, warnings = fallbackWarnings, lastSyncAt = previous.lastSyncAt).withIntegrity()
+            store.save(fallback)
+            runCatching {
+                val label = SyncStatusStore.DEFAULT_LABELS[SyncStatusStore.SOURCE_JW].orEmpty()
+                SyncStatusStore(appContext).recordFailure(SyncStatusStore.SOURCE_JW, label, e.toUserMessage())
+            }
+            SyncOutcome(fallback, fallbackWarnings, upstreamIssue = true)
+        }
     }
 
     /** 内存凭据缺失时从 Keystore 重新加载，保证冷启动后的自动续期与会话复用一致。 */
@@ -208,13 +230,30 @@ class CampusRepository(private val appContext: Context) {
         }
         val effectiveUuid = readyLogin.uuid
         val effectiveCookie = readyLogin.cookie
+        val warnings = extraWarnings.toMutableList()
         val system = try {
             api.getSystemInfo(effectiveUuid, effectiveCookie)
-        } catch (e: JxauApiException) {
-            if (!e.sessionExpired) status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty(), upstreamChanged = e.message.orEmpty().contains("返回了网页"))
-            throw e
+        } catch (e: Exception) {
+            if (e is JxauApiException && e.sessionExpired) {
+                status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty())
+                throw e
+            }
+            // v2.28.0：登录已成功且 Cookie 已持久化，学期接口偶发异常不再把整次登录判为失败，回退缓存/推算学期继续同步
+            status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.message.orEmpty(), upstreamChanged = e.message.orEmpty().contains("返回了网页"))
+            val now = java.time.LocalDate.now()
+            val fallbackXq = if (now.monthValue >= 8) "${now.year}1" else "${now.year - 1}2"
+            val prevSem = previous.semester
+            val fallbackXqFinal = prevSem.currentXq.takeIf { it.length == 5 } ?: fallbackXq
+            warnings += "学期信息暂未取到，已按${prevSem.termName.ifBlank { "推算学期" }}继续同步（稍后可在首页下拉刷新）：${e.message}"
+            SemesterInfo(
+                academicYear = prevSem.academicYear.ifBlank { DateUtils.semesterLabel(fallbackXqFinal).substringBefore("学") },
+                termName = prevSem.termName.ifBlank { DateUtils.semesterLabel(fallbackXqFinal) },
+                currentWeek = prevSem.currentWeek.coerceAtLeast(1),
+                totalWeeks = prevSem.totalWeeks.coerceAtLeast(20),
+                currentXq = fallbackXqFinal,
+                planXq = prevSem.planXq.ifBlank { fallbackXqFinal },
+            )
         }
-        val warnings = extraWarnings.toMutableList()
         var upstreamIssue = false
 
         // 课表是核心数据：上游结构变更或接口异常时回退上次缓存并告警，绝不清空已有课表。
@@ -236,6 +275,12 @@ class CampusRepository(private val appContext: Context) {
                 courses = previous.courses,
                 warning = "课表暂未取到，已回退上次缓存：${e.message}",
             )
+        } catch (e: Exception) {
+            status.recordFailure(SyncStatusStore.SOURCE_JW, jwLabel, e.toUserMessage())
+            CourseMergeOutcome(
+                courses = previous.courses,
+                warning = "课表暂未取到，已回退上次缓存：${e.toUserMessage().take(60)}",
+            )
         }
         if (courseMerge.warning != null) warnings += courseMerge.warning
         if (courseMerge.protectedByFallback && !upstreamIssue) upstreamIssue = true
@@ -246,6 +291,9 @@ class CampusRepository(private val appContext: Context) {
         } catch (e: JxauApiException) {
             if (e.sessionExpired) throw e
             warnings += "个人信息未取到，已使用学号显示"
+            StudentProfile(studentId = username, name = previous.profile.name.takeIf { !previous.isDemo }.orEmpty())
+        } catch (e: Exception) {
+            warnings += "个人信息未取到，已使用学号显示（${e.toUserMessage().take(40)}）"
             StudentProfile(studentId = username, name = previous.profile.name.takeIf { !previous.isDemo }.orEmpty())
         }
 
@@ -260,6 +308,9 @@ class CampusRepository(private val appContext: Context) {
             if (e.sessionExpired) throw e
             warnings += "成绩暂未取到，已回退上次缓存：${e.message}"
             if (!previous.isDemo) previous.grades else emptyList()
+        } catch (e: Exception) {
+            warnings += "成绩暂未取到，已回退上次缓存：${e.toUserMessage().take(60)}"
+            if (!previous.isDemo) previous.grades else emptyList()
         }
 
         val exams = try {
@@ -272,6 +323,9 @@ class CampusRepository(private val appContext: Context) {
         } catch (e: JxauApiException) {
             if (e.sessionExpired) throw e
             warnings += "考试安排暂未取到，已回退上次缓存：${e.message}"
+            if (!previous.isDemo) previous.exams else emptyList()
+        } catch (e: Exception) {
+            warnings += "考试安排暂未取到，已回退上次缓存：${e.toUserMessage().take(60)}"
             if (!previous.isDemo) previous.exams else emptyList()
         }
 

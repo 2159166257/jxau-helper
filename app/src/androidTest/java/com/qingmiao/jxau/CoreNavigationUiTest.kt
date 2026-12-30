@@ -11,8 +11,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 核心页面 UI 自动化回归：将原先依赖模拟器人工截图验收的 welcome → demo → Dock 切换固化为可执行门禁。
- * 使用 Compose Test 语义标签，避免对文案/配色调整产生脆弱依赖。
+ * 核心页面 UI 自动化回归：v2.28.0 起移除了欢迎页「先浏览离线演示」入口，
+ * 改为验证 welcome → 登录页 → 返回欢迎页 的必经登录动线。
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -21,12 +21,8 @@ class CoreNavigationUiTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun welcomeDemoAndDockTabsRender() {
-        composeRule.onNodeWithTag("welcome:demo").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("dock:首页").assertIsDisplayed()
-        composeRule.onNodeWithTag("dock:课表").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("dock:我的").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("dock:首页").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("dock:服务").assertIsDisplayed().performClick()
+    fun welcomeRequiresLoginBeforeEnteringApp() {
+        composeRule.onNodeWithTag("welcome:login").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("login:submit").assertIsDisplayed()
     }
 }

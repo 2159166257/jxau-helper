@@ -2,6 +2,20 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.28.0：登录排障与首次体验修复 · 每次进入自动检测更新并弹窗
+
+`versionCode 38 / versionName 2.28.0`。沿用 v2.5.1–v2.27.0 同一发布签名证书，可直接覆盖安装。
+
+- **登录修复（`JxauApi.kt` / `CampusRepository.kt` / `LoginScreen.kt`）**：
+  - query 提交 `User/UserLoginForCline` 遇到 `Message: "null"`/空或 HTML 响应（疑似 MVC 参数未绑定）时，自动以 form 表单重试一次，明确密码错误不重复提交。
+  - 将 `302 Location: /Main/Index/{uuid}` 正确判定为登录成功并解析 UUID 与 Cookie（修复此前 302 被判为「返回了网页」导致无法登录的核心原因）。
+  - 非校园网/需 WebVPN 场景（HTML 跳转、超时、连接失败、DNS 失败）给出清晰的「校园网 / WebVPN（https://webvpnnew.jxau.edu.cn）」指引；登录页新增 WebVPN 直达按钮。
+  - 登录成功后即使首次课表/成绩同步部分超时，也保留会话与本地数据、仅提示稍后下拉刷新，不判为登录失败。
+- **去掉无需登录入口**：欢迎页移除「先浏览离线演示」按钮（`WelcomeScreen(onLogin)`），进入即登录引导；登录页同样不再提供离线演示旁路。
+- **自动检查更新与弹窗（`AppViewModel.kt` / `QingmiaoApp.kt`）**：每次冷启动进入 App 与每次切回前台（10 秒内去重）自动静默检查 GitHub 最新版本，检测到新版本自动弹出更新对话框（不再受「忽略此版本」抑制）；手动检查无更新仍提示已是最新。
+- **修复 302 下载失败（`UpdateDownloader.kt`）**：关闭 OkHttp 自动重定向，改为手动跟随最多 3 次 HTTPS 跳转（相对/绝对 Location 均支持），解决 GitHub Release 资产跳转对象存储后下载失败；保留大小、SHA-256 与签名证书一致性校验。
+- **验证**：新增 `ReleaseV228Test`（query→form 重试登录、302 直接登录不重试、明确密码错误不重试、HTML 跳转提示 WebVPN、超时/连接失败中文提示、302 链路下载校验、过多跳转拒绝、默认弹窗状态），全量 **245 项 JVM 单测 0 失败**，`lintDebug` 与 `assembleRelease` 构建通过。
+
 ## v2.27.0：全角色二次元主题工坊 2.0（五角色系列壁纸 · 手势交互主壁纸 · 壁纸快捷面板）
 
 `versionCode 37 / versionName 2.27.0`。沿用 v2.5.1–v2.26.0 同一发布签名证书，可直接覆盖安装。

@@ -408,7 +408,7 @@ val DEFAULT_CAMPUS_SERVICES = listOf(
     CampusServiceEntry("教务处", "通知公告与教学安排", "https://jwc.jxau.edu.cn/", "menu", "blue"),
     CampusServiceEntry("学校官网", "校园新闻与官方信息", "https://www.jxau.edu.cn/", "language", "green"),
     CampusServiceEntry("融合门户", "统一身份认证与校内应用", "https://portal.jxau.edu.cn/", "dashboard", "orange"),
-    CampusServiceEntry("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", "vpn", "gold"),
+    CampusServiceEntry("WebVPN", "校外访问校内资源", "https://webvpnnew.jxau.edu.cn/", "vpn", "gold"),
     CampusServiceEntry("图书馆", "馆藏检索与借阅服务", "https://lib.jxau.edu.cn/", "book", "pink"),
     CampusServiceEntry("校园一卡通", "校园卡充值、挂失与官方校园码", "https://www.17wanxiao.com/", "credit_card", "blue"),
 )

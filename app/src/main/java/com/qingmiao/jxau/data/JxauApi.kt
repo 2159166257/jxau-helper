@@ -13,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -39,9 +40,9 @@ private data class RawResponse(
  */
 class JxauApi(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .dns(AlidnsDohDns)
         .build(),
@@ -185,28 +186,64 @@ class JxauApi(
     }
 
     suspend fun login(username: String, password: String): LoginResult = withContext(Dispatchers.IO) {
-        val target = url("User/UserLoginForCline", query = mapOf("username" to username.trim(), "password" to password))
-        val first = rawHttp("POST", target, follow = false)
-        val setCookies = first.setCookies
-        val bodyText = first.body.trim()
-        val isJson = bodyText.startsWith("{")
-        if (isJson) {
-            val root = runCatching { JSONObject(bodyText) }.getOrNull()
-            val success = root != null && (root.optBoolean("success", false) || root.optBoolean("Result", false) || root.optBoolean("Success", false))
-            if (!success) {
-                val rawMessage = root?.let { pick(it, "Message", "message", "Msg") }.orEmpty()
-                throw JxauApiException(rawMessage.ifBlank { "登录未成功：请核对学号与密码，或稍后重试" })
-            }
-        } else if (first.code in listOf(401, 403)) {
-            throw JxauApiException("登录未成功：请核对学号与密码")
+        val u = username.trim()
+        if (u.isBlank() || password.isBlank()) throw JxauApiException("请输入学号和密码")
+        val loginPageUrl = url("User/Login").toString()
+        // 1) 预热登录页会话 Cookie（部分部署校验 ASP.NET_SessionId / 防伪上下文）
+        var preCookie = ""
+        runCatching {
+            val pre = rawHttp("GET", url("User/Login"), referer = base, follow = false)
+            preCookie = mergeCookies("", pre.setCookies)
         }
-        var cookieStr = mergeCookies("", setCookies)
+
+        // 2) 首次按 query 参数提交（兼容旧版教务接口）
+        val queryUrl = url("User/UserLoginForCline", query = mapOf("username" to u, "password" to password))
+        var first = rawHttp("POST", queryUrl, preCookie, referer = loginPageUrl, follow = false)
+        var lastPostUrl: HttpUrl = queryUrl
+        var outcome = parseLoginAttempt(first)
+        var cookieStr = mergeCookies(preCookie, first.setCookies)
+        val firstIsRedirect = first.code in listOf(301, 302, 303, 307, 308)
+
+        // 3) 若疑似参数未绑定（Message 为 null/空 或返回 HTML 页面）而非明确密码错误，则用 form 表单重试一次，避免误判密码错误
+        if (!outcome.success && !firstIsRedirect && (outcome.bindingSuspect || !outcome.isJson)) {
+            val formUrl = url("User/UserLoginForCline")
+            val second = rawHttp(
+                "POST", formUrl, cookieStr, referer = loginPageUrl,
+                form = mapOf("username" to u, "password" to password), follow = false,
+            )
+            lastPostUrl = formUrl
+            val secondOutcome = parseLoginAttempt(second)
+            val secondIsRedirect = second.code in listOf(301, 302, 303, 307, 308)
+            // 第一次失败若是疑似未绑定/非 JSON，采纳第二次的真实结果（无论是成功还是明确的错误文案）；
+            // 若第二次又是非 JSON，但第一次是明确非 JSON，同样记录第二次以展示对应提示。
+            if (secondOutcome.success || secondIsRedirect || outcome.bindingSuspect || !outcome.isJson || first.code in listOf(401, 403)) {
+                first = second
+                outcome = secondOutcome
+                cookieStr = mergeCookies(cookieStr, second.setCookies)
+            }
+        }
+
+        // 教务登录成功常以 302 Location: /Main/Index/{uuid} 返回（body 为空、非 JSON），同样视为登录成功
+        if (!outcome.success && first.code !in listOf(301, 302, 303, 307, 308)) {
+            if (first.code in listOf(401, 403)) throw JxauApiException("登录未成功：请核对学号与密码")
+            if (!outcome.isJson) {
+                val tip = if (outcome.body.contains("WebVPN") || outcome.body.contains("校外")) {
+                    "教务接口返回跳转网页，校外访问请通过学校 WebVPN 登录"
+                } else {
+                    "教务登录接口返回了网页（HTTP ${first.code}），可能正在维护或当前网络受限（教务系统通常仅限校园网直连）"
+                }
+                throw JxauApiException(tip)
+            }
+            throw JxauApiException(outcome.message.ifBlank { "登录未成功：请核对学号与密码，或稍后重试" })
+        }
+
+        cookieStr = mergeCookies(cookieStr, first.setCookies)
         if (cookieStr.isBlank()) throw JxauApiException("登录响应未返回会话 Cookie，请稍后重试")
 
         // 从登录跳转链（302 Location -> /Main/Index/{uuid}）或 HTML 里提取业务 UUID
-        var uuid: String? = extractUuid(first.location) ?: extractUuid(bodyText)
+        var uuid: String? = extractUuid(first.location) ?: extractUuid(outcome.body)
         if (uuid == null) {
-            var cur = first.location?.let { target.resolve(it) } ?: url("Main/Index")
+            var cur = first.location?.let { lastPostUrl.resolve(it) } ?: url("Main/Index")
             for (hop in 0 until 5) {
                 val out = rawHttp("GET", cur, cookieStr, referer = base, follow = false)
                 cookieStr = mergeCookies(cookieStr, out.setCookies)
@@ -221,6 +258,25 @@ class JxauApi(
         }
         val cookieName = cookieStr.substringBefore('=').trim()
         LoginResult(cookie = cookieStr, cookieName = cookieName, uuid = uuid.orEmpty())
+    }
+
+    private class LoginAttempt(
+        val success: Boolean,
+        val message: String,
+        val isJson: Boolean,
+        val bindingSuspect: Boolean,
+        val body: String,
+    )
+
+    private fun parseLoginAttempt(resp: HttpOut): LoginAttempt {
+        val bodyText = resp.body.trim()
+        val isJson = bodyText.startsWith("{")
+        if (!isJson) return LoginAttempt(false, "", isJson = false, bindingSuspect = true, body = bodyText)
+        val root = runCatching { JSONObject(bodyText) }.getOrNull()
+        val success = root != null && (root.optBoolean("success", false) || root.optBoolean("Result", false) || root.optBoolean("Success", false))
+        val rawMessage = root?.let { pick(it, "Message", "message", "Msg") }.orEmpty()
+        val bindingSuspect = rawMessage.isBlank() || rawMessage.equals("null", true) || rawMessage.contains("对象") || rawMessage.contains("参数")
+        return LoginAttempt(success, rawMessage, isJson = true, bindingSuspect = bindingSuspect, body = bodyText)
     }
 
     /** 供已登录会话解析 UUID（含旧版本存储的 Credential 升级）。 */
@@ -693,9 +749,10 @@ class JxauApi(
 
 fun Throwable.toUserMessage(): String = when (this) {
     is JxauApiException -> message ?: "教务系统请求失败"
-    is SocketTimeoutException -> "连接教务系统超时，请检查网络后重试"
-    is UnknownHostException -> "无法连接教务系统，请检查网络是否可用"
-    is SSLException -> "与教务系统建立安全连接失败，请稍后重试"
+    is SocketTimeoutException -> "连接教务系统超时：教务系统（jwgl.jxau.edu.cn）通常仅限校园网直连。请连接校园网 Wi-Fi 后重试；若在校外/使用流量，请先访问学校 WebVPN（webvpnnew.jxau.edu.cn）或切换至校园网。"
+    is ConnectException -> "无法连接教务服务器：教务系统通常仅限校园网访问。请切换至校园网 Wi-Fi 重试，或在校外先通过学校 WebVPN（webvpnnew.jxau.edu.cn）访问。"
+    is UnknownHostException -> "无法解析教务服务器地址：请检查网络连接或 DNS 设置后重试"
+    is SSLException -> "与教务系统建立安全连接失败，请检查网络代理或稍后重试"
     is IOException -> "网络异常：${message?.take(80) ?: "请检查网络后重试"}"
     else -> message?.take(120)?.ifBlank { "操作失败，请稍后重试" } ?: "操作失败，请稍后重试"
 }

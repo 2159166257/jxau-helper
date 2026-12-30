@@ -135,7 +135,7 @@ private fun buildServiceEntries(state: PersistedState): List<ServiceEntry> = lis
     ServiceEntry("url:https://jwgl.jxau.edu.cn/", "教务系统", "课表 · 成绩 · 选课", Icons.Rounded.School, "AFFAIRS", "网页"),
     ServiceEntry("url:https://jwc.jxau.edu.cn/", "教务处", "通知公告与教学安排", Icons.Rounded.Language, "AFFAIRS", "网页"),
     ServiceEntry("url:https://www.jxau.edu.cn/", "学校官网", "江农新闻与学校概况", Icons.Rounded.Language, "AFFAIRS", "网页"),
-    ServiceEntry("url:https://webvpn.jxau.edu.cn/", "WebVPN", "校外访问校内资源", Icons.Rounded.Lock, "AFFAIRS", "网页"),
+    ServiceEntry("url:https://webvpnnew.jxau.edu.cn/", "WebVPN", "校外访问校内资源", Icons.Rounded.Lock, "AFFAIRS", "网页"),
     ServiceEntry("backup", "备份与恢复", "本地快照 · 导出导入", Icons.Rounded.Backup, "SYSTEM", "本地"),
     ServiceEntry("mine", "外观与主题", "明暗模式与强调色", Icons.Rounded.Palette, "SYSTEM", "设置"),
     ServiceEntry("mine", "应用更新", "检查新版本与安装", Icons.Rounded.SystemUpdate, "SYSTEM", "更新"),

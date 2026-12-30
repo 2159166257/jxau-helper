@@ -4,8 +4,22 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业、考试倒计时、本地乐跑、校园卡账本、考证日历、校园黄页、多课表档案与萌王二次元主题工坊。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.27.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.28.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.28.0：登录排障与首次体验修复 · 每次进入自动检测更新并弹窗
+
+`versionCode 38 / versionName 2.28.0`。沿用 v2.5.1 起不变的发布签名证书，可直接覆盖安装。
+
+- **修复首次登录无法登录（`JxauApi.kt` / `CampusRepository.kt`）**：
+  - 兼容教务 `User/UserLoginForCline` 两种参数绑定方式：query 提交若返回疑似参数未绑定（`Message` 为 `"null"`/空）或非 JSON 页面，自动改用 form 表单重试一次；明确密码错误不会重复提交。
+  - 正确把教务登录成功返回的 `302 Location: /Main/Index/{uuid}` 识别为成功（此前被当作非 JSON 网页错误误报「教务返回了网页」），并从跳转链提取 UUID 与会话 Cookie。
+  - 登录响应遇到登录页 HTML / 校内门户拦截时提示「校外请通过 WebVPN（webvpnnew.jxau.edu.cn）或连接校园网访问」；`SocketTimeoutException` / `ConnectException` / `UnknownHostException` 也明确提示检查校园网或 WebVPN，不再只显示生硬的网络异常。
+  - 登录成功即建立教务会话：首次全量同步若个别接口超时/异常，保留已登录会话与本地缓存数据并给出提示，不再整页报登录失败或退回演示模式。
+- **移除「无需登录 / 离线演示」入口（`WelcomeScreen.kt` / `QingmiaoApp.kt`）**：欢迎页只保留「教务账号登录」主按钮与 WebVPN 入口；进入 App 不再提供先浏览离线演示按钮（保留已有历史会话/缓存不受影响）。
+- **每次进入 App 自动检测更新 + 检测到新版本自动弹窗 + 修复 302 下载失败（`QingmiaoApp.kt` / `AppViewModel.kt` / `UpdateDownloader.kt`）**：
+  - 冷启动进入 App（含欢迎页、登录页、主界面）与每次切回 App 前台（10 秒内连续回调去重）都会自动静默检测 GitHub 最新 Release；一旦检测到新版本**立即自动弹出更新对话框**（不再因「忽略此版本」而静默）。
+  - 修复 GitHub Releases 下载地址 302 跳转到对象存储时下载失败/被误判的问题：`UpdateDownloader` 改为手动安全跟随跳转（最多 3 跳，逐跳强制 HTTPS 校验），下载后严格核对大小与 SHA-256 并校验安装包签名一致。
 
 ## v2.27.0：全角色二次元主题工坊 2.0（五角色系列壁纸 · 手势交互主壁纸 · 壁纸快捷面板）
 

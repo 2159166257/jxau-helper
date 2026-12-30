@@ -250,7 +250,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             UiState(loaded = true)
         }
-        if (saved != null && saved.settings.autoUpdateEnabled) {
+        if (saved?.settings?.autoUpdateEnabled ?: true) {
+            // v2.28.0：每次进入 App 都检测更新（含首次安装未登录的欢迎页），发现新版本自动弹窗
             viewModelScope.launch { performUpdateCheck(manual = false) }
         }
         if (saved != null && repo.hasSavedCredential()) {
@@ -354,6 +355,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         loginError = null,
                         notice = if (outcome.warnings.isEmpty()) {
                             "同步完成：${outcome.state.courses.size} 条课程记录已更新"
+                        } else if (outcome.state.courses.isEmpty()) {
+                            "登录成功，已建立教务会话；首次数据同步未完成，可稍后在首页下拉刷新重试"
                         } else {
                             "同步完成，另有 ${outcome.warnings.size} 项提示可在「我的」查看"
                         },
@@ -921,23 +924,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { performUpdateCheck(manual = true) }
     }
 
+    private var lastAutoCheckAt = 0L
+
+    /** 每次进入 App（回前台）都自动检测更新：仅对 10 秒内的连续生命周期回调去重，避免重复并发请求。 */
+    fun onAppForeground() {
+        val now = System.currentTimeMillis()
+        if (now - lastAutoCheckAt < 10 * 1000L) return
+        if (!_ui.value.persisted.settings.autoUpdateEnabled) return
+        if (_ui.value.update.checking || _ui.value.update.downloading) return
+        viewModelScope.launch { performUpdateCheck(manual = false) }
+    }
+
+    fun dismissUpdateDialog() {
+        _ui.update { it.copy(update = it.update.copy(dialogVisible = false)) }
+    }
+
     private suspend fun performUpdateCheck(manual: Boolean) {
         val url = _ui.value.persisted.settings.updateManifestUrl.trim().ifBlank { DEFAULT_UPDATE_MANIFEST_URL }
-        if (_ui.value.update.checking) return
+        if (_ui.value.update.checking || _ui.value.update.downloading) return
+        if (!manual) lastAutoCheckAt = System.currentTimeMillis()
         _ui.update { it.copy(update = it.update.copy(checking = true, message = null)) }
         try {
             val manifest = withContext(Dispatchers.IO) { updateManager.check(url) }
             val newer = isUpdateNewer(manifest, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
-            val skipped = manifest.versionCode != null && manifest.versionCode == _ui.value.persisted.settings.skippedVersionCode
-            if (!manual && (!newer || skipped)) {
+            if (newer) {
+                // 发现新版本：无论是启动自动检查、前台恢复检查还是手动检查，都直接弹出全局更新对话框
+                _ui.update {
+                    it.copy(update = UpdateUiState(manifest = manifest, newer = true, checking = false, message = null, dialogVisible = true))
+                }
+                return
+            }
+            if (!manual) {
                 _ui.update { it.copy(update = UpdateUiState()) }
                 return
             }
             _ui.update {
-                it.copy(update = UpdateUiState(manifest = manifest, newer = newer, checking = false, message = if (newer) null else "当前已是最新版本 v${BuildConfig.VERSION_NAME}"))
+                it.copy(update = UpdateUiState(manifest = manifest, newer = false, checking = false, message = "当前已是最新版本 v${BuildConfig.VERSION_NAME}"))
             }
         } catch (e: Exception) {
-            _ui.update { it.copy(update = UpdateUiState(checking = false, message = "检查更新失败：${e.message?.take(120) ?: "网络异常"}")) }
+            _ui.update {
+                val tip = "检查更新失败：${e.message?.take(120) ?: "网络异常"}"
+                it.copy(update = it.update.copy(checking = false, message = tip))
+            }
         }
     }
 

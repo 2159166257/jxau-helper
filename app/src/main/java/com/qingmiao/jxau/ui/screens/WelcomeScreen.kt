@@ -24,7 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +39,7 @@ import com.qingmiao.jxau.ui.components.BrandMark
 
 /** 江农helper 欢迎页：暖白留白、低饱和松绿、只保留三项关键能力。 */
 @Composable
-fun WelcomeScreen(onLogin: () -> Unit, onDemo: () -> Unit) {
+fun WelcomeScreen(onLogin: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxSize().background(scheme.background).statusBarsPadding().navigationBarsPadding()
@@ -76,20 +75,13 @@ fun WelcomeScreen(onLogin: () -> Unit, onDemo: () -> Unit) {
         Spacer(Modifier.height(32.dp))
         Button(
             onClick = onLogin,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("welcome:login"),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
         ) { Text("登录教务，同步课表", fontSize = 15.sp, fontWeight = FontWeight.Medium) }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = onDemo,
-            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("welcome:demo"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onBackground),
-        ) { Text("先浏览离线演示", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
         Spacer(Modifier.height(20.dp))
         Text(
-            "账号只用于本机直连 jwgl.jxau.edu.cn\n不经过第三方服务器 · 卸载应用即清除本机数据",
+            "账号只用于本机直连 jwgl.jxau.edu.cn\n校外可先通过学校 WebVPN 访问 · 不经过第三方服务器 · 卸载应用即清除本机数据",
             color = scheme.onSurfaceVariant.copy(alpha = 0.78f),
             fontSize = 11.sp,
             lineHeight = 18.sp,

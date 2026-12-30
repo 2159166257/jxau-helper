@@ -124,7 +124,7 @@ private val campusServices = listOf(
     CampusService("教务处", "通知公告 · 教学安排", "https://jwc.jxau.edu.cn/", Icons.Rounded.Campaign, Color(0xFFD99A2B), "menu", "blue"),
     CampusService("学校官网", "江农新闻 · 学校概况", "https://www.jxau.edu.cn/", Icons.Rounded.Public, Color(0xFF4C8FD9), "language", "green"),
     CampusService("融合门户", "办事大厅 · 智慧江农", "https://portal.jxau.edu.cn/", Icons.Rounded.Apps, Color(0xFF8A72D6), "dashboard", "orange"),
-    CampusService("WebVPN", "校外访问校内资源", "https://webvpn.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4), "vpn", "gold"),
+    CampusService("WebVPN", "校外访问校内资源", "https://webvpnnew.jxau.edu.cn/", Icons.Rounded.Lock, Color(0xFF3AAEA4), "vpn", "gold"),
     CampusService("图书馆", "借阅 · 座位预约 · 电子资源", "https://lib.jxau.edu.cn/", Icons.Rounded.School, Color(0xFF2D8F6B), "book", "pink"),
 )
 
@@ -577,7 +577,7 @@ fun MineScreen(
                         }
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("每天首次启动自动检查", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            Text("每次进入应用自动检查更新，发现新版本自动弹窗", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                             Switch(checked = state.settings.autoUpdateEnabled, onCheckedChange = onSetAutoUpdate)
                         }
                         update.message?.let { msg ->

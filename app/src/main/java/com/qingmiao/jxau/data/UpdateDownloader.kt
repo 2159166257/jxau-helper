@@ -73,61 +73,69 @@ object UpdateDownloader {
         // 只保留当前待安装包，避免旧版本 APK 残留在缓存目录。
         dir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk", true) }?.forEach { it.delete() }
         val out = targetFile(dir, manifest)
-        val req = Request.Builder().url(url).header("User-Agent", "JiangnongHelper").build()
-        client.newCall(req).execute().use { resp ->
+        val downloadClient = client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        var curUrl = url
+        var hops = 0
+        while (true) {
+            val req = Request.Builder().url(curUrl).header("User-Agent", "JiangnongHelper").build()
+            val resp = downloadClient.newCall(req).execute()
             if (resp.isRedirect) {
-                require(maxRedirects > 0) { "安装包下载重定向次数过多" }
+                val code = resp.code
                 val location = resp.header("Location")?.trim().orEmpty()
+                resp.close()
+                require(hops < maxRedirects) { "安装包下载重定向次数过多" }
                 require(location.isNotBlank()) { "安装包下载重定向缺少 Location" }
                 val resolved = resp.request.url.resolve(location)?.toString().orEmpty()
-                requireAllowedUrl(resolved, "更新下载地址", allowLoopbackHttp)
-                // 重定向目标同样必须为 HTTPS（或单测 loopback），且最终清单哈希仍会对整包生效；
-                // 此处不做递归请求，仅校验并交回调用方按新 URL 发起，避免测试客户端自动跟随重定向。
-                requireAllowedUrl(resolved, "更新下载地址", allowLoopbackHttp)
-                require(maxRedirects > 0) { "安装包下载重定向次数过多" }
-                throw IllegalArgumentException("更新下载地址发生重定向，已拒绝下载")
+                curUrl = requireAllowedUrl(resolved, "更新下载地址", allowLoopbackHttp)
+                hops++
+                continue
             }
-            if (!resp.isSuccessful) throw IllegalArgumentException("下载失败：HTTP ${resp.code}")
-            val body = resp.body ?: throw IllegalArgumentException("下载响应为空")
-            val total = body.contentLength().takeIf { it > 0 } ?: manifest.size
-            if (total > MAX_APK_BYTES) throw IllegalArgumentException("安装包大小超过 200 MB 上限，已拒绝下载")
-            val digest = MessageDigest.getInstance("SHA-256")
-            var done = 0L
-            var lastPercent = -1
-            try {
-                body.byteStream().use { input ->
-                    FileOutputStream(out).use { fos ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            done += n
-                            if (done > MAX_APK_BYTES) {
-                                out.delete()
-                                throw IllegalArgumentException("安装包大小超过 200 MB 上限，已拒绝下载")
+            resp.use { r ->
+                if (!r.isSuccessful) throw IllegalArgumentException("下载失败：HTTP ${r.code}")
+                val body = r.body ?: throw IllegalArgumentException("下载响应为空")
+                val total = body.contentLength().takeIf { it > 0 } ?: manifest.size
+                if (total > MAX_APK_BYTES) throw IllegalArgumentException("安装包大小超过 200 MB 上限，已拒绝下载")
+                val digest = MessageDigest.getInstance("SHA-256")
+                var done = 0L
+                var lastPercent = -1
+                try {
+                    body.byteStream().use { input ->
+                        FileOutputStream(out).use { fos ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                done += n
+                                if (done > MAX_APK_BYTES) {
+                                    out.delete()
+                                    throw IllegalArgumentException("安装包大小超过 200 MB 上限，已拒绝下载")
+                                }
+                                fos.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                val p = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
+                                if (p != lastPercent) { lastPercent = p; onProgress(p) }
                             }
-                            fos.write(buf, 0, n)
-                            digest.update(buf, 0, n)
-                            val p = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
-                            if (p != lastPercent) { lastPercent = p; onProgress(p) }
                         }
                     }
+                } catch (t: Throwable) {
+                    out.delete()
+                    throw t
                 }
-            } catch (t: Throwable) {
-                out.delete()
-                throw t
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                if (manifest.size > 0L && done != manifest.size) {
+                    out.delete()
+                    throw IllegalArgumentException("安装包大小与更新清单不一致，已删除下载文件")
+                }
+                if (!hash.equals(expected, true)) {
+                    out.delete()
+                    throw IllegalArgumentException("安装包 SHA-256 校验失败，已删除下载文件")
+                }
+                onProgress(100)
+                return out
             }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (manifest.size > 0L && done != manifest.size) {
-                out.delete()
-                throw IllegalArgumentException("安装包大小与更新清单不一致，已删除下载文件")
-            }
-            if (!hash.equals(expected, true)) {
-                out.delete()
-                throw IllegalArgumentException("安装包 SHA-256 校验失败，已删除下载文件")
-            }
-            onProgress(100)
-            return out
         }
     }
 }

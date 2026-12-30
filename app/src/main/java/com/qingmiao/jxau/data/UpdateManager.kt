@@ -22,6 +22,8 @@ data class UpdateUiState(
     val downloading: Boolean = false,
     val progress: Int = 0,
     val downloadedApk: String? = null,
+    /** 发现新版本时是否弹出全局更新对话框（v2.28.0 新增，关闭弹窗后下载进度与已下载包仍保留）。 */
+    val dialogVisible: Boolean = false,
 )
 
 class UpdateManager {

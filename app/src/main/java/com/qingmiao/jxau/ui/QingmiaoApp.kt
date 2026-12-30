@@ -40,6 +40,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -147,6 +148,14 @@ private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
 @Composable
 fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> Unit = {}) {
     val ui by vm.ui.collectAsState()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.onAppForeground()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (ui.persisted.settings.darkMode) {
         "dark" -> true
@@ -417,12 +426,14 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenWeb = {
                             runCatching { uriHandler.openUri("https://jwgl.jxau.edu.cn/") }
                         },
+                        onOpenWebVpn = {
+                            runCatching { uriHandler.openUri("https://webvpnnew.jxau.edu.cn/") }
+                        },
                     )
                 }
                 ui.onboarding -> {
                     WelcomeScreen(
                         onLogin = vm::openLogin,
-                        onDemo = vm::enterDemo,
                     )
                 }
                 animeThemeVisible -> {
@@ -895,6 +906,14 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             }
         }
     
+            if (ui.update.dialogVisible && ui.update.manifest != null && ui.update.newer) {
+                com.qingmiao.jxau.ui.components.UpdateDialog(
+                    update = ui.update,
+                    onDismiss = vm::dismissUpdateDialog,
+                    onDownload = vm::downloadUpdate,
+                    onInstall = vm::installDownloadedUpdate,
+                )
+            }
             if (wpPanel.quickOpen && animeTheme.enabled && !wpPanel.pureMode) {
                 WallpaperQuickPanelOverlay(
                     config = animeTheme,
