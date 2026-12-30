@@ -73,8 +73,11 @@ import com.qingmiao.jxau.data.computeGradeStats
 import com.qingmiao.jxau.data.computeLifeSummary
 import com.qingmiao.jxau.data.computeTodoSummary
 import com.qingmiao.jxau.data.countdownDays
+import com.qingmiao.jxau.data.animePaletteOf
+import com.qingmiao.jxau.ui.components.RimuruSticker
 import com.qingmiao.jxau.ui.components.Dot
 import com.qingmiao.jxau.ui.components.QmCard
+import com.qingmiao.jxau.ui.theme.LocalQmAnime
 import com.qingmiao.jxau.ui.theme.QmD
 import com.qingmiao.jxau.ui.theme.QmMono
 import kotlinx.coroutines.delay
@@ -90,6 +93,58 @@ private const val LIVE_UPCOMING = 0
 private const val LIVE_ONGOING = 1
 private const val LIVE_ENDED = 2
 private const val LIVE_UNKNOWN = 3
+
+@Composable
+private fun HomeAnimeBanner(paletteKey: String, mascot: String, onClick: () -> Unit) {
+    val palette = animePaletteOf(paletteKey)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(QmD.accentBg(), QmD.card().copy(alpha = 0.92f), QmD.accentBg().copy(alpha = 0.75f)),
+                    ),
+                )
+                .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Surface(shape = RoundedCornerShape(50), color = QmD.accent()) {
+                    Text(
+                        "萌王利姆路 · ${palette.label}",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                Text("今天也要加油哦，利姆路！", color = QmD.ink(), fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "换壁纸 · 配色 · 按键图案 · 看板娘  →",
+                    color = QmD.accent(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            RimuruSticker(
+                key = mascot,
+                modifier = Modifier.size(width = 76.dp, height = 78.dp),
+                contentDescription = "萌王利姆路看板娘",
+            )
+        }
+    }
+}
 
 private data class LiveCourse(
     val course: Course,
@@ -134,6 +189,7 @@ fun HomeScreen(
     onOpenHolidayAdjust: () -> Unit = onOpenServices,
     onOpenSportsNotice: () -> Unit = onOpenServices,
     onOpenCreditAudit: () -> Unit = onOpenServices,
+    onOpenAnimeTheme: () -> Unit = {},
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -184,6 +240,7 @@ fun HomeScreen(
         }.minByOrNull { it.second }
     }
 
+    val animeCfg = LocalQmAnime.current
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(QmD.paper()),
         contentPadding = PaddingValues(bottom = 110.dp),
@@ -198,6 +255,15 @@ fun HomeScreen(
         }
         item(key = "cmdbar") {
             HomeCommandBar(onClick = onOpenSearch)
+        }
+        if (animeCfg.enabled && animeCfg.homeBannerEnabled) {
+            item(key = "anime_banner") {
+                HomeAnimeBanner(
+                    paletteKey = animeCfg.palette,
+                    mascot = animeCfg.mascot,
+                    onClick = onOpenAnimeTheme,
+                )
+            }
         }
         item(key = "clock_card") {
             ClockInstrumentCard(

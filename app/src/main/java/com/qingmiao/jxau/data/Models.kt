@@ -441,6 +441,8 @@ data class AppSettings(
     /** v2.20.0 新增 period / library / sport 开关一次性迁移标记。 */
     val alertKindsV220Migrated: Boolean = true,
     val alertKindsV224Migrated: Boolean = true,
+    /** v2.26.0 新增：二次元主题「萌王利姆路」配置（默认关闭，兼容所有旧备份）。 */
+    val animeTheme: AnimeThemeConfig = AnimeThemeConfig(),
 ) {
     /** 老版本默认关闭自动检查；未显式设置过开关的老用户按新默认开启，用户手动关闭后保持关闭。 */
     val autoUpdateEnabled: Boolean get() = if (autoUpdateConfigured) autoUpdateCheck else true
@@ -471,6 +473,7 @@ data class AppSettings(
         .put("alertKindsV219Migrated", alertKindsV219Migrated)
         .put("alertKindsV220Migrated", alertKindsV220Migrated)
         .put("alertKindsV224Migrated", alertKindsV224Migrated)
+        .put("animeTheme", animeTheme.toJson())
 
     companion object {
         fun fromJson(o: JSONObject?): AppSettings {
@@ -525,6 +528,7 @@ data class AppSettings(
                 alertKindsV219Migrated = true, // 迁移执行后统一标记为已迁移（o 为 null 的新装场景同样为 true）
                 alertKindsV220Migrated = true,
                 alertKindsV224Migrated = true,
+                animeTheme = AnimeThemeConfig.fromJson(o?.optJSONObject("animeTheme")),
             )
         }
     }

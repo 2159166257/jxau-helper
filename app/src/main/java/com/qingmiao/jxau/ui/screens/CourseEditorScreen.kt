@@ -60,6 +60,7 @@ import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.theme.COURSE_COLOR_COUNT
 import com.qingmiao.jxau.ui.theme.courseColor
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 
 @Composable
 fun CourseEditorScreen(
@@ -124,7 +125,7 @@ fun CourseEditorScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .qmAnimePageBackground()
             .imePadding(),
     ) {
         PageHero(

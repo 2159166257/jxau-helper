@@ -49,6 +49,7 @@ import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 import com.qingmiao.jxau.ui.theme.QmMono
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -77,7 +78,7 @@ fun ExamsScreen(
     val unscheduled = upcoming.filter { DateUtils.examStartDateTime(it) == null }
     val nextExam = scheduled.firstOrNull()
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero(
             title = "考试安排",
             subtitle = if (state.isDemo) "演示数据 · 下一场考试倒计时"

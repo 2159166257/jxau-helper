@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.R
 import com.qingmiao.jxau.ui.theme.QmBrand
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.LocalQmAnime
+import com.qingmiao.jxau.ui.theme.LocalQmBackdrop
+import com.qingmiao.jxau.ui.theme.LocalQmDark
 import com.qingmiao.jxau.ui.theme.heroBrush
 
 @Composable
@@ -59,19 +62,38 @@ fun BrandMark(size: Dp = 44.dp, modifier: Modifier = Modifier) {
 fun QmCard(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(20.dp),
-    color: Color = QmD.card(),
+    color: Color = Color.Unspecified,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    val anime = LocalQmAnime.current
+    val backdrop = LocalQmBackdrop.current
+    val style = if (anime.enabled) anime.cardStyle else "clean"
+    val isDefaultShape = shape == RoundedCornerShape(20.dp)
+    val resolvedShape = when {
+        anime.enabled && isDefaultShape && style == "jelly" -> RoundedCornerShape(26.dp)
+        anime.enabled && isDefaultShape && style == "glass" -> RoundedCornerShape(22.dp)
+        else -> shape
+    }
+    val resolvedColor = if (color != Color.Unspecified) color else when {
+        !anime.enabled || style == "clean" -> QmD.card()
+        backdrop -> QmD.card().copy(alpha = anime.cardOpacity.coerceIn(0.55f, 1.0f))
+        else -> QmD.card()
+    }
+    val resolvedBorder = if (anime.enabled && style == "jelly") {
+        BorderStroke(1.4.dp, QmD.accentLine())
+    } else {
+        BorderStroke(1.dp, QmD.border())
+    }
     val interaction = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Surface(
         modifier = modifier.then(interaction),
-        shape = shape,
-        color = color,
-        shadowElevation = 0.dp,
+        shape = resolvedShape,
+        color = resolvedColor,
+        shadowElevation = if (anime.enabled && style == "glass") 2.dp else 0.dp,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, QmD.border()),
+        border = resolvedBorder,
     ) {
         Box(Modifier.padding(contentPadding)) { content() }
     }
@@ -144,7 +166,7 @@ fun PageHero(
             if (onBack != null) {
                 Surface(
                     onClick = onBack,
-                    shape = RoundedCornerShape(11.dp),
+                    shape = if (LocalQmAnime.current.enabled) RoundedCornerShape(50) else RoundedCornerShape(11.dp),
                     color = QmD.card(),
                     border = BorderStroke(1.dp, QmD.border()),
                     modifier = Modifier.size(34.dp),
@@ -193,7 +215,7 @@ fun HeroIconButton(icon: ImageVector, contentDescription: String, onClick: () ->
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(11.dp),
+        shape = if (LocalQmAnime.current.enabled) RoundedCornerShape(50) else RoundedCornerShape(11.dp),
         color = QmD.card(),
         contentColor = QmD.ink(),
         border = BorderStroke(1.dp, QmD.border()),

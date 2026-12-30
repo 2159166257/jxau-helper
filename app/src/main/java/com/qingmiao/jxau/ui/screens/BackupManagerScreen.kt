@@ -45,6 +45,7 @@ import com.qingmiao.jxau.data.backupTriggerLabel
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 
 @Composable
 fun BackupManagerScreen(
@@ -59,7 +60,7 @@ fun BackupManagerScreen(
     val snapshots = remember(refresh) { loadBackups() }
     var pendingRestore by remember { mutableStateOf<BackupSnapshot?>(null) }
     val diffText = remember(pendingRestore) { pendingRestore?.let(restoreDiff).orEmpty() }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero("备份管理", "自动保留最近 3 份每日/同步快照；恢复前会再保留一份保护快照", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
             Button(onClick = { onCreate(); refresh++ }, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {

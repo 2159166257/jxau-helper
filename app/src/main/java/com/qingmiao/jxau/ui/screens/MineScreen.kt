@@ -106,10 +106,13 @@ import com.qingmiao.jxau.data.PeriodTime
 import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.StudentProfile
 import com.qingmiao.jxau.data.UpdateUiState
+import com.qingmiao.jxau.data.animePaletteOf
+import com.qingmiao.jxau.ui.components.RimuruSticker
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 import com.qingmiao.jxau.ui.theme.QmMono
 import java.time.LocalDate
 import java.io.ByteArrayOutputStream
@@ -150,6 +153,7 @@ fun MineScreen(
     onSyncCalendar: () -> Unit = {},
     onOpenEncryptedBackup: (String, String?) -> Unit,
     onSetAccent: (String) -> Unit,
+    onOpenAnimeTheme: () -> Unit = {},
     onSaveCustomServices: (List<CampusServiceEntry>) -> Unit = {},
     onResetCustomServices: () -> Unit = {},
     onSetAlertKind: (String, Boolean) -> Unit = { _, _ -> },
@@ -211,7 +215,7 @@ fun MineScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize().qmAnimePageBackground()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp),
@@ -325,6 +329,60 @@ fun MineScreen(
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                }
+            }
+            item(key = "anime_theme_entry") {
+                val animeCfg = state.settings.animeTheme
+                val palette = animePaletteOf(animeCfg.palette)
+                QmCard(
+                    modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = onOpenAnimeTheme,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                        listOf(Color(palette.swatch), Color(palette.swatch2)),
+                                    ),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RimuruSticker(
+                                key = "chibi_mask",
+                                modifier = Modifier.size(52.dp),
+                                contentDescription = "萌王利姆路",
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("萌王利姆路 · 二次元主题", color = QmD.ink(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                Spacer(Modifier.width(6.dp))
+                                Surface(shape = RoundedCornerShape(50), color = QmD.accentBg()) {
+                                    Text(
+                                        if (animeCfg.enabled) "已开启" else "NEW",
+                                        color = QmD.accent(),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (animeCfg.enabled) "当前：${palette.label} · 点我进入主题工坊微调"
+                                else "蓝发萌王壁纸 + 5 套配色 + 16 款 Q 版按键图案 + 看板娘",
+                                color = QmD.sub(),
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = QmD.accent())
                     }
                 }
             }

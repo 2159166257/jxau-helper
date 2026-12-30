@@ -58,6 +58,7 @@ import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
 import org.json.JSONArray
 import org.json.JSONObject
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 
 private fun decodeFriendText(text: String): SharePayload {
     val t = text.trim()
@@ -104,7 +105,7 @@ fun FriendsScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero("好友课表", "分享课表，自动寻找共同空闲时间 · 第 $week 周", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
             QmCard(Modifier.fillMaxWidth()) {

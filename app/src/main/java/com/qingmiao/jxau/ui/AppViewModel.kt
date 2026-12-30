@@ -592,6 +592,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** v2.26.0 二次元主题（萌王利姆路）：配置随设置统一持久化，支持随时开启/关闭与分项微调。 */
+    fun updateAnimeTheme(notice: String = "", transform: (com.qingmiao.jxau.data.AnimeThemeConfig) -> com.qingmiao.jxau.data.AnimeThemeConfig) {
+        _ui.update { state ->
+            val next = transform(state.persisted.settings.animeTheme)
+            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(animeTheme = next))
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = notice.ifBlank { state.notice })
+        }
+    }
+
+    /** 一键启用/停用二次元主题（首次启用默认选苍蓝配色 + 榻榻米双史莱姆背景）。 */
+    fun setAnimeThemeEnabled(enabled: Boolean) {
+        updateAnimeTheme(
+            notice = if (enabled) "萌王利姆路主题已开启" else "已恢复经典外观",
+        ) { it.copy(enabled = enabled) }
+    }
+
     /** 保存个人主页自定义：仅更新展示与隐私开关，不触碰教务原始字段，也不清空本机其他数据。 */
     fun saveProfile(profile: com.qingmiao.jxau.data.StudentProfile, notice: String = "个人资料已保存") {
         _ui.update { state ->

@@ -49,6 +49,7 @@ import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 import com.qingmiao.jxau.ui.theme.QmMono
 import java.util.Locale
 
@@ -72,7 +73,7 @@ fun UJingScreen(
 ) {
     var code by remember { mutableStateOf("") }
     var qrInput by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero(
             title = "U净洗衣",
             subtitle = if (state.loggedIn) "${state.subjectName.ifBlank { "江西农业大学" }} · ${state.nickname}" else "江农校区门店 · 扫码查机 / 空闲与价格",

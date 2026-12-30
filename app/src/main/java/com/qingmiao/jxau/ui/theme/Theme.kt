@@ -1,23 +1,42 @@
 package com.qingmiao.jxau.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingmiao.jxau.data.AnimeThemeConfig
+import com.qingmiao.jxau.data.animePaletteOf
 
 /** 方案 D「清透仪器舱」设计系统 —— 纸白 / 石墨黑 / 电光靛蓝 / 等宽数字仪表。 */
 
 val LocalQmDark = staticCompositionLocalOf { false }
 val LocalQmAccent = staticCompositionLocalOf { accentPalette("indigo", false) }
+/** v2.26.0：全局二次元主题配置（默认关闭）。 */
+val LocalQmAnime = staticCompositionLocalOf { AnimeThemeConfig() }
+/** 全屏二次元壁纸是否正在绘制；为 true 时页面底色/主表面透明以透出壁纸。 */
+val LocalQmBackdrop = staticCompositionLocalOf { false }
+
+/** 当前主题主色三元组（主色 / 柔和容器色 / 主色边缘线），供装饰组件取用。 */
+@Composable
+fun animeAccentPrimary(): Color {
+    val cfg = LocalQmAnime.current
+    val p = animePaletteOf(cfg.palette)
+    return Color(if (LocalQmDark.current) p.darkPrimary else p.lightPrimary)
+}
 
 /** 方案 D 固定色板（供 composable 直接取用，不依赖 Material 主题槽位）。 */
 object QmD {
@@ -60,19 +79,56 @@ object QmD {
     @Composable
     fun faint(): Color = if (LocalQmDark.current) DarkFaint else Faint
     @Composable
-    fun paper(): Color = if (LocalQmDark.current) DarkBg else Paper
+    fun paper(): Color = when {
+        LocalQmBackdrop.current -> Color.Transparent
+        LocalQmDark.current -> DarkBg
+        else -> Paper
+    }
     @Composable
-    fun card(): Color = if (LocalQmDark.current) DarkSurface else White
+    fun card(): Color {
+        val anime = LocalQmAnime.current
+        return if (anime.enabled) {
+            if (LocalQmDark.current) Color(0xFF101D2E) else Color(0xFFFFFFFF)
+        } else if (LocalQmDark.current) DarkSurface else White
+    }
     @Composable
-    fun border(): Color = if (LocalQmDark.current) DarkBorder else Border
+    fun border(): Color {
+        val anime = LocalQmAnime.current
+        if (anime.enabled) {
+            val p = Color(if (LocalQmDark.current) animePaletteOf(anime.palette).darkPrimary else animePaletteOf(anime.palette).lightPrimary)
+            return p.copy(alpha = if (LocalQmDark.current) 0.26f else 0.16f)
+        }
+        return if (LocalQmDark.current) DarkBorder else Border
+    }
     @Composable
-    fun borderSoft(): Color = if (LocalQmDark.current) DarkBorderSoft else BorderSoft
+    fun borderSoft(): Color {
+        val anime = LocalQmAnime.current
+        if (anime.enabled) {
+            val p = Color(if (LocalQmDark.current) animePaletteOf(anime.palette).darkPrimary else animePaletteOf(anime.palette).lightPrimary)
+            return p.copy(alpha = if (LocalQmDark.current) 0.13f else 0.08f)
+        }
+        return if (LocalQmDark.current) DarkBorderSoft else BorderSoft
+    }
     @Composable
-    fun accent(): Color = if (LocalQmDark.current) DarkAccent else Accent
+    fun accent(): Color {
+        val anime = LocalQmAnime.current
+        return if (anime.enabled) {
+            Color(if (LocalQmDark.current) animePaletteOf(anime.palette).darkPrimary else animePaletteOf(anime.palette).lightPrimary)
+        } else if (LocalQmDark.current) DarkAccent else Accent
+    }
     @Composable
-    fun accentBg(): Color = if (LocalQmDark.current) DarkAccentBg else AccentBg
+    fun accentBg(): Color {
+        val anime = LocalQmAnime.current
+        return if (anime.enabled) {
+            Color(if (LocalQmDark.current) animePaletteOf(anime.palette).darkContainer else animePaletteOf(anime.palette).lightContainer)
+        } else if (LocalQmDark.current) DarkAccentBg else AccentBg
+    }
     @Composable
-    fun accentLine(): Color = if (LocalQmDark.current) Color(0xFF343A7A) else AccentLine
+    fun accentLine(): Color {
+        val anime = LocalQmAnime.current
+        if (anime.enabled) return accent().copy(alpha = if (LocalQmDark.current) 0.48f else 0.32f)
+        return if (LocalQmDark.current) Color(0xFF343A7A) else AccentLine
+    }
     @Composable
     fun ok(): Color = if (LocalQmDark.current) Color(0xFF34D399) else Ok
     @Composable
@@ -101,6 +157,22 @@ data class AccentPalette(
 )
 
 fun accentPalette(name: String, dark: Boolean): AccentPalette {
+    if (name.startsWith("anime_")) {
+        val p = animePaletteOf(name.removePrefix("anime_"))
+        return if (dark) {
+            AccentPalette(
+                primary = Color(p.darkPrimary), onPrimary = Color(0xFF0B1220),
+                primaryContainer = Color(p.darkContainer), onPrimaryContainer = Color(0xFFE8F2FF),
+                heroStart = Color(p.darkHeroStart), heroMid = Color(p.darkHeroMid), heroEnd = Color(p.darkHeroEnd),
+            )
+        } else {
+            AccentPalette(
+                primary = Color(p.lightPrimary), onPrimary = Color.White,
+                primaryContainer = Color(p.lightContainer), onPrimaryContainer = Color(p.lightPrimary),
+                heroStart = Color(p.lightHeroStart), heroMid = Color(p.lightHeroMid), heroEnd = Color(p.lightHeroEnd),
+            )
+        }
+    }
     val accent = when (name) {
         "orange" -> Color(0xFFB45309) to Color(0xFFFEF3C7)
         "gold" -> Color(0xFFA16207) to Color(0xFFFEF9C3)
@@ -204,21 +276,52 @@ private val QmTypography: Typography = Typography().let { base ->
 }
 
 @Composable
-fun QingmiaoTheme(darkTheme: Boolean = isSystemInDarkTheme(), accentName: String = "green", content: @Composable () -> Unit) {
-    val accent = accentPalette(accentName, darkTheme)
+fun QingmiaoTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    accentName: String = "green",
+    animeTheme: AnimeThemeConfig = AnimeThemeConfig(),
+    content: @Composable () -> Unit,
+) {
+    val effectiveAccent = if (animeTheme.enabled) "anime_${animeTheme.palette}" else accentName
+    val accent = accentPalette(effectiveAccent, darkTheme)
     val base = if (darkTheme) DarkColors else LightColors
     val scheme = base.copy(
         primary = accent.primary, onPrimary = accent.onPrimary,
         primaryContainer = accent.primaryContainer, onPrimaryContainer = accent.onPrimaryContainer,
+        outline = if (animeTheme.enabled) accent.primary.copy(alpha = if (darkTheme) 0.26f else 0.16f) else base.outline,
     )
-    CompositionLocalProvider(LocalQmDark provides darkTheme, LocalQmAccent provides accent) {
+    val shapes = if (animeTheme.enabled) {
+        when (animeTheme.buttonShape) {
+            "soft" -> Shapes(
+                small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(22.dp),
+            )
+            "sharp" -> Shapes(
+                small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(10.dp), large = RoundedCornerShape(14.dp),
+            )
+            else -> Shapes(
+                small = RoundedCornerShape(18.dp), medium = RoundedCornerShape(22.dp), large = RoundedCornerShape(28.dp),
+            )
+        }
+    } else Shapes()
+    CompositionLocalProvider(
+        LocalQmDark provides darkTheme,
+        LocalQmAccent provides accent,
+        LocalQmAnime provides animeTheme,
+        LocalQmBackdrop provides animeTheme.enabled,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = QmTypography,
+            shapes = shapes,
             content = content,
         )
     }
 }
+
+/** 页面底色：二次元壁纸激活时透明，透出底层壁纸；否则回退 Material 背景色。 */
+@Composable
+fun Modifier.qmAnimePageBackground(): Modifier =
+    this.background(if (LocalQmBackdrop.current) Color.Transparent else MaterialTheme.colorScheme.background)
 
 data class CourseColor(val background: Color, val foreground: Color, val accent: Color)
 

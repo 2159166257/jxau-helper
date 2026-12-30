@@ -52,6 +52,7 @@ import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 
 /** 隐私自检中心：存储加密状态、云备份隔离、备份明文扫描、凭据门面与一键清理。 */
 @Composable
@@ -74,7 +75,7 @@ fun PrivacyCenterScreen(
         androidx.compose.runtime.LaunchedEffect(Unit) { onRefresh() }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero("隐私自检中心", "所有检查与清理均在本机执行，不上传任何数据", onBack = onDismiss)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),

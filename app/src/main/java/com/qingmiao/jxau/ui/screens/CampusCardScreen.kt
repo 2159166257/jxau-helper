@@ -34,6 +34,7 @@ import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 import com.qingmiao.jxau.ui.theme.QmMono
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -62,7 +63,7 @@ fun CampusCardScreen(
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val safeTab = tab.coerceIn(0, 3)
     LaunchedEffect(initialTab) { tab = initialTab.coerceIn(0, 3) }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero(
             title = when (safeTab) {
                 0 -> "校园卡与官方校园码"

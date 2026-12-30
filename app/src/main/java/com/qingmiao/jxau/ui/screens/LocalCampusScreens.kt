@@ -49,6 +49,7 @@ import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 import com.qingmiao.jxau.ui.theme.QmMono
 import java.util.Locale
 
@@ -71,7 +72,7 @@ fun ParcelsScreen(
     val pending = state.parcels.filterNot { it.picked }
         .filter { stationFilter.isBlank() || it.station.contains(stationFilter, ignoreCase = true) }
     val picked = state.parcels.filter { it.picked }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero("取件助手", "支持一次粘贴多条短信批量识别 · 驿站导航与取件码条码 · 待取 ${state.parcels.count { !it.picked }} 件", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
             QmCard(Modifier.fillMaxWidth()) {
@@ -225,7 +226,7 @@ fun ElectricityScreen(
     var showEnergyExtra by rememberSaveable(section) { mutableStateOf(section == "aircon" || state.lifeSettings.energyPhone.isNotBlank() || power.energy != null) }
     LaunchedEffect(Unit) { onLightingLoadAreas(false); onAirconLoadAreas(false) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero("宿舍电费", "空调电费（云缴费/智慧能源）· 照明电费（云缴费免登录）", onBack = onDismiss)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {

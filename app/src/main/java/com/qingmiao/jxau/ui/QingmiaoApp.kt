@@ -40,6 +40,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -107,6 +108,12 @@ import com.qingmiao.jxau.ui.screens.NowClassScreen
 import com.qingmiao.jxau.ui.screens.LibraryBorrowScreen
 import com.qingmiao.jxau.ui.screens.SportsNoticeScreen
 import com.qingmiao.jxau.ui.screens.CreditAuditScreen
+import com.qingmiao.jxau.ui.screens.AnimeThemeScreen
+import com.qingmiao.jxau.ui.components.AnimeBackdrop
+import com.qingmiao.jxau.ui.components.RimuruMascotCorner
+import com.qingmiao.jxau.ui.components.RimuruSticker
+import com.qingmiao.jxau.ui.theme.LocalQmAnime
+import com.qingmiao.jxau.ui.theme.LocalQmBackdrop
 import com.qingmiao.jxau.ui.theme.QingmiaoTheme
 import com.qingmiao.jxau.ui.theme.QmD
 
@@ -138,7 +145,11 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
         else -> systemDark
     }
 
-    QingmiaoTheme(darkTheme = darkTheme, accentName = ui.persisted.settings.accentName) {
+    QingmiaoTheme(
+        darkTheme = darkTheme,
+        accentName = ui.persisted.settings.accentName,
+        animeTheme = ui.persisted.settings.animeTheme,
+    ) {
         val view = LocalView.current
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -147,7 +158,18 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             controller.isAppearanceLightNavigationBars = !darkTheme
         }
 
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (ui.persisted.settings.animeTheme.enabled) {
+                AnimeBackdrop(
+                    config = ui.persisted.settings.animeTheme,
+                    dark = darkTheme,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = if (ui.persisted.settings.animeTheme.enabled) Color.Transparent else MaterialTheme.colorScheme.background,
+            ) {
             if (!ui.loaded) {
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     CircularProgressIndicator()
@@ -203,6 +225,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var sportsInitialNoticeId by rememberSaveable { mutableStateOf<String?>(null) }
             var libraryInitialTab by rememberSaveable { mutableStateOf(0) }
             var classroomParams by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+            var animeThemeVisible by rememberSaveable { mutableStateOf(false) }
 
             val notifyToast: (String) -> Unit = { msg ->
                 android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_SHORT).show()
@@ -210,6 +233,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
 
             fun resetSubPages() {
                 editorVisible = false
+                animeThemeVisible = false
                 friendsVisible = false
                 backupVisible = false
                 ujingVisible = false
@@ -311,6 +335,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         libraryVisible = true
                     }
                     "services" -> servicesVisible = true
+                    "anime_theme", "anime", "rimuru", "theme_anime" -> animeThemeVisible = true
                     "diagnostics" -> diagnosticVisible = true
                     "privacy" -> privacyVisible = true
                     "friends" -> friendsVisible = true
@@ -362,6 +387,16 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     WelcomeScreen(
                         onLogin = vm::openLogin,
                         onDemo = vm::enterDemo,
+                    )
+                }
+                animeThemeVisible -> {
+                    BackHandler { animeThemeVisible = false }
+                    AnimeThemeScreen(
+                        config = ui.persisted.settings.animeTheme,
+                        darkTheme = darkTheme,
+                        onChange = { next -> vm.updateAnimeTheme { next } },
+                        onNotify = { msg -> vm.notify(msg) },
+                        onBack = { animeThemeVisible = false },
                     )
                 }
                 editorVisible -> {
@@ -752,6 +787,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenFusion = { fusionInitialUrl = "https://portal.jxau.edu.cn/"; fusionVisible = true },
                         onOpenLibrary = { libraryVisible = true },
                         onOpenServices = { servicesVisible = true },
+                        onOpenAnimeTheme = { animeThemeVisible = true },
                         onOpenCampusCard = { campusCardTab = 1; campusCardVisible = true },
                         onOpenCampusCode = { campusCardTab = 0; campusCardVisible = true },
                         onOpenDiagnostics = { diagnosticVisible = true },
@@ -820,6 +856,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     },
                 )
             }
+            }
         }
     }
 }
@@ -863,6 +900,7 @@ private fun MainScaffold(
     onOpenSportsNotice: () -> Unit = onOpenServices,
     onOpenCreditAudit: () -> Unit = onOpenServices,
     onOpenTimetableProfiles: () -> Unit = {},
+    onOpenAnimeTheme: () -> Unit = {},
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -874,13 +912,14 @@ private fun MainScaffold(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (LocalQmBackdrop.current) Color.Transparent else MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             DockBar(
                 tab = tab,
                 onSelectTab = onSelectTab,
                 onOpenServices = onOpenServices,
+                onOpenAnimeTheme = onOpenAnimeTheme,
             )
         },
     ) { innerPadding ->
@@ -922,6 +961,7 @@ private fun MainScaffold(
                     onOpenHolidayAdjust = onOpenHolidayAdjust,
                     onOpenSportsNotice = onOpenSportsNotice,
                     onOpenCreditAudit = onOpenCreditAudit,
+                    onOpenAnimeTheme = onOpenAnimeTheme,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
                     state = state,
@@ -998,6 +1038,7 @@ private fun MainScaffold(
                     onSyncCalendar = onSyncCalendar,
                     onOpenEncryptedBackup = onOpenEncryptedBackup,
                     onSetAccent = vm::setAccent,
+                    onOpenAnimeTheme = onOpenAnimeTheme,
                     onSaveCustomServices = vm::saveCustomServices,
                     onResetCustomServices = vm::resetCustomServices,
                     onSetAlertKind = vm::setAlertKind,
@@ -1022,6 +1063,16 @@ private fun MainScaffold(
                     onSaveProfile = vm::saveProfile,
                 )
             }
+            val animeCfg = LocalQmAnime.current
+            if (animeCfg.enabled && animeCfg.mascotEnabled) {
+                RimuruMascotCorner(
+                    config = animeCfg,
+                    onOpenTheme = onOpenAnimeTheme,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = 10.dp),
+                )
+            }
         }
     }
 }
@@ -1036,7 +1087,10 @@ private fun DockBar(
     tab: MainTab,
     onSelectTab: (MainTab) -> Unit,
     onOpenServices: () -> Unit,
+    onOpenAnimeTheme: () -> Unit,
 ) {
+    val anime = LocalQmAnime.current
+    val animeNav = anime.enabled && anime.navIconsEnabled
     val entries = listOf(
         DockEntry(MainTab.HOME, "首页", Icons.Rounded.GridView),
         DockEntry(MainTab.TIMETABLE, "课表", Icons.Rounded.CalendarMonth),
@@ -1049,7 +1103,7 @@ private fun DockBar(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
         shape = RoundedCornerShape(24.dp),
-        color = QmD.card().copy(alpha = 0.95f),
+        color = QmD.card().copy(alpha = if (anime.enabled && LocalQmBackdrop.current) 0.90f else 0.95f),
         shadowElevation = 10.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, QmD.border()),
     ) {
@@ -1058,7 +1112,7 @@ private fun DockBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
         ) {
-            entries.forEach { entry ->
+            entries.forEachIndexed { index, entry ->
                 val selected = if (entry.tab != null) tab == entry.tab else servicesActive
                 val onClick: () -> Unit = if (entry.tab != null) {
                     { onSelectTab(entry.tab) }
@@ -1069,22 +1123,43 @@ private fun DockBar(
                     modifier = Modifier
                         .size(width = 52.dp, height = 46.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) QmD.ink() else Color.Transparent)
+                        .background(
+                            if (selected) {
+                                if (animeNav) QmD.accentBg() else QmD.ink()
+                            } else Color.Transparent,
+                        )
                         .testTag("dock:${entry.label}")
                         .clickable(onClick = onClick),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            entry.icon,
-                            contentDescription = entry.label,
-                            tint = if (selected) QmD.card() else QmD.sub(),
-                            modifier = Modifier.size(19.dp),
-                        )
+                        if (animeNav) {
+                            val stickerKey = when (index) {
+                                0 -> anime.buttonIcon
+                                1 -> if (anime.buttonIcon == "head_hug") "head_mask" else "head_hug"
+                                2 -> "bubble"
+                                else -> if (anime.buttonIcon == "head_mask") "head_hug" else "head_mask"
+                            }
+                            RimuruSticker(
+                                key = stickerKey,
+                                modifier = Modifier.size(25.dp),
+                                circular = animeStickerCircleOk(stickerKey),
+                                contentDescription = entry.label,
+                            )
+                        } else {
+                            Icon(
+                                entry.icon,
+                                contentDescription = entry.label,
+                                tint = if (selected) QmD.card() else QmD.sub(),
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             entry.label,
-                            color = if (selected) QmD.card() else QmD.sub(),
+                            color = if (selected) {
+                                if (animeNav) QmD.accent() else QmD.card()
+                            } else QmD.sub(),
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -1103,16 +1178,27 @@ private fun DockBar(
             }
             Box(Modifier.width(1.dp).height(26.dp).background(QmD.border()))
             Surface(
-                onClick = onOpenServices,
+                onClick = if (animeNav) onOpenAnimeTheme else onOpenServices,
                 shape = RoundedCornerShape(14.dp),
                 color = QmD.accentBg(),
                 border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
                 modifier = Modifier.size(44.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Terminal, contentDescription = "打开服务广场", tint = QmD.accent(), modifier = Modifier.size(19.dp))
+                    if (animeNav) {
+                        RimuruSticker(
+                            key = if (anime.buttonIcon == "chibi_mask") "chibi_witch" else "chibi_mask",
+                            modifier = Modifier.size(32.dp),
+                            contentDescription = "萌王主题工坊",
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Terminal, contentDescription = "打开服务广场", tint = QmD.accent(), modifier = Modifier.size(19.dp))
+                    }
                 }
             }
         }
     }
 }
+
+private fun animeStickerCircleOk(key: String): Boolean =
+    com.qingmiao.jxau.data.ANIME_STICKERS.firstOrNull { it.key == key }?.circleOk ?: true

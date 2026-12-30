@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 
 /**
  * 融合门户官方页面壳。登录、验证码、二次验证与 Cookie 全部由学校官方页面处理；
@@ -36,7 +37,7 @@ fun FusionPortalScreen(onDismiss: () -> Unit, initialUrl: String = "https://port
     var currentUrl by remember { mutableStateOf(initialUrl) }
     var web by remember { mutableStateOf<WebView?>(null) }
     DisposableEffect(Unit) { onDispose { web?.apply { stopLoading(); removeAllViews(); destroy() }; web = null } }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero("融合门户 · 校园办事", "江西农业大学官方统一认证 · 登录与会话由官方页面管理", onBack = {
             val w = web
             if (w != null && w.canGoBack()) w.goBack() else onDismiss()

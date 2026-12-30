@@ -2,6 +2,18 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.26.0：萌王利姆路二次元主题工坊
+
+`versionCode 36 / versionName 2.26.0`。沿用 v2.5.1–v2.25.0 同一发布签名证书，可直接覆盖安装。
+
+- **新增萌王利姆路二次元主题工坊（`AnimeTheme.kt` / `AnimeThemeScreen.kt` / `AnimeDecor.kt` / `AnimeStickers.kt`）**：从「我的 → 萌王利姆路 · 二次元主题」或首页萌王 Banner / 课表「萌王·换装」进入；开关实时预览并全局生效，一键恢复默认搭配或关闭回到经典外观；配置写入本地 `app_settings` JSON 持久化。
+- **五套配色与深浅色适配**：苍蓝萌王、果冻史莱姆、樱花巫女、紫焰魔王、森林微风，扩展 `accentPalette("anime_*")` 与 `AnimeBackdrop` 透明页面背景，让原有 Material 主题、首页 Banner、卡片与底部导航自动换上主题色；未开启时任何既有界面外观不变。
+- **七种背景 + 柔光遮罩**：4 张内置插画（榻榻米双史莱姆 / 晴空冰淇淋 / 黄昏巫女 / 海风物语）、动态「魔国星空」（带动画闪烁与光晕）、相册自定义壁纸（`PickVisualMedia` 读取并本地持久化）、纯纸白；壁纸柔光遮罩 0–80% 与卡片不透明度 60–100% 可调，兼顾壁纸氛围与文字可读性。
+- **卡片 / 按键 / 贴纸系统**：三档卡片质感（通透玻璃 / 果冻描边 / 经典白卡）；16 枚内置贴纸（12 枚圆形 Q 版与 4 枚立绘）作为底部导航页签、右侧命令按钮、首页与「我的」入口装饰，支持相册自定义按键图案（居中裁圆）与贴纸收藏馆弹窗（分类、名称、出处链接）；全局看板娘角落装饰与课表页「萌王·换装」浮标。
+- **入口接线**：`QingmiaoApp.kt` 增加 `animeThemeVisible` 路由与 `openRouteKey` 支持，`MainScaffold` / `HomeScreen` / `MineScreen` 新增 `onOpenAnimeTheme` 参数；13 个页面共 14 处 `.background(MaterialTheme.colorScheme.background)` 统一改走 `qmAnimePageBackground()`；`Theme.kt` 增加 `LocalQmBackdrop` 与全套离线主题组件（`AnimeBackdrop` / `RimuruSticker` / `RimuruMascotCorner` / `RimuruJellyButton` / `QmCard` 主题化）。
+- **素材与合规**：16 枚透明底 WebP 贴纸与 4 张背景插画压缩打包（新增约 1.3MB，零新权限），来自 Safebooru 公开同人图；页面内注明著作权归原作者及作品版权方，所有图片离线内置、不收集也不上传任何用户数据。
+- **验证**：`ReleaseV226Test` 11 项、全量 232 项 JVM 单测全部通过；`assembleDebug` / `assembleRelease` / `lintDebug` 通过；1080×2400 模拟器实测首页、课表、我的、主题工坊开启前后及深色模式渲染（截图留存于本地构建目录）。
+
 ## v2.25.0：智能空教室 2.0、桌面小组件与每日摘要、生活费管家
 
 `versionCode 35 / versionName 2.25.0`。沿用 v2.5.1–v2.24.0 同一发布签名证书，可直接覆盖安装。

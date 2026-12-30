@@ -47,6 +47,7 @@ import com.qingmiao.jxau.ui.components.Pill
 import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 
 /** 后台同步诊断 + 凭证门面统一入口：让用户看到每条数据源的真实状态与失败原因。 */
 @Composable
@@ -64,7 +65,7 @@ fun DiagnosticsScreen(
     onClearCrashLogs: () -> Unit = {},
 ) {
     var refresh by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero("同步诊断", "查看各数据源最近一次成功/失败时间与原因，并统一管理本机登录凭据", onBack = onDismiss)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),

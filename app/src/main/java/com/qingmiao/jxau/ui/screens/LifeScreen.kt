@@ -108,6 +108,7 @@ import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.SectionHeader
 import com.qingmiao.jxau.ui.theme.LocalQmDark
 import com.qingmiao.jxau.ui.theme.QmD
+import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 import com.qingmiao.jxau.ui.theme.QmMono
 import com.qingmiao.jxau.ui.theme.courseColor
 import java.time.LocalDate
@@ -176,7 +177,7 @@ fun LifeScreen(
     var showBudgetEditor by rememberSaveable { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero(
             title = "生活",
             subtitle = "${summary.monthLabel} · 把校园日常过得有滋有味",
