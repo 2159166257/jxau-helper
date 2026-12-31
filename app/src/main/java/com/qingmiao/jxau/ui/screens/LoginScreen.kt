@@ -67,6 +67,7 @@ fun LoginScreen(
     onSubmit: (String, String, Boolean) -> Unit,
     onOpenWeb: () -> Unit,
     onOpenWebVpn: () -> Unit = onOpenWeb,
+    onDemo: () -> Unit = {},
 ) {
     var studentId by rememberSaveable { mutableStateOf(initialId) }
     var password by rememberSaveable { mutableStateOf("") }
@@ -183,6 +184,14 @@ fun LoginScreen(
                         } else {
                             Text("登录并同步", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(
+                        onClick = onDemo,
+                        enabled = !loading,
+                        modifier = Modifier.fillMaxWidth().testTag("login:demo"),
+                    ) {
+                        Text("校园网连不上？先免登录进入（浏览演示数据）", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

@@ -2,6 +2,19 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.29.0：恢复「无需登录」离线体验 + 二次元新角色「千夏（Sunna · 妄想天使）」全角色主题
+
+`versionCode 39 / versionName 2.29.0`。沿用 v2.5.1–v2.28.0 同一发布签名证书，可直接覆盖安装。
+
+- **恢复无需登录进入（`WelcomeScreen.kt` / `LoginScreen.kt` / `QingmiaoApp.kt` / `AppViewModel.kt`）**：欢迎页恢复「无需登录 · 先离线进入」（`welcome:demo`），登录页新增免登录旁路（`login:demo`），可在校园网不可用时浏览演示课表/成绩、使用本地工具与主题工坊；演示数据均为虚构，之后可在「我的」登录真实教务。
+- **演示模式设置保留（`CampusRepository.kt`）**：从演示模式登录真实教务时，原先新建 `AppSettings` 导致主题、配色与提醒偏好被重置；改为保留 `previous.settings` 中的用户设置，仅重置 `semesterStartDate` 与 `totalWeeks` 以对齐真实校历。
+- **新增角色「千夏（Sunna · 妄想天使）」二次元主题**：
+  - 配色：`ANIME_PALETTES` 由 8 套扩至 **10 套**，新增 `sunna`（千夏薄荷）与 `sunna_pink`（千夏粉樱），适配 `accentPalette("anime_*")`、浅色/深色容器与 Hero 渐变。
+  - 壁纸：`ANIME_BG_SERIES` 新增 `sunna`（千夏），内置 **6 张全彩满版插画壁纸**（晴空应援 7242436 / 猫耳茶会 6441533 / 粉樱开麦 6600621 / 星夜开唱 6472102 / 蓝调小憩 6441534 / 海风水手 6827804）及对应 6 张 `*_blur.jpg` 模糊底图。
+  - 贴纸：`ANIME_STICKERS` 新增 6 枚透明 WebP（`sunna_megaphone` 6446444 / `sunna_cat` 6446443 / `sunna_casual` 7144315 / `sunna_chibi` 6572127 / `sunna_chibi_cat` 6891681 / `sunna_cry` 6887556），`ANIME_STICKER_SERIES` 增加 `"sunna" to "千夏"`。
+  - 联动：`animeCharacterKey` / `animeCharacterBadgeLabel` / `animeDockStickerKeys` / `animeMascotQuips` / 新增 `animeDefaultMascotForSeries` 与工坊横幅副标题 `SUNNA · 妄想天使千夏` 全面支持千夏；切换千夏配色或壁纸时自动切换默认看板娘，避免主题与挂件角色不一致。
+- **验证**：新增 `ReleaseV229Test` 6 项契约测试，更新 `ReleaseV227Test` 系列列表断言，全量 `testDebugUnitTest`、`lintDebug`、`assembleRelease` 通过。
+
 ## v2.28.0：登录排障与首次体验修复 · 每次进入自动检测更新并弹窗
 
 `versionCode 38 / versionName 2.28.0`。沿用 v2.5.1–v2.27.0 同一发布签名证书，可直接覆盖安装。

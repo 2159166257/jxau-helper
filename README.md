@@ -4,8 +4,22 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业、考试倒计时、本地乐跑、校园卡账本、考证日历、校园黄页、多课表档案与萌王二次元主题工坊。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.28.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.29.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.29.0：恢复「无需登录」离线体验 + 二次元新角色「千夏（Sunna · 妄想天使）」全角色主题
+
+`versionCode 39 / versionName 2.29.0`。沿用 v2.5.1 起不变的发布签名证书，可直接覆盖安装。
+
+- **恢复无需登录进入（`WelcomeScreen.kt` / `LoginScreen.kt` / `QingmiaoApp.kt` / `AppViewModel.kt`）**：
+  - 欢迎页新增「无需登录 · 先离线进入」按钮（`welcome:demo`），进入即登录页也新增「校园网连不上？先免登录进入（浏览演示数据）」入口（`login:demo`）。校园网维护或无法连接时，可先浏览示例课表/成绩、使用本地工具与主题工坊；演示数据均为虚构，后续可在「我的」登录真实教务。
+  - 修复从演示模式登录真实教务时丢失用户偏好的问题（`CampusRepository.kt`）：离线体验期间设置的主题配色、千夏主题、提醒等设置现在会完整保留（仅重置学期起点与周数以对齐真实校历）。
+- **绝区零「千夏（Sunna）」全角色主题上线（`AnimeTheme.kt` / `AnimeStickers.kt` / `AnimeDecor.kt` / `AnimeThemeScreen.kt`）**：
+  - 新增 **2 套配色**（全库共 10 套）：「千夏薄荷」（薄荷绿长发主色 + 粉袖套辅色）与「千夏粉樱」（珊瑚粉主色 + 薄荷尾调），完整适配浅色 / 深色 Material 主色、Hero 渐变与 `accentPalette("anime_sunna*")`。
+  - 新增 **6 张高清全幅插画壁纸 + 6 张专属模糊底图**（`series = "sunna"`，主题工坊与壁纸快捷面板均有「千夏」系列页签）：晴空应援（官方制服高举扩音器）、猫耳茶会（官方 afternoon_tea_break 猫耳黑裙）、粉樱开麦（官方粉樱舞台主视觉）、星夜开唱（紫夜舞台持麦演唱）、蓝调小憩（雾蓝街头饮料罐小憩）、海风水手（海边水手服眨眼比耶）；全部经本地解码核验为满版背景插画而非透明立绘，保留 Safebooru sourceId 溯源。
+  - 新增 **6 枚透明底 WebP 贴纸**（`series = "sunna"`，`ANIME_STICKER_SERIES` 增加「千夏」筛选项，按键图案 / 看板娘 / 自由贴纸三处同步可选）：扩音应援、猫耳茶会、粉翼轻装（3 枚官方/高透立绘）与甜心 Q 版、猫耳小千夏、哭哭千夏（3 枚 Q 版精修透明抠图）。
+  - **角色全链路联动**：选「千夏薄荷 / 千夏粉樱」配色或任意千夏壁纸时自动切换配色与默认看板娘；底部 Dock 槽位贴纸（猫耳、甜心 Q 版、哭哭千夏、扩音器）、首页横幅徽标「千夏」与角色英文副标题 `SUNNA · 妄想天使千夏`、看板娘 5 条专属台词（社恐作曲家 / 扩音器 / 薄荷糖 / 猫耳演出服）一并联动，主题 JSON 持久化与备份兼容。
+- **验证**：新增 `ReleaseV229Test`（千夏配色与 `accentPalette` 映射、6 张壁纸及模糊底文件与资源映射、6 枚贴纸透明 WebP 与资源映射、角色识别优先级、Dock 贴纸/看板娘/默认 mascot/专属台词/JSON 持久化），同步更新 `ReleaseV227Test` 系列列表契约，全量 JVM 单测与 `lintDebug`、`assembleRelease` 构建通过。
 
 ## v2.28.0：登录排障与首次体验修复 · 每次进入自动检测更新并弹窗
 

@@ -89,6 +89,22 @@ val ANIME_PALETTES = listOf(
         darkHeroStart = 0xFF152B47, darkHeroMid = 0xFF102033, darkHeroEnd = 0xFF0B1828,
         swatch = 0xFF38BDF8, swatch2 = 0xFFFDA4AF,
     ),
+    AnimePalette(
+        key = "sunna", label = "千夏薄荷", tagline = "妄想天使 · 薄荷歌声",
+        lightPrimary = 0xFF14966F, lightContainer = 0xFFD8F8E8,
+        darkPrimary = 0xFF6EE7B7, darkContainer = 0xFF123C31,
+        lightHeroStart = 0xFFC8F5DF, lightHeroMid = 0xFFEFFCF5, lightHeroEnd = 0xFFFFF4F8,
+        darkHeroStart = 0xFF133E33, darkHeroMid = 0xFF0E2D26, darkHeroEnd = 0xFF0B201C,
+        swatch = 0xFF34D399, swatch2 = 0xFFF472B6,
+    ),
+    AnimePalette(
+        key = "sunna_pink", label = "千夏粉樱", tagline = "猫耳茶会 · 粉樱音符",
+        lightPrimary = 0xFFE04485, lightContainer = 0xFFFCE2EC,
+        darkPrimary = 0xFFFFA6C9, darkContainer = 0xFF462035,
+        lightHeroStart = 0xFFFFD6E7, lightHeroMid = 0xFFFFF0F6, lightHeroEnd = 0xFFF0FFF7,
+        darkHeroStart = 0xFF402033, darkHeroMid = 0xFF2E1725, darkHeroEnd = 0xFF1A1F1D,
+        swatch = 0xFFF472B6, swatch2 = 0xFF6EE7B7,
+    ),
 )
 
 
@@ -119,6 +135,7 @@ val ANIME_BG_SERIES = listOf(
     AnimeBgSeries("miku", "初音未来", "miku"),
     AnimeBgSeries("furina", "芙宁娜", "furina"),
     AnimeBgSeries("rem", "蕾姆", "rem"),
+    AnimeBgSeries("sunna", "千夏", "sunna"),
 )
 
 /** 壁纸比例适配方式（与 AnimeThemeConfig.wallpaperFit 对应） */
@@ -170,6 +187,12 @@ val ANIME_BACKGROUNDS = listOf(
     AnimeBackground("rimuru_rem_snow", "雪夜和伞", "rimuru_bg_rimuru_rem_snow", hint = "落雪长街 · 和服回眸", alignTop = false, series = "rem", sourceId = "7118814"),
     AnimeBackground("rimuru_rem_gift", "晴日礼盒", "rimuru_bg_rimuru_rem_gift", hint = "暖阳绿地 · 心意礼盒", alignTop = false, series = "rem", sourceId = "6803790"),
     AnimeBackground("rimuru_rem_maid", "经典女仆", "rimuru_bg_rimuru_rem_maid", hint = "纯白底色 · 利落女仆装", alignTop = false, series = "rem", sourceId = "6648044"),
+    AnimeBackground("sunna_sky_megaphone", "晴空应援", "rimuru_bg_sunna_sky_megaphone", hint = "蔚蓝晴空 · 高举扩音器", alignTop = false, series = "sunna", sourceId = "7242436"),
+    AnimeBackground("sunna_cat_tea", "猫耳茶会", "rimuru_bg_sunna_cat_tea", hint = "黑裙猫耳 · 官方交替服", alignTop = false, series = "sunna", sourceId = "6441533"),
+    AnimeBackground("sunna_pink_mic", "粉樱开麦", "rimuru_bg_sunna_pink_mic", hint = "粉樱舞台 · 官方主视觉", alignTop = false, series = "sunna", sourceId = "6600621"),
+    AnimeBackground("sunna_idol_night", "星夜开唱", "rimuru_bg_sunna_idol_night", hint = "紫夜舞台 · 持麦演唱", alignTop = false, series = "sunna", sourceId = "6472102"),
+    AnimeBackground("sunna_slate_break", "蓝调小憩", "rimuru_bg_sunna_slate_break", hint = "雾蓝街头 · 饮料罐小憩", alignTop = false, series = "sunna", sourceId = "6441534"),
+    AnimeBackground("sunna_ocean_breeze", "海风水手", "rimuru_bg_sunna_ocean_breeze", hint = "海边微风 · 水手服眨眼", alignTop = false, series = "sunna", sourceId = "6827804"),
 )
 
 /** 内置 Q 版萌王 / 史莱姆透明贴纸（放于 res/drawable-nodpi/rimuru_*.webp）。 */
@@ -250,6 +273,12 @@ val ANIME_STICKERS = listOf(
     AnimeSticker("slime_cuddle", "搂着史莱姆", "rimuru_slime_cuddle", circleOk = false, group = "萌王与史莱姆", sourceId = "6547596", series = "slime"),
     AnimeSticker("slime_fan", "和风扇与团子", "rimuru_slime_fan", circleOk = false, group = "萌王与史莱姆", sourceId = "6381882", series = "slime"),
     AnimeSticker("slime_winter", "冬装抱团子", "rimuru_slime_winter", circleOk = false, group = "萌王与史莱姆", sourceId = "4758465", series = "slime"),
+    AnimeSticker("sunna_megaphone", "扩音应援", "rimuru_sunna_megaphone", circleOk = false, group = "千夏立绘", sourceId = "6446444", series = "sunna"),
+    AnimeSticker("sunna_cat", "猫耳茶会", "rimuru_sunna_cat", circleOk = false, group = "千夏立绘", sourceId = "6446443", series = "sunna"),
+    AnimeSticker("sunna_casual", "粉翼轻装", "rimuru_sunna_casual", circleOk = false, group = "千夏立绘", sourceId = "7144315", series = "sunna"),
+    AnimeSticker("sunna_chibi", "甜心 Q 版", "rimuru_sunna_chibi", circleOk = false, group = "千夏 Q 版", sourceId = "6572127", series = "sunna"),
+    AnimeSticker("sunna_chibi_cat", "猫耳小千夏", "rimuru_sunna_chibi_cat", circleOk = false, group = "千夏 Q 版", sourceId = "6891681", series = "sunna"),
+    AnimeSticker("sunna_cry", "哭哭千夏", "rimuru_sunna_cry", circleOk = false, group = "千夏 Q 版", sourceId = "6887556", series = "sunna"),
 )
 
 val ANIME_STICKER_SERIES = listOf(
@@ -259,6 +288,7 @@ val ANIME_STICKER_SERIES = listOf(
     "miku" to "初音未来",
     "furina" to "芙宁娜",
     "rem" to "蕾姆",
+    "sunna" to "千夏",
 )
 
 fun animeStickerOf(key: String): AnimeSticker = ANIME_STICKERS.firstOrNull { it.key == key } ?: ANIME_STICKERS.first()
@@ -417,11 +447,12 @@ fun AnimeThemeConfig.effectiveCardAlpha(backdropActive: Boolean): Float {
 }
 
 
-/** 当前二次元主题对应的角色系列 key（miku / furina / rem / slime / rimuru），优先看壁纸系列，其次看配色。 */
+/** 当前二次元主题对应的角色系列 key（miku / furina / rem / sunna / slime / rimuru），优先看壁纸系列，其次看配色。 */
 fun animeCharacterKey(config: AnimeThemeConfig): String {
     val bgSeries = ANIME_BACKGROUNDS.firstOrNull { it.key == config.background }?.series
-    if (bgSeries == "miku" || bgSeries == "furina" || bgSeries == "rem") return bgSeries
+    if (bgSeries == "miku" || bgSeries == "furina" || bgSeries == "rem" || bgSeries == "sunna") return bgSeries
     if (config.palette in setOf("miku", "furina", "rem")) return config.palette
+    if (config.palette == "sunna" || config.palette == "sunna_pink") return "sunna"
     if (config.palette == "slime") return "slime"
     return "rimuru"
 }
@@ -430,6 +461,7 @@ fun animeCharacterBadgeLabel(config: AnimeThemeConfig): String = when (animeChar
     "miku" -> "初音未来"
     "furina" -> "芙宁娜"
     "rem" -> "蕾姆"
+    "sunna" -> "千夏"
     "slime" -> "史莱姆"
     else -> "萌王利姆路"
 }
@@ -442,6 +474,7 @@ fun animeDockStickerKeys(config: AnimeThemeConfig): List<String> = when (animeCh
     "miku" -> listOf(config.buttonIcon, "miku_wave", "miku_star", "miku_cat", "miku_classic")
     "furina" -> listOf(config.buttonIcon, "furina_smile", "furina_bubble", "furina_cake", "furina_staff")
     "rem" -> listOf(config.buttonIcon, "rem_maid", "rem_flower", "rem_turn", "rem_magic")
+    "sunna" -> listOf(config.buttonIcon, "sunna_cat", "sunna_chibi", "sunna_cry", "sunna_megaphone")
     else -> listOf(
         config.buttonIcon,
         if (config.buttonIcon == "head_hug") "head_mask" else "head_hug",
@@ -454,8 +487,25 @@ fun animeDockStickerKeys(config: AnimeThemeConfig): List<String> = when (animeCh
 /** 角色主题名称（供主题工坊标题、首页横幅与控制台统一调用）。 */
 fun animeCharacterLabel(config: AnimeThemeConfig): String = animeCharacterBadgeLabel(config)
 
+/** 各角色系列推荐的默认看板娘贴纸 key（切换角色配色/壁纸时自动跟随，避免千夏主题挂着史莱姆）。 */
+fun animeDefaultMascotForSeries(series: String): String = when (series) {
+    "miku" -> "miku_star"
+    "furina" -> "furina_smile"
+    "rem" -> "rem_maid"
+    "sunna" -> "sunna_cat"
+    "slime" -> "dango"
+    else -> "head_hug"
+}
+
 /** 按角色系列定制的看板娘台词（纯函数，便于测试与多角色主题联动）。 */
 fun animeMascotQuips(paletteOrSeriesKey: String): List<String> = when (paletteOrSeriesKey) {
+    "sunna", "sunna_pink" -> listOf(
+        "唔……站在台前什么的还是太紧张了，不过为了你可以试试！",
+        "新写的旋律想在课后弹给你听，不许提前跑掉哦。",
+        "上课铃响了！扩音器借你喊一句：今天绝对不迟到～",
+        "作曲卡壳的时候就去吃颗糖吧，薄荷味的分你一半。",
+        "才、才不是特意戴猫耳给你看呢，这是演出服啦！",
+    )
     "miku" -> listOf(
         "39！今天也要一起元气满满地唱歌哦～",
         "葱葱人集合！课表满满的也要记得吃饭～",

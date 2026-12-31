@@ -24,7 +24,7 @@ class ReleaseV227Test {
     @Test
     fun wallpaperLibraryCoversAllCharacterSeriesWithLocalJpgAndBlur() {
         val seriesKeys = ANIME_BG_SERIES.map { it.key }
-        assertEquals(listOf("rimuru", "miku", "furina", "rem"), seriesKeys)
+        assertEquals(listOf("rimuru", "miku", "furina", "rem", "sunna"), seriesKeys)
         ANIME_BG_SERIES.forEach { s ->
             assertTrue(s.label.isNotBlank())
             assertTrue("配色 ${s.suggestedPalette} 必须存在", ANIME_PALETTES.any { it.key == s.suggestedPalette })
@@ -44,8 +44,8 @@ class ReleaseV227Test {
 
     @Test
     fun crossCharacterStickerCatalogHasAllSeriesAndAssets() {
-        assertEquals(listOf("all", "rimuru", "slime", "miku", "furina", "rem"), ANIME_STICKER_SERIES.map { it.first })
-        listOf("rimuru", "slime", "miku", "furina", "rem").forEach { s ->
+        assertEquals(listOf("all", "rimuru", "slime", "miku", "furina", "rem", "sunna"), ANIME_STICKER_SERIES.map { it.first })
+        listOf("rimuru", "slime", "miku", "furina", "rem", "sunna").forEach { s ->
             val list = ANIME_STICKERS.filter { it.series == s }
             assertTrue("贴纸系列 $s 数量应不少于 5，实际 ${list.size}", list.size >= 5)
         }

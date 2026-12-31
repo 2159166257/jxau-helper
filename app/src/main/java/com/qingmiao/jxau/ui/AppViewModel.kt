@@ -332,8 +332,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 persisted = demo,
                 onboarding = false,
+                showLogin = false,
+                loginLoading = false,
+                loginError = null,
                 selectedWeek = null,
-                notice = "已进入演示模式：课程、成绩与考试均为示例数据",
+                notice = "已进入离线模式：课表与成绩为演示数据，可在「我的」随时登录真实教务",
             )
         }
     }

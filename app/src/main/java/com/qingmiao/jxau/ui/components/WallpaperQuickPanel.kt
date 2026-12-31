@@ -66,6 +66,8 @@ import com.qingmiao.jxau.data.ANIME_UI_PRESETS
 import com.qingmiao.jxau.data.ANIME_WALLPAPER_FITS
 import com.qingmiao.jxau.data.AnimeThemeConfig
 import com.qingmiao.jxau.data.AnimeWallpaperMath
+import com.qingmiao.jxau.data.animeDefaultMascotForSeries
+import com.qingmiao.jxau.data.animeStickerOf
 import com.qingmiao.jxau.ui.theme.LocalQmAnime
 import com.qingmiao.jxau.ui.theme.QmD
 
@@ -406,6 +408,11 @@ fun WallpaperQuickPanelOverlay(
                                         cfg.copy(
                                             background = bg.key,
                                             palette = if (bg.series == "rimuru" && cfg.palette in rimuruPals) cfg.palette else (sp ?: cfg.palette),
+                                            mascot = if (bg.series in setOf("rimuru", "miku", "furina", "rem", "sunna", "slime") && animeStickerOf(cfg.mascot).series != bg.series) {
+                                                animeDefaultMascotForSeries(bg.series)
+                                            } else {
+                                                cfg.mascot
+                                            },
                                         )
                                     }
                                 },

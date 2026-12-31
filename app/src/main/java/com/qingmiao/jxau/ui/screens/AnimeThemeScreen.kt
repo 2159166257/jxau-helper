@@ -76,7 +76,9 @@ import com.qingmiao.jxau.data.AnimeSticker
 import com.qingmiao.jxau.data.AnimeThemeConfig
 import com.qingmiao.jxau.data.animeCharacterBadgeLabel
 import com.qingmiao.jxau.data.animeCharacterLabel
+import com.qingmiao.jxau.data.animeDefaultMascotForSeries
 import com.qingmiao.jxau.data.animePaletteOf
+import com.qingmiao.jxau.data.animeStickerOf
 import com.qingmiao.jxau.ui.components.AnimeBackdrop
 import com.qingmiao.jxau.data.AnimeWallpaperMath
 import com.qingmiao.jxau.ui.components.PageHero
@@ -160,7 +162,7 @@ fun AnimeThemeScreen(
     Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
         PageHero(
             title = "${charLabel}主题工坊",
-            subtitle = "$charBadge · 萌王 / 初音 / 芙宁娜 / 蕾姆 / 史莱姆 跨角色主题打造",
+            subtitle = "$charBadge · 萌王 / 初音 / 芙宁娜 / 蕾姆 / 千夏 / 史莱姆 跨角色主题打造",
             onBack = onBack,
         ) {
             Surface(
@@ -250,7 +252,7 @@ fun AnimeThemeScreen(
 
             // 1. 配色
             item(key = "palettes") {
-                SectionCard(title = "主题配色", subtitle = "六套性格鲜明的动漫配色（含初音苍绿 / 芙宁娜水蓝 / 蕾姆晴空），自动适配浅色 / 深色模式") {
+                SectionCard(title = "主题配色", subtitle = "十套性格鲜明的动漫配色（含初音苍绿 / 芙宁娜水蓝 / 蕾姆晴空 / 千夏薄荷与粉樱），自动适配浅色 / 深色模式与看板娘") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ANIME_PALETTES.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -259,7 +261,16 @@ fun AnimeThemeScreen(
                                         palette = palette,
                                         selected = config.palette == palette.key,
                                         onClick = {
-                                            update { it.copy(palette = palette.key) }
+                                            update { cur ->
+                                                val targetSeries = when (palette.key) {
+                                                    "miku", "furina", "rem" -> palette.key
+                                                    "sunna", "sunna_pink" -> "sunna"
+                                                    else -> null
+                                                }
+                                                if (targetSeries != null && animeStickerOf(cur.mascot).series != targetSeries) {
+                                                    cur.copy(palette = palette.key, mascot = animeDefaultMascotForSeries(targetSeries))
+                                                } else cur.copy(palette = palette.key)
+                                            }
                                         },
                                         modifier = Modifier.weight(1f),
                                     )
@@ -275,7 +286,7 @@ fun AnimeThemeScreen(
             item(key = "backgrounds") {
                 SectionCard(
                     title = "背景壁纸（${ANIME_BACKGROUNDS.count { it.drawableName != null && it.key != "custom" }} 张内置）",
-                    subtitle = "萌王利姆路 / 初音未来 / 芙宁娜 / 蕾姆 跨角色插画壁纸，全部本地离线渲染；可调遮罩与构图",
+                    subtitle = "萌王利姆路 / 初音未来 / 芙宁娜 / 蕾姆 / 千夏 跨角色插画壁纸，全部本地离线渲染；可调遮罩与构图",
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -305,9 +316,18 @@ fun AnimeThemeScreen(
                                             } else {
                                                 val suggested = ANIME_BG_SERIES.firstOrNull { it.key == bg.series }?.suggestedPalette
                                                 update {
+                                                    val nextPal = if (bg.key in listOf("none", "starry", "custom")) it.palette else (suggested ?: it.palette)
+                                                    val targetSeries = when (bg.series) {
+                                                        "miku", "furina", "rem", "sunna" -> bg.series
+                                                        else -> null
+                                                    }
+                                                    val nextMascot = if (targetSeries != null && animeStickerOf(it.mascot).series != targetSeries) {
+                                                        animeDefaultMascotForSeries(targetSeries)
+                                                    } else it.mascot
                                                     it.copy(
                                                         background = bg.key,
-                                                        palette = if (bg.key in listOf("none", "starry", "custom")) it.palette else (suggested ?: it.palette),
+                                                        palette = nextPal,
+                                                        mascot = nextMascot,
                                                     )
                                                 }
                                             }
@@ -376,7 +396,7 @@ fun AnimeThemeScreen(
             item(key = "button-icons") {
                 SectionCard(
                     title = "按键图案（${ANIME_STICKERS.size} 款跨角色贴纸）",
-                    subtitle = "萌王利姆路 / 史莱姆 / 初音未来 / 芙宁娜 / 蕾姆 Q 版贴纸，选一枚作为底部导航首页图标、快捷按钮与主题按钮装饰",
+                    subtitle = "萌王利姆路 / 史莱姆 / 初音未来 / 芙宁娜 / 蕾姆 / 千夏 角色贴纸，选一枚作为底部导航首页图标、快捷按钮与主题按钮装饰",
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -456,7 +476,7 @@ fun AnimeThemeScreen(
                 SectionCard(title = "$charLabel 看板娘与装饰", subtitle = "右下角常驻看板娘，点她可以对话；支持 60 款跨角色 Q 版形象") {
                     SwitchRow(
                         title = "看板娘挂件",
-                        subtitle = "屏幕右下角悬浮一只 Q 版萌王 / 初音 / 芙宁娜 / 蕾姆立绘",
+                    subtitle = "屏幕右下角悬浮一位 Q 版萌王 / 初音 / 芙宁娜 / 蕾姆 / 千夏角色立绘",
                         checked = config.mascotEnabled,
                         onCheckedChange = { v -> update { it.copy(mascotEnabled = v) } },
                     )
@@ -540,7 +560,7 @@ fun AnimeThemeScreen(
 
             item(key = "about") {
                 Text(
-                    "二次元主题为江农 helper 原创主题功能；内置壁纸与 Q 版贴纸来自 Safebooru 公开同人图集（含《关于我转生变成史莱姆这档事》萌王利姆路与史莱姆、《VOCALOID》初音未来、《原神》芙宁娜、《Re:从零开始的异世界生活》蕾姆等），仅作个人主题装饰，著作权归原作者及各作品版权方所有。所有图片均已打包在应用内，离线可用，不收集、不上传任何用户数据。",
+                    "二次元主题为江农 helper 原创主题功能；内置壁纸与贴纸来自 Safebooru 公开同人图集（含《关于我转生变成史莱姆这档事》萌王利姆路与史莱姆、《VOCALOID》初音未来、《原神》芙宁娜、《Re:从零开始的异世界生活》蕾姆、《绝区零》千夏（Sunna / 妄想天使）等），仅作个人主题装饰，著作权归原作者及各作品版权方所有。所有图片均已打包在应用内，离线可用，不收集、不上传任何用户数据。",
                     color = QmD.faint(),
                     fontSize = 10.sp,
                     lineHeight = 15.sp,

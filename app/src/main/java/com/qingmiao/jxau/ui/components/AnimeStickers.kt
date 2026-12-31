@@ -69,6 +69,12 @@ fun animeStickerRes(key: String): Int? = when (key) {
         "furina_hug_hat" -> R.drawable.rimuru_furina_hug_hat
         "furina_staff" -> R.drawable.rimuru_furina_staff
         "furina_drops" -> R.drawable.rimuru_furina_drops
+        "sunna_megaphone" -> R.drawable.rimuru_sunna_megaphone
+        "sunna_cat" -> R.drawable.rimuru_sunna_cat
+        "sunna_casual" -> R.drawable.rimuru_sunna_casual
+        "sunna_chibi" -> R.drawable.rimuru_sunna_chibi
+        "sunna_chibi_cat" -> R.drawable.rimuru_sunna_chibi_cat
+        "sunna_cry" -> R.drawable.rimuru_sunna_cry
         "rem_maid" -> R.drawable.rimuru_rem_maid
         "rem_hello" -> R.drawable.rimuru_rem_hello
         "rem_turn" -> R.drawable.rimuru_rem_turn
@@ -124,6 +130,12 @@ fun animeBackgroundRes(key: String): Int? = when (key) {
         "rimuru_rem_snow" -> R.drawable.rimuru_bg_rimuru_rem_snow
         "rimuru_rem_gift" -> R.drawable.rimuru_bg_rimuru_rem_gift
         "rimuru_rem_maid" -> R.drawable.rimuru_bg_rimuru_rem_maid
+        "sunna_sky_megaphone" -> R.drawable.rimuru_bg_sunna_sky_megaphone
+        "sunna_cat_tea" -> R.drawable.rimuru_bg_sunna_cat_tea
+        "sunna_pink_mic" -> R.drawable.rimuru_bg_sunna_pink_mic
+        "sunna_idol_night" -> R.drawable.rimuru_bg_sunna_idol_night
+        "sunna_slate_break" -> R.drawable.rimuru_bg_sunna_slate_break
+        "sunna_ocean_breeze" -> R.drawable.rimuru_bg_sunna_ocean_breeze
     else -> null
 }
 
@@ -167,6 +179,12 @@ fun animeBackgroundBlurRes(key: String): Int? = when (key) {
     "rimuru_rem_snow" -> R.drawable.rimuru_bg_rimuru_rem_snow_blur
     "rimuru_rem_gift" -> R.drawable.rimuru_bg_rimuru_rem_gift_blur
     "rimuru_rem_maid" -> R.drawable.rimuru_bg_rimuru_rem_maid_blur
+    "sunna_sky_megaphone" -> R.drawable.rimuru_bg_sunna_sky_megaphone_blur
+    "sunna_cat_tea" -> R.drawable.rimuru_bg_sunna_cat_tea_blur
+    "sunna_pink_mic" -> R.drawable.rimuru_bg_sunna_pink_mic_blur
+    "sunna_idol_night" -> R.drawable.rimuru_bg_sunna_idol_night_blur
+    "sunna_slate_break" -> R.drawable.rimuru_bg_sunna_slate_break_blur
+    "sunna_ocean_breeze" -> R.drawable.rimuru_bg_sunna_ocean_breeze_blur
     else -> null
 }
 

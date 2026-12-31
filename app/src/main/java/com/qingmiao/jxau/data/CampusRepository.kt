@@ -336,11 +336,10 @@ class CampusRepository(private val appContext: Context) {
         }
 
         val baseSettings = if (previous.isDemo) {
-            AppSettings(
-                darkMode = previous.settings.darkMode,
+            // 免登录离线体验期间调整的配色、二次元主题、提醒等偏好，在登录真实教务后完整保留。
+            previous.settings.copy(
                 semesterStartDate = "",
                 totalWeeks = maxOf(20, system.totalWeeks),
-                periodTimes = previous.settings.periodTimes,
             )
         } else previous.settings
 

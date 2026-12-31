@@ -121,6 +121,8 @@ import com.qingmiao.jxau.ui.components.LocalWallpaperPanel
 import com.qingmiao.jxau.data.ANIME_BACKGROUNDS
 import com.qingmiao.jxau.data.ANIME_BG_SERIES
 import com.qingmiao.jxau.data.animeDockStickerKeys
+import com.qingmiao.jxau.data.animeDefaultMascotForSeries
+import com.qingmiao.jxau.data.animeStickerOf
 import com.qingmiao.jxau.ui.theme.LocalQmDark
 import com.qingmiao.jxau.ui.theme.LocalQmAnime
 import com.qingmiao.jxau.ui.theme.LocalQmBackdrop
@@ -190,6 +192,11 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     cur.copy(
                         background = nextBg.key,
                         palette = if (nextBg.series == "rimuru" && cur.palette in rimuruPals) cur.palette else seriesPal,
+                        mascot = if (nextBg.series in setOf("rimuru", "miku", "furina", "rem", "sunna", "slime") && animeStickerOf(cur.mascot).series != nextBg.series) {
+                            animeDefaultMascotForSeries(nextBg.series)
+                        } else {
+                            cur.mascot
+                        },
                     )
                 }
             }
@@ -422,6 +429,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         error = ui.loginError,
                         initialId = if (!ui.persisted.isDemo) ui.persisted.profile.studentId else "",
                         onBack = vm::closeLogin,
+                        onDemo = vm::enterDemo,
                         onSubmit = vm::login,
                         onOpenWeb = {
                             runCatching { uriHandler.openUri("https://jwgl.jxau.edu.cn/") }
@@ -434,6 +442,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 ui.onboarding -> {
                     WelcomeScreen(
                         onLogin = vm::openLogin,
+                        onDemo = vm::enterDemo,
                     )
                 }
                 animeThemeVisible -> {

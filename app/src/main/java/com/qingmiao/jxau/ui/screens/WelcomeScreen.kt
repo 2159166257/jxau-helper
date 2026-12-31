@@ -1,6 +1,7 @@
 package com.qingmiao.jxau.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +41,7 @@ import com.qingmiao.jxau.ui.components.BrandMark
 
 /** 江农helper 欢迎页：暖白留白、低饱和松绿、只保留三项关键能力。 */
 @Composable
-fun WelcomeScreen(onLogin: () -> Unit) {
+fun WelcomeScreen(onLogin: () -> Unit, onDemo: () -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxSize().background(scheme.background).statusBarsPadding().navigationBarsPadding()
@@ -72,14 +74,30 @@ fun WelcomeScreen(onLogin: () -> Unit) {
         FeatureLine(Icons.Rounded.CloudOff, "本地优先", "离线可看，待办与生活记录只存本机")
         Spacer(Modifier.height(9.dp))
         FeatureLine(Icons.Rounded.GridView, "校园工具", "U净查询、取件助手、电费记录与考试倒计时")
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(24.dp))
         Button(
             onClick = onLogin,
             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("welcome:login"),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
         ) { Text("登录教务，同步课表", fontSize = 15.sp, fontWeight = FontWeight.Medium) }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onDemo,
+            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("welcome:demo"),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+        ) { Text("无需登录 · 先离线进入", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = scheme.primary) }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "校园网维护或暂时无法连接时，可先浏览示例课表、使用本地工具与主题工坊\n演示课程/成绩均为虚构数据，之后可在「我的」一键登录真实教务",
+            color = scheme.onSurfaceVariant.copy(alpha = 0.88f),
+            fontSize = 11.sp,
+            lineHeight = 17.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(16.dp))
         Text(
             "账号只用于本机直连 jwgl.jxau.edu.cn\n校外可先通过学校 WebVPN 访问 · 不经过第三方服务器 · 卸载应用即清除本机数据",
             color = scheme.onSurfaceVariant.copy(alpha = 0.78f),

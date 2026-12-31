@@ -107,6 +107,10 @@ import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.StudentProfile
 import com.qingmiao.jxau.data.UpdateUiState
 import com.qingmiao.jxau.data.animePaletteOf
+import com.qingmiao.jxau.data.ANIME_STICKERS
+import com.qingmiao.jxau.data.animeCharacterKey
+import com.qingmiao.jxau.data.animeCharacterLabel
+import com.qingmiao.jxau.data.animeDefaultMascotForSeries
 import com.qingmiao.jxau.ui.components.RimuruSticker
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.QmCard
@@ -353,15 +357,20 @@ fun MineScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             RimuruSticker(
-                                key = "chibi_mask",
+                                key = if (animeCfg.enabled) animeDefaultMascotForSeries(animeCharacterKey(animeCfg)) else "chibi_mask",
                                 modifier = Modifier.size(52.dp),
-                                contentDescription = "萌王利姆路",
+                                contentDescription = animeCharacterLabel(animeCfg),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("萌王利姆路 · 二次元主题", color = QmD.ink(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    if (animeCfg.enabled) "${animeCharacterLabel(animeCfg)} · 二次元主题" else "二次元主题 · 萌王与千夏",
+                                    color = QmD.ink(),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
                                 Spacer(Modifier.width(6.dp))
                                 Surface(shape = RoundedCornerShape(50), color = QmD.accentBg()) {
                                     Text(
@@ -376,7 +385,7 @@ fun MineScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 if (animeCfg.enabled) "当前：${palette.label} · 点我进入主题工坊微调"
-                                else "蓝发萌王壁纸 + 5 套配色 + 16 款 Q 版按键图案 + 看板娘",
+                                else "萌王 / 初音 / 芙宁娜 / 蕾姆 / 千夏 · 10 套配色 + ${ANIME_STICKERS.size} 款贴纸与看板娘",
                                 color = QmD.sub(),
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,

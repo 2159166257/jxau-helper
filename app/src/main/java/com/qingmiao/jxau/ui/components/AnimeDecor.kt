@@ -515,7 +515,7 @@ fun RimuruHomeBanner(onOpenTheme: () -> Unit, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Surface(shape = RoundedCornerShape(50), color = QmD.accent().copy(alpha = 0.14f)) {
                     Text(
-                        when (animeCharacterKey(anime)) { "miku" -> "HATSUNE MIKU · 初音未来"; "furina" -> "FURINA · 芙宁娜"; "rem" -> "REM · 蕾姆"; "slime" -> "SLIME · 史莱姆萌物"; else -> "RIMURU TEMPEST · 萌王利姆路" },
+                        when (animeCharacterKey(anime)) { "miku" -> "HATSUNE MIKU · 初音未来"; "furina" -> "FURINA · 芙宁娜"; "rem" -> "REM · 蕾姆"; "sunna" -> "SUNNA · 妄想天使千夏"; "slime" -> "SLIME · 史莱姆萌物"; else -> "RIMURU TEMPEST · 萌王利姆路" },
                         color = QmD.accent(),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,

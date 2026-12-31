@@ -10,7 +10,7 @@
 - `versionName`：语义化版本号，例如 `2.6.0`；
 - 更新 README 顶部版本说明与校验值、`CHANGELOG.md` 与 `docs/RELEASE.md` 的版本记录。
 
-当前最新版为 v2.28.0（`versionCode 38 / versionName 2.28.0`；上一版 v2.27.0 为 `versionCode 37`）。v2.28.0 发布包 `jiangnong-helper-v2.28.0.apk`（大小与 SHA-256 以 GitHub Releases 的 `.sha256` 资产及 release 正文为准），沿用发布证书校验通过（APK Signature Scheme v2 + v3）。
+当前最新版为 v2.29.0（`versionCode 39 / versionName 2.29.0`；上一版 v2.28.0 为 `versionCode 38`）。v2.29.0 发布包 `jiangnong-helper-v2.29.0.apk`（大小与 SHA-256 以 GitHub Releases 的 `.sha256` 资产及 release 正文为准），沿用发布证书校验通过（APK Signature Scheme v2 + v3）。
 
 ## 2. 签名证书
 
