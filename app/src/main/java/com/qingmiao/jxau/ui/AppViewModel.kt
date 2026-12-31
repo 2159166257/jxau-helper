@@ -1,6 +1,7 @@
 package com.qingmiao.jxau.ui
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -80,6 +81,19 @@ import com.qingmiao.jxau.data.buildBackupZip
 import com.qingmiao.jxau.data.readBackupZip
 import com.qingmiao.jxau.data.formatMoney
 import com.qingmiao.jxau.data.toUserMessage
+import com.qingmiao.jxau.data.ExternalOpen
+import com.qingmiao.jxau.data.FeedbackBuilder
+import com.qingmiao.jxau.data.FeedbackDraft
+import com.qingmiao.jxau.data.FeedbackSender
+import com.qingmiao.jxau.data.FeedbackUiState
+import com.qingmiao.jxau.data.QQ_MAIL_WEB_URL
+import com.qingmiao.jxau.data.WEB3FORMS_HOME_URL
+import com.qingmiao.jxau.data.candidateManifestUrls
+import com.qingmiao.jxau.data.friendlyErrorText
+import com.qingmiao.jxau.data.friendlyUpdateError
+import com.qingmiao.jxau.data.isUpdateVersionSkipped
+import com.qingmiao.jxau.data.reduceUpdateOnCheckSuccess
+import com.qingmiao.jxau.data.shouldAutoCheckUpdate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -101,6 +115,7 @@ data class UiState(
     val hasSession: Boolean = false,
     val selectedWeek: Int? = null,
     val update: UpdateUiState = UpdateUiState(),
+    val feedback: FeedbackUiState = FeedbackUiState(),
     val ujing: UJingUi = UJingUi(),
     val power: PowerUi = PowerUi(),
     val xxt: XxtUi = XxtUi(),
@@ -227,6 +242,8 @@ private const val CLOUD_SOURCE_LIGHTING = "lighting"
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = CampusRepository(application)
     private val updateManager = UpdateManager()
+    private val feedbackSender = FeedbackSender(application)
+    private val feedbackPrefs = application.getSharedPreferences("jxau_feedback_prefs", Context.MODE_PRIVATE)
     private val ujingApi = UJingApi()
     private val ujingStore = UJingSecureStore(application)
     private val wanxiaoApi = WanxiaoPowerApi()
@@ -250,10 +267,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             UiState(loaded = true)
         }
-        if (saved?.settings?.autoUpdateEnabled ?: true) {
-            // v2.28.0：每次进入 App 都检测更新（含首次安装未登录的欢迎页），发现新版本自动弹窗
-            viewModelScope.launch { performUpdateCheck(manual = false) }
-        }
+        // v2.30.0：自动检查统一走 6 小时节流 + 6 小时前 lastUpdateAutoCheckAt 持久化判断（手动检查不受限）
+        onAppForeground()
         if (saved != null && repo.hasSavedCredential()) {
             viewModelScope.launch {
                 val renewed = repo.autoRenewIfNeeded()
@@ -273,6 +288,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (!savedXxt.isNullOrBlank()) { xxtApi = XuexitongApi(savedXxt); _ui.update { it.copy(xxt = it.xxt.copy(loggedIn = true)) }; xxtRefresh() }
         _ui.update { it.copy(diagnostic = it.diagnostic.copy(sources = statusStore.snapshot(SyncStatusStore.DEFAULT_LABELS))) }
         refreshSecureSessionFlags()
+        val savedDraft = runCatching {
+            val raw = feedbackPrefs.getString("draft_json", "").orEmpty()
+            if (raw.isBlank()) null else FeedbackDraft.fromJson(JSONObject(raw))
+        }.getOrNull() ?: FeedbackDraft()
+        val savedKey = feedbackPrefs.getString("access_key", "").orEmpty()
+        val lastDirect = feedbackPrefs.getLong("last_direct_at", 0L)
+        _ui.update {
+            it.copy(feedback = it.feedback.copy(draft = savedDraft, customAccessKey = savedKey, lastDirectSubmitAt = lastDirect))
+        }
     }
 
     fun refreshDiagnostic() {
@@ -651,7 +675,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { state ->
             val persisted = state.persisted.copy(settings = state.persisted.settings.copy(updateManifestUrl = url.trim()))
             repo.save(persisted)
-            state.copy(persisted = persisted, update = UpdateUiState(), notice = if (url.isBlank()) "已恢复默认官方更新源" else "更新地址已保存")
+            // 只保存地址配置，绝不重置 update 状态（避免正在下载的进度或已下载好的安装包被意外清掉）
+            state.copy(persisted = persisted, notice = if (url.isBlank()) "已恢复默认官方更新源" else "更新地址已保存")
         }
     }
 
@@ -659,7 +684,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { state ->
             val persisted = state.persisted.copy(settings = state.persisted.settings.copy(autoUpdateCheck = enabled, autoUpdateConfigured = true))
             repo.save(persisted)
-            state.copy(persisted = persisted, notice = if (enabled) "已开启每日首次启动检查更新" else "已关闭自动检查更新")
+            state.copy(persisted = persisted, notice = if (enabled) "已开启自动检查更新（最多每 6 小时一次，手动检查不限）" else "已关闭自动检查更新")
         }
     }
 
@@ -927,12 +952,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { performUpdateCheck(manual = true) }
     }
 
-    private var lastAutoCheckAt = 0L
-
-    /** 每次进入 App（回前台）都自动检测更新：仅对 10 秒内的连续生命周期回调去重，避免重复并发请求。 */
+    /** 回前台触发自动检查：内部按持久化的 lastUpdateAutoCheckAt 做 6 小时节流，手动点「检查更新」不受限。 */
     fun onAppForeground() {
-        val now = System.currentTimeMillis()
-        if (now - lastAutoCheckAt < 10 * 1000L) return
         if (!_ui.value.persisted.settings.autoUpdateEnabled) return
         if (_ui.value.update.checking || _ui.value.update.downloading) return
         viewModelScope.launch { performUpdateCheck(manual = false) }
@@ -943,41 +964,88 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun performUpdateCheck(manual: Boolean) {
-        val url = _ui.value.persisted.settings.updateManifestUrl.trim().ifBlank { DEFAULT_UPDATE_MANIFEST_URL }
         if (_ui.value.update.checking || _ui.value.update.downloading) return
-        if (!manual) lastAutoCheckAt = System.currentTimeMillis()
-        _ui.update { it.copy(update = it.update.copy(checking = true, message = null)) }
-        try {
-            val manifest = withContext(Dispatchers.IO) { updateManager.check(url) }
-            val newer = isUpdateNewer(manifest, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
-            if (newer) {
-                // 发现新版本：无论是启动自动检查、前台恢复检查还是手动检查，都直接弹出全局更新对话框
-                _ui.update {
-                    it.copy(update = UpdateUiState(manifest = manifest, newer = true, checking = false, message = null, dialogVisible = true))
+        val app = getApplication<Application>()
+        val settings = _ui.value.persisted.settings
+        val now = System.currentTimeMillis()
+        if (!manual) {
+            val allow = shouldAutoCheckUpdate(
+                lastAutoCheckAt = settings.lastUpdateAutoCheckAt,
+                now = now,
+                enabled = settings.autoUpdateEnabled,
+                checking = _ui.value.update.checking,
+                downloading = _ui.value.update.downloading,
+            )
+            if (!allow) return
+            val persisted = appStateWithLastAutoCheck(_ui.value.persisted, now)
+            withContext(Dispatchers.IO) { repo.save(persisted) }
+            _ui.update { it.copy(persisted = persisted) }
+        }
+        _ui.update { it.copy(update = it.update.copy(checking = true, message = if (manual) "正在检查更新…" else it.update.message)) }
+
+        val candidates = candidateManifestUrls(settings.updateManifestUrl)
+        var lastError: Exception? = null
+        var fetched: com.qingmiao.jxau.data.UpdateManifest? = null
+        for (candidate in candidates) {
+            try {
+                val (m, _) = withContext(Dispatchers.IO) { updateManager.checkWithCache(app, candidate) }
+                fetched = m
+                break
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        val manifest = fetched
+        if (manifest == null) {
+            _ui.update {
+                if (manual) {
+                    val tip = friendlyUpdateError(lastError ?: IllegalStateException("网络异常"))
+                    it.copy(update = it.update.copy(checking = false, message = tip), notice = tip)
+                } else {
+                    // 后台/自动检查失败保持静默，绝不把常驻报错条甩给用户
+                    it.copy(update = it.update.copy(checking = false))
                 }
-                return
             }
-            if (!manual) {
-                _ui.update { it.copy(update = UpdateUiState()) }
-                return
+            return
+        }
+        val newer = isUpdateNewer(manifest, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
+        val skipped = isUpdateVersionSkipped(manifest, settings.skippedVersionCode, settings.skippedVersionName)
+        _ui.update { state ->
+            val msg = when {
+                newer -> null
+                manual -> "当前已是最新版本 v${BuildConfig.VERSION_NAME}"
+                else -> null
             }
-            _ui.update {
-                it.copy(update = UpdateUiState(manifest = manifest, newer = false, checking = false, message = "当前已是最新版本 v${BuildConfig.VERSION_NAME}"))
-            }
-        } catch (e: Exception) {
-            _ui.update {
-                val tip = "检查更新失败：${e.message?.take(120) ?: "网络异常"}"
-                it.copy(update = it.update.copy(checking = false, message = tip))
-            }
+            val reduced = reduceUpdateOnCheckSuccess(state.update, manifest, newer, manual, msg)
+            val showDialog = newer && reduced.dialogVisible && (manual || !skipped)
+            state.copy(update = reduced.copy(dialogVisible = showDialog))
         }
     }
 
+    private fun appStateWithLastAutoCheck(persisted: PersistedState, now: Long): PersistedState =
+        persisted.copy(settings = persisted.settings.copy(lastUpdateAutoCheckAt = now))
+
     fun skipUpdateVersion() {
-        val code = _ui.value.update.manifest?.versionCode ?: return
+        val manifest = _ui.value.update.manifest ?: return
+        val code = manifest.versionCode ?: 0
+        val name = manifest.versionName.trim().removePrefix("v")
         _ui.update { state ->
-            val persisted = state.persisted.copy(settings = state.persisted.settings.copy(skippedVersionCode = code))
+            val persisted = state.persisted.copy(
+                settings = state.persisted.settings.copy(skippedVersionCode = code, skippedVersionName = name),
+            )
             repo.save(persisted)
-            state.copy(persisted = persisted, update = UpdateUiState(), notice = "已跳过此版本")
+            // 保留 manifest 与下载进度，只关闭弹窗并记录跳过键
+            state.copy(persisted = persisted, update = state.update.copy(dialogVisible = false), notice = "已跳过 v$name，自动检查不再提示该版本")
+        }
+    }
+
+    fun unskipUpdateVersion() {
+        _ui.update { state ->
+            val persisted = state.persisted.copy(
+                settings = state.persisted.settings.copy(skippedVersionCode = 0, skippedVersionName = ""),
+            )
+            repo.save(persisted)
+            state.copy(persisted = persisted, notice = "已取消跳过，后续发现新版本会正常弹窗提醒")
         }
     }
 
@@ -1000,7 +1068,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 require(actual.equals(manifest.sha256, true)) { "安装包 SHA-256 复核失败，请重新下载" }
                 _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 100, downloadedApk = file.absolutePath, message = null)) }
             } catch (e: Exception) {
-                _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 0, downloadedApk = null, message = "下载失败：${e.message?.take(120) ?: "网络异常"}，可点击重试")) }
+                _ui.update { it.copy(update = it.update.copy(downloading = false, progress = 0, downloadedApk = null, message = "下载失败：${friendlyUpdateError(e)}")) }
             }
         }
     }
@@ -1026,8 +1094,170 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             updateManager.install(app, file)
         } catch (e: Exception) {
-            _ui.update { it.copy(notice = "打开安装器失败：${e.message?.take(80)}") }
+            _ui.update { it.copy(notice = "打开安装器失败：${friendlyErrorText(e, "请检查是否允许安装未知来源应用后重试")}") }
         }
+    }
+
+    // ---------------- 问题反馈中心（收件邮箱 2159166257@qq.com） ----------------
+
+    fun effectiveFeedbackAccessKey(): String =
+        _ui.value.feedback.customAccessKey.trim()
+            .ifBlank { BuildConfig.WEB3FORMS_ACCESS_KEY.trim() }
+            .ifBlank { com.qingmiao.jxau.data.BUNDLED_WEB3FORMS_ACCESS_KEY.trim() }
+
+    fun updateFeedbackDraft(draft: FeedbackDraft) {
+        val sanitized = draft.copy(description = draft.description.take(4000), contact = draft.contact.take(120))
+        _ui.update { it.copy(feedback = it.feedback.copy(draft = sanitized, resultMessage = null, resultOk = false)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            feedbackPrefs.edit().putString("draft_json", sanitized.toJson().toString()).apply()
+        }
+    }
+
+    fun saveFeedbackAccessKey(key: String) {
+        val clean = key.trim()
+        _ui.update {
+            it.copy(
+                feedback = it.feedback.copy(customAccessKey = clean, resultMessage = null, resultOk = false),
+                notice = if (clean.isBlank()) "已清除本机直发密钥，仍可使用免配置发送方式" else "直发密钥已保存到本机",
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            feedbackPrefs.edit().putString("access_key", clean).apply()
+        }
+    }
+
+    fun feedbackDiagnosticReport(includeCrashes: Boolean): String = CrashLogBuffer.renderDiagnosticReport(
+        versionName = BuildConfig.VERSION_NAME,
+        sources = statusStore.snapshot(SyncStatusStore.DEFAULT_LABELS),
+        crashes = if (includeCrashes) CrashLogBuffer.snapshot() else emptyList(),
+    )
+
+    private fun currentDiagnosticForFeedback(includeCrashes: Boolean): String? =
+        feedbackDiagnosticReport(includeCrashes = includeCrashes)
+
+    fun sendFeedbackDirect() {
+        val fb = _ui.value.feedback
+        if (fb.sending) return
+        val err = FeedbackBuilder.validate(fb.draft)
+        if (err != null) {
+            _ui.update { it.copy(feedback = it.feedback.copy(resultOk = false, resultMessage = err)) }
+            return
+        }
+        val key = effectiveFeedbackAccessKey()
+        if (!FeedbackBuilder.isValidAccessKey(key)) {
+            val msg = "尚未绑定免登录直发密钥（Access Key）。可在下方填写一次 Key，或直接使用「用本机邮件 App 发送」「QQ 邮箱网页版」「复制反馈正文」（均已自动填好收件邮箱 2159166257@qq.com）。"
+            _ui.update { it.copy(feedback = it.feedback.copy(resultOk = false, resultMessage = msg), notice = "直发密钥未配置，推荐使用下方免配置发送方式") }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val remain = FeedbackBuilder.cooldownRemainingMs(fb.lastDirectSubmitAt, now)
+        if (remain > 0L) {
+            _ui.update { it.copy(feedback = it.feedback.copy(resultOk = false, resultMessage = "刚刚已提交过反馈，请 ${remain / 1000 + 1} 秒后再试（防止重复轰炸邮箱）")) }
+            return
+        }
+        _ui.update { it.copy(feedback = it.feedback.copy(sending = true, resultMessage = null, resultOk = false)) }
+        viewModelScope.launch {
+            val diag = withContext(Dispatchers.IO) { currentDiagnosticForFeedback(fb.draft.includeDiagnostic && fb.draft.includeCrashes) }
+            val res = feedbackSender.sendDirect(key, fb.draft, diag.takeIf { fb.draft.includeDiagnostic }, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+            if (res.ok) {
+                feedbackPrefs.edit().putLong("last_direct_at", now).apply()
+            }
+            _ui.update {
+                it.copy(
+                    feedback = it.feedback.copy(
+                        sending = false,
+                        resultOk = res.ok,
+                        resultMessage = res.message,
+                        lastDirectSubmitAt = if (res.ok) now else it.feedback.lastDirectSubmitAt,
+                    ),
+                    notice = res.message.take(120),
+                )
+            }
+        }
+    }
+
+    private fun feedbackBodies(includeCrashesForMail: Boolean): Triple<String, String, String> {
+        val draft = _ui.value.feedback.draft
+        val diag = if (draft.includeDiagnostic) currentDiagnosticForFeedback(includeCrashesForMail && draft.includeCrashes) else null
+        val subject = FeedbackBuilder.buildSubject(draft, BuildConfig.VERSION_NAME)
+        val full = FeedbackBuilder.buildFullBody(draft, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, diag)
+        val compact = FeedbackBuilder.buildCompactBody(
+            draft, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE,
+            if (diag != null) "完整诊断摘要已随反馈内容复制到剪贴板，可粘贴补充" else "完整描述见邮件正文",
+        )
+        return Triple(subject, full, compact)
+    }
+
+    fun sendFeedbackViaEmailApp(imageUris: List<Uri> = emptyList()) {
+        val err = FeedbackBuilder.validate(_ui.value.feedback.draft)
+        if (err != null) {
+            _ui.update { it.copy(feedback = it.feedback.copy(resultOk = false, resultMessage = err), notice = err) }
+            return
+        }
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val (subject, full, compact) = withContext(Dispatchers.IO) { feedbackBodies(includeCrashesForMail = imageUris.isEmpty()) }
+            val (mailto, _) = FeedbackBuilder.mailtoUriString(subject, full, compact)
+            val files = withContext(Dispatchers.IO) {
+                val list = mutableListOf<java.io.File>()
+                if (_ui.value.feedback.draft.includeDiagnostic) {
+                    runCatching { list += feedbackSender.writeDiagnosticFile(full) }
+                }
+                runCatching { list += feedbackSender.stageImageAttachments(imageUris) }
+                list
+            }
+            val providerUris = feedbackSender.toProviderUris(files)
+            val message = withContext(Dispatchers.Main) {
+                ExternalOpen.launchFeedbackEmail(app, subject, full, compact, mailto, providerUris)
+            }
+            _ui.update { it.copy(feedback = it.feedback.copy(resultOk = true, resultMessage = message)) }
+        }
+    }
+
+    fun copyFeedbackAll() {
+        val err = FeedbackBuilder.validate(_ui.value.feedback.draft)
+        if (err != null) {
+            _ui.update { it.copy(feedback = it.feedback.copy(resultOk = false, resultMessage = err)) }
+            return
+        }
+        val (subject, full, _) = feedbackBodies(includeCrashesForMail = true)
+        val text = "收件邮箱：2159166257@qq.com\n邮件主题：$subject\n\n$full"
+        val app = getApplication<Application>()
+        val ok = ExternalOpen.copyText(app, "江农helper反馈单", text)
+        _ui.update {
+            it.copy(
+                feedback = it.feedback.copy(
+                    resultOk = ok,
+                    resultMessage = if (ok) "完整反馈单已复制到剪贴板！收件邮箱 2159166257@qq.com 也已一并写入，可直接到 QQ 邮箱/微信粘贴发送。" else "复制失败，请重试或使用邮件 App 发送",
+                ),
+                notice = if (ok) "反馈正文已复制，收件邮箱：2159166257@qq.com" else "复制失败",
+            )
+        }
+    }
+
+    fun openQqMailForFeedback() {
+        copyFeedbackAll()
+        val app = getApplication<Application>()
+        ExternalOpen.openUrl(app, QQ_MAIL_WEB_URL) { msg -> _ui.update { it.copy(notice = msg) } }
+        _ui.update { it.copy(notice = "已打开 QQ 邮箱网页版并复制反馈内容（收件人填写 2159166257）") }
+    }
+
+    fun openGitHubIssueForFeedback() {
+        val err = FeedbackBuilder.validate(_ui.value.feedback.draft)
+        if (err != null) {
+            _ui.update { it.copy(feedback = it.feedback.copy(resultOk = false, resultMessage = err)) }
+            return
+        }
+        val (subject, full, compact) = feedbackBodies(includeCrashesForMail = false)
+        val (url, truncated) = FeedbackBuilder.githubIssueUrl(subject, full, compact)
+        ExternalOpen.copyText(getApplication(), "完整反馈正文", full)
+        val msg = if (truncated) "正在打开 GitHub 新建 Issue 页面（标题与摘要已预填；完整正文已复制到剪贴板，可在输入框粘贴补充）" else "正在打开 GitHub 新建 Issue 页面（标题与正文已预填）"
+        _ui.update { it.copy(notice = msg, feedback = it.feedback.copy(resultOk = true, resultMessage = msg)) }
+        ExternalOpen.openUrl(getApplication(), url) { m -> _ui.update { it.copy(notice = m) } }
+    }
+
+    fun openWeb3FormsSite() {
+        ExternalOpen.openUrl(getApplication(), WEB3FORMS_HOME_URL) { m -> _ui.update { it.copy(notice = m) } }
     }
 
     fun saveLedgerEntry(entry: LedgerEntry) {

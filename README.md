@@ -4,8 +4,19 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业、考试倒计时、本地乐跑、校园卡账本、考证日历、校园黄页、多课表档案与萌王二次元主题工坊。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.29.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.30.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+
+## v2.30.0：问题反馈中心（直达作者邮箱）+ 内置更新器防限流与跳过/下载状态修复
+
+`versionCode 40 / versionName 2.30.0`。沿用发布证书，可直接覆盖升级。
+
+- **问题反馈中心直达 `2159166257@qq.com`**：入口在「我的 → 问题反馈 · 联系作者」与「应用诊断 → 把问题反馈给作者」。支持 8 类问题分类、联系方式、最多 4 张截图附件；内置一键直发（Web3Forms 公开表单网关，不含邮箱密码；支持构建期 Secret `WEB3FORMS_ACCESS_KEY` 或用户本地填入 Access Key）+ 本机邮件 App（预填收件人/正文/附件）+ QQ 邮箱网页版 + GitHub Issue 预填 + 一键复制/QQ 微信分享五路通道。所有反馈正文与诊断摘要经 `LogSanitizer` 自动脱敏（隐藏学号、密码、Token、Cookie、手机号），草稿与未发结果持久化不丢。
+- **内置更新器大修**：
+  - 自动检查 6 小时节流，后台失败静默；静态 `update.json` 清单优先（CI 自动生成并上传，CDN 分发不占 GitHub API 60次/小时 配额）+ GitHub Releases API 备用 + 用户自定义源后备，支持 ETag / Last-Modified 条件请求与 304 本地缓存。
+  - 修复 GitHub API 清单 `versionCode=null` 导致「跳过此版本」不生效的缺陷（版本名 + 版本号双键持久化，支持取消跳过）。
+  - 修复后台检查覆盖下载中进度/已下载 APK 状态的问题（`reduceUpdateOnCheckSuccess` 归并状态），补齐更新弹窗「跳过此版本」按钮。
+  - 重定向逐跳强制 HTTPS，下载后 SHA-256 校验（失败即删）与安装前包名+签名证书双重核验；未开启「未知来源安装」权限时正确跳转系统设置页。更新与网络错误统一转为中文友好提示，外链/邮件打开加异常兜底不再闪退。
 
 ## v2.29.0：恢复「无需登录」离线体验 + 二次元新角色「千夏（Sunna · 妄想天使）」全角色主题
 

@@ -63,6 +63,7 @@ fun DiagnosticsScreen(
     driftRecords: List<com.qingmiao.jxau.data.DriftRecord> = emptyList(),
     onExportDiagnostic: () -> Unit = {},
     onClearCrashLogs: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
 ) {
     var refresh by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
@@ -92,6 +93,14 @@ fun DiagnosticsScreen(
             }
             Spacer(Modifier.height(16.dp))
             SectionHeader("后台数据源", subtitle = "每 6 小时自动同步一次，网络异常时保留旧数据")
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onOpenFeedback,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("把问题反馈给作者（邮箱 2159166257@qq.com）")
+            }
             Spacer(Modifier.height(8.dp))
             val display = remember(sources, refresh) { sources }
             if (display.isEmpty()) {

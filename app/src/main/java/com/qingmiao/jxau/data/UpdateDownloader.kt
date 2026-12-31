@@ -5,6 +5,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /**
  * 更新清单拉取与安装包下载的纯 JVM 实现（不依赖 Android 框架类，便于 MockWebServer 契约测试）。
@@ -32,23 +33,114 @@ object UpdateDownloader {
         allowLoopbackHttp: Boolean = false,
         maxRedirects: Int = MAX_REDIRECTS,
     ): UpdateManifest {
+        return fetchManifestConditional(client, url, allowLoopbackHttp = allowLoopbackHttp, userAgent = userAgent, maxRedirects = maxRedirects).manifest
+            ?: throw IllegalArgumentException("更新服务器返回 304，但本地无可用缓存清单")
+    }
+
+    data class ManifestFetchEnvelope(
+        val statusCode: Int,
+        val notModified: Boolean,
+        val manifest: UpdateManifest?,
+        val rawJson: String,
+        val etag: String,
+        val lastModified: String,
+    )
+
+    /**
+     * 带 ETag / If-Modified-Since 条件请求的清单拉取：命中 304 时 notModified=true（调用方复用上次清单缓存）。
+     * 对 GitHub Release API 中 digest 字段缺失的情况，自动读取 .sha256 附件补齐哈希（仍强制 HTTPS 与 SHA-256 校验）。
+     */
+    fun fetchManifestConditional(
+        client: OkHttpClient,
+        url: String,
+        etag: String = "",
+        lastModified: String = "",
+        allowLoopbackHttp: Boolean = false,
+        userAgent: String = "JiangnongHelper",
+        maxRedirects: Int = MAX_REDIRECTS,
+    ): ManifestFetchEnvelope {
         val target = requireAllowedUrl(url, "更新地址", allowLoopbackHttp)
-        val req = Request.Builder().url(target)
+        val rb = Request.Builder().url(target)
             .header("Accept", "application/vnd.github+json, application/json")
             .header("User-Agent", userAgent)
+        if (etag.isNotBlank()) rb.header("If-None-Match", etag)
+        if (lastModified.isNotBlank()) rb.header("If-Modified-Since", lastModified)
+        val fetchClient = client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .callTimeout(30, TimeUnit.SECONDS)
             .build()
-        client.newCall(req).execute().use { resp ->
+        fetchClient.newCall(rb.build()).execute().use { resp ->
             if (resp.isRedirect) {
                 require(maxRedirects > 0) { "更新清单重定向次数过多" }
                 val location = resp.header("Location")?.trim().orEmpty()
                 require(location.isNotBlank()) { "更新清单重定向缺少 Location" }
                 val resolved = resp.request.url.resolve(location)?.toString().orEmpty()
-                return fetchManifest(client, resolved, userAgent, allowLoopbackHttp, maxRedirects - 1)
+                return fetchManifestConditional(
+                    client, resolved,
+                    etag = if (maxRedirects == MAX_REDIRECTS) etag else "",
+                    lastModified = if (maxRedirects == MAX_REDIRECTS) lastModified else "",
+                    allowLoopbackHttp = allowLoopbackHttp,
+                    userAgent = userAgent,
+                    maxRedirects = maxRedirects - 1,
+                )
+            }
+            if (resp.code == 304) {
+                return ManifestFetchEnvelope(
+                    statusCode = 304, notModified = true, manifest = null, rawJson = "",
+                    etag = resp.header("ETag").orEmpty().ifBlank { etag },
+                    lastModified = resp.header("Last-Modified").orEmpty().ifBlank { lastModified },
+                )
             }
             if (!resp.isSuccessful) throw IllegalArgumentException("更新服务器返回 HTTP ${resp.code}")
             val body = resp.body?.string()?.take(256 * 1024).orEmpty()
-            return parseUpdateManifest(body)
+            val manifest = try {
+                parseUpdateManifest(body)
+            } catch (first: IllegalArgumentException) {
+                val fromChecksum = tryResolveViaChecksumAsset(client, body, allowLoopbackHttp, userAgent)
+                if (fromChecksum != null) fromChecksum else throw first
+            }
+            return ManifestFetchEnvelope(
+                statusCode = resp.code, notModified = false, manifest = manifest, rawJson = body,
+                etag = resp.header("ETag").orEmpty(),
+                lastModified = resp.header("Last-Modified").orEmpty(),
+            )
         }
+    }
+
+    private fun tryResolveViaChecksumAsset(
+        client: OkHttpClient,
+        body: String,
+        allowLoopbackHttp: Boolean,
+        userAgent: String,
+    ): UpdateManifest? {
+        val json = runCatching { org.json.JSONObject(body) }.getOrNull() ?: return null
+        if (!json.has("tag_name") && !json.has("assets")) return null
+        val arr = json.optJSONArray("assets") ?: return null
+        var apkAsset: org.json.JSONObject? = null
+        for (i in 0 until arr.length()) {
+            val a = arr.optJSONObject(i) ?: continue
+            if (a.optString("name").endsWith(".apk", true)) { apkAsset = a; break }
+        }
+        apkAsset ?: return null
+        val apkName = apkAsset.optString("name")
+        val url = apkAsset.optString("browser_download_url").trim()
+        if (!url.startsWith("https://")) return null
+        val size = apkAsset.optLong("size", 0L)
+        if (size <= 0L) return null
+        val checksumUrl = findChecksumAssetUrl(body, apkName) ?: return null
+        val checksumTarget = requireAllowedUrl(checksumUrl, "校验文件地址", allowLoopbackHttp)
+        val text = client.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
+            .newCall(Request.Builder().url(checksumTarget).header("User-Agent", userAgent).build())
+            .execute().use { r -> if (!r.isSuccessful) return null else r.body?.string()?.take(64 * 1024).orEmpty() }
+        val sha = extractSha256FromChecksumText(text, apkName) ?: return null
+        val versionName = json.optString("tag_name").removePrefix("v").ifBlank { json.optString("name").removePrefix("v") }
+        if (versionName.isBlank()) return null
+        return UpdateManifest(
+            versionCode = null, versionName = versionName, url = url, size = size,
+            sha256 = sha, notes = json.optString("body").lines().map { it.trim() }.filter { it.isNotEmpty() }.take(30),
+            publishedAt = json.optString("published_at"),
+        )
     }
 
     fun targetFile(dir: File, manifest: UpdateManifest): File {

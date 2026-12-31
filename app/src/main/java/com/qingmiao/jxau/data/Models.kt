@@ -413,8 +413,8 @@ val DEFAULT_CAMPUS_SERVICES = listOf(
     CampusServiceEntry("校园一卡通", "校园卡充值、挂失与官方校园码", "https://www.17wanxiao.com/", "credit_card", "blue"),
 )
 
-/** 官方更新源：公开 GitHub Releases API（仓库已更名为 jxau-helper）。 */
-const val DEFAULT_UPDATE_MANIFEST_URL = "https://api.github.com/repos/2159166257/jxau-helper/releases/latest"
+/** 官方更新源：随 Release 发布的静态 update.json（走 CDN，无 GitHub REST API 60 次/小时共享限流）。 */
+const val DEFAULT_UPDATE_MANIFEST_URL = "https://github.com/2159166257/jxau-helper/releases/latest/download/update.json"
 
 data class AppSettings(
     val darkMode: String = "system",
@@ -422,6 +422,8 @@ data class AppSettings(
     val navOrder: List<String> = DEFAULT_NAV_ORDER,
     val updateManifestUrl: String = "",
     val skippedVersionCode: Int = 0,
+    val skippedVersionName: String = "",
+    val lastUpdateAutoCheckAt: Long = 0L,
     val autoUpdateCheck: Boolean = true,
     val autoUpdateConfigured: Boolean = false,
     val backgroundSync: Boolean = true,
@@ -456,6 +458,8 @@ data class AppSettings(
         .put("navOrder", JSONArray(navOrder))
         .put("updateManifestUrl", updateManifestUrl)
         .put("skippedVersionCode", skippedVersionCode)
+        .put("skippedVersionName", skippedVersionName)
+        .put("lastUpdateAutoCheckAt", lastUpdateAutoCheckAt)
         .put("autoUpdateCheck", autoUpdateCheck)
         .put("autoUpdateConfigured", autoUpdateConfigured)
         .put("backgroundSync", backgroundSync)
@@ -511,6 +515,8 @@ data class AppSettings(
                 navOrder = validNav,
                 updateManifestUrl = o?.optString("updateManifestUrl").orEmpty(),
                 skippedVersionCode = o?.optInt("skippedVersionCode", 0) ?: 0,
+                skippedVersionName = o?.optString("skippedVersionName").orEmpty().take(40),
+                lastUpdateAutoCheckAt = (o?.optLong("lastUpdateAutoCheckAt", 0L) ?: 0L).coerceAtLeast(0L),
                 autoUpdateCheck = o?.optBoolean("autoUpdateCheck", true) ?: true,
                 autoUpdateConfigured = o?.optBoolean("autoUpdateConfigured", false) ?: false,
                 backgroundSync = o?.optBoolean("backgroundSync", true) ?: true,

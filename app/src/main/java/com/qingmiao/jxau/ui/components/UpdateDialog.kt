@@ -30,8 +30,9 @@ import com.qingmiao.jxau.BuildConfig
 import com.qingmiao.jxau.data.UpdateUiState
 
 /**
- * 全局新版本更新弹窗：每次进入 App 自动检测发现新版本后自动弹出。
+ * 全局新版本更新弹窗：进入 App 或回前台且距上次检查超过间隔时自动检测，发现新版本后弹出。
  * 覆盖欢迎页 / 登录页 / 首页等所有路由；下载与校验在 ViewModel 中进行，关闭弹窗不中断下载。
+ * 「跳过此版本」持久化记录被跳过的版本，自动检查不再弹窗打扰，手动检查仍可查看与下载。
  */
 @Composable
 fun UpdateDialog(
@@ -39,6 +40,7 @@ fun UpdateDialog(
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
+    onSkip: () -> Unit = {},
 ) {
     val m = update.manifest ?: return
     if (!update.newer) return
@@ -130,8 +132,15 @@ fun UpdateDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("update:later")) {
-                Text(if (update.downloading) "后台下载" else "稍后再说")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!update.downloading && update.downloadedApk == null) {
+                    TextButton(onClick = onSkip, modifier = Modifier.testTag("update:skip")) {
+                        Text("跳过此版本", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.testTag("update:later")) {
+                    Text(if (update.downloading) "后台下载" else "稍后再说")
+                }
             }
         },
     )

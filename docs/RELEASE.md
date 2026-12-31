@@ -10,7 +10,7 @@
 - `versionName`：语义化版本号，例如 `2.6.0`；
 - 更新 README 顶部版本说明与校验值、`CHANGELOG.md` 与 `docs/RELEASE.md` 的版本记录。
 
-当前最新版为 v2.29.0（`versionCode 39 / versionName 2.29.0`；上一版 v2.28.0 为 `versionCode 38`）。v2.29.0 发布包 `jiangnong-helper-v2.29.0.apk`（大小与 SHA-256 以 GitHub Releases 的 `.sha256` 资产及 release 正文为准），沿用发布证书校验通过（APK Signature Scheme v2 + v3）。
+当前最新版为 v2.30.0（`versionCode 40 / versionName 2.30.0`；上一版 v2.29.0 为 `versionCode 39`）。v2.30.0 发布包 `jiangnong-helper-v2.30.0.apk`（大小与 SHA-256 以 GitHub Releases 的 `.sha256` 资产及 release 正文为准），同时随 Release 上传静态更新清单 `update.json`（App 优先拉取，避免 GitHub API 限流），沿用发布证书校验通过（APK Signature Scheme v2 + v3）。如需 App 内无需用户配置即可一键直发反馈邮件，可在仓库 Settings → Secrets and variables → Actions 添加 `WEB3FORMS_ACCESS_KEY`（在 https://web3forms.com/ 用收件邮箱 2159166257@qq.com 免费获取的 Access Key），CI 构建时会自动注入 `BuildConfig.WEB3FORMS_ACCESS_KEY`；未配置时用户仍可使用反馈页本地填写密钥或四种 100% 免配置发送方式。
 
 ## 2. 签名证书
 

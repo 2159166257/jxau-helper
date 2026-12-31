@@ -2,6 +2,24 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.30.0：问题反馈中心（一键直发作者邮箱）+ 内置更新器大修与多源防限流加固
+
+`versionCode 40 / versionName 2.30.0`。沿用 v2.5.1–v2.29.0 同一发布签名证书，可直接覆盖安装。
+
+- **新增「问题反馈」中心（`Feedback.kt` / `FeedbackSender.kt` / `FeedbackScreen.kt`，入口在「我的」页卡片与「应用诊断」页）**：
+  - 反馈内容直达作者本人邮箱 `2159166257@qq.com`（QQ `2159166257`），提供 8 类问题分类与描述、联系方式、可选截图附件（最多 4 张，单张限 12MB）。
+  - **五路发送通道互为兜底**：① 一键直发（基于公开邮件表单网关 Web3Forms，App 内不存任何邮箱密码/授权码；支持 CI 密钥注入或用户在页面填入自己的免费 Access Key）→ ② 本机邮件 App（`mailto` 预填收件人/主题/正文并自动附带截图，若邮件客户端不支持多附件 URI 或长度超限自动降级为正文粘贴）→ ③ QQ 邮箱网页版（`mail.qq.com`）→ ④ GitHub Issue 预填标题与正文 → ⑤ 一键复制正文+收件邮箱 或 系统分享面板（QQ/微信粘贴发送）。直发有 60 秒防重复冷却，结果与草稿自动持久化，杀进程重进不丢未发内容。
+  - **隐私与脱敏**：反馈正文与诊断摘要统一经 `LogSanitizer` 处理，自动打码密码/Token/Cookie/Session/手机号/学号，教务账号密码绝不外发；页面可预览将附带的脱敏摘要，也可一键关闭诊断信息。
+- **内置更新器修复与加固（`UpdatePolicy.kt` / `UpdateDownloader.kt` / `UpdateManager.kt` / `AppViewModel.kt` / `UpdateDialog.kt`）**：
+  - 自动检查节流 6 小时（手动点「检查更新」不受限制），避免每次切回前台都打接口；后台自动检查失败保持静默，不再把英文或网络报错常驻弹给用户。
+  - **多源防限流与 ETag/304 缓存**：默认优先请求 CI 随 Release 上传的静态清单 `https://github.com/2159166257/jxau-helper/releases/latest/download/update.json`（走 CDN、不占 `api.github.com` 每 IP 60 次/小时限额、支持 ETag/304 增量拉取），失败自动回退 GitHub Releases API；API 返回缺 `digest` 时自动读取 `.sha256` 附件补齐哈希。用户若自定义了更新源 URL，也会自动带上官方静态源与 API 作为后备，改错 URL 也不会卡死更新。SharedPreferences 持久缓存清单与 ETag（>200KB 不写），304 直接复用本地缓存。
+  - **修复跳过版本失效**：GitHub API 解析出的 `manifest.versionCode` 为 null 时旧逻辑只按 `versionCode` 比较导致「跳过此版本」形同虚设；现改为 `versionCode` 与 `versionName` 双键匹配并持久化，且支持「取消跳过」。
+  - **修复下载状态被检查覆盖 / 弹窗逻辑**：更新状态改为归并更新（`reduceUpdateOnCheckSuccess`），保留同一版本的下载进度、正在下载标记与已下载 APK 路径；弹窗在下载中/手动检查时不会被后台检查关掉或反复打扰。
+  - **下载与安装安全链**：清单与 APK 每一跳重定向（最多 3 跳）强制 HTTPS（防降级明文），APK 下载带进度回调并严格核验 SHA-256，不匹配立即删文件拒绝安装；下载完成与点击安装前均双重校验 APK 包名一致性与签名证书 SHA-256（与当前已装应用证书比对）；安装前检查 `canRequestPackageInstalls()`，未授权时跳转系统「安装未知来源应用」设置页并明确提示，避免静默无反应或崩溃。
+  - **更新弹窗升级**：支持「跳过此版本」按钮（此前参数传入后未显示），下载进度百分比与失败原因中文提示；所有更新错误经 `friendlyUpdateError` / `friendlyErrorText` 转为可行动的中文建议（区分限流 403/429、404 未找到包、超时、DNS 失败、SSL 证书/时间异常），不再把裸英文 Socket/SSL 异常甩给用户。
+  - **CI 与静态清单产物**：新增 `scripts/generate_update_manifest.py` 自动生成 `update.json`（versionCode/versionName/url/size/sha256/更新要点）与包含完整更新日志的 `release-notes.md`，CI 自动上传 `update.json` 到 Release 资产，并支持仓库 Secret `WEB3FORMS_ACCESS_KEY` 注入 `BuildConfig` 启用开箱即用的一键直发。全局外部链接打开统一走 `ExternalOpen`（`ActivityNotFoundException` / 无浏览器 / 无邮件客户端兜底提示，不再点击闪退）。
+- **验证**：新增 `ReleaseV230Test`（草稿校验与 JSON 持久化、脱敏规则、mailto/GitHub 超长降级、Web3Forms 负载与错误映射、冷却计时、6h 节流、双键跳过与持久化、下载状态归并、静态源优先候选链、中文错误映射、清单脚本端到端生成核验、MockWebServer ETag/304 与 SHA-256 篡改拒收），全量 `testDebugUnitTest`、`lintRelease`、`assembleRelease` 通过。
+
 ## v2.29.0：恢复「无需登录」离线体验 + 二次元新角色「千夏（Sunna · 妄想天使）」全角色主题
 
 `versionCode 39 / versionName 2.29.0`。沿用 v2.5.1–v2.28.0 同一发布签名证书，可直接覆盖安装。

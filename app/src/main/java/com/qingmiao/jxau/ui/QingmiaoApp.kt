@@ -246,6 +246,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var libraryVisible by rememberSaveable { mutableStateOf(false) }
             var servicesVisible by rememberSaveable { mutableStateOf(false) }
             var diagnosticVisible by rememberSaveable { mutableStateOf(false) }
+            var feedbackVisible by rememberSaveable { mutableStateOf(false) }
             var privacyVisible by rememberSaveable { mutableStateOf(false) }
             var jwcVisible by rememberSaveable { mutableStateOf(false) }
             var schoolCalendarVisible by rememberSaveable { mutableStateOf(false) }
@@ -276,6 +277,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             }
 
             fun resetSubPages() {
+                feedbackVisible = false
                 editorVisible = false
                 animeThemeVisible = false
                 friendsVisible = false
@@ -510,13 +512,28 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         driftRecords = ui.driftRecords,
                         onExportDiagnostic = {
                             val text = vm.diagnosticReportText()
-                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(android.content.Intent.EXTRA_TEXT, text)
-                            }
-                            runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "分享脱敏诊断报告（不含个人信息）")) }
+                            com.qingmiao.jxau.data.ExternalOpen.shareText(appContext, text, "分享脱敏诊断报告（不含个人信息）") { msg -> notifyToast(msg) }
                         },
                         onClearCrashLogs = vm::clearCrashLogs,
+                        onOpenFeedback = { diagnosticVisible = false; vm.refreshDiagnostic(); feedbackVisible = true },
+                    )
+                }
+                feedbackVisible -> {
+                    BackHandler { feedbackVisible = false }
+                    com.qingmiao.jxau.ui.screens.FeedbackScreen(
+                        feedback = ui.feedback,
+                        effectiveAccessKey = vm.effectiveFeedbackAccessKey(),
+                        crashCount = ui.crashLogs.size,
+                        diagnosticReportText = { includeCrashes -> vm.feedbackDiagnosticReport(includeCrashes) },
+                        onChangeDraft = vm::updateFeedbackDraft,
+                        onSaveAccessKey = vm::saveFeedbackAccessKey,
+                        onDirectSend = vm::sendFeedbackDirect,
+                        onEmailApp = vm::sendFeedbackViaEmailApp,
+                        onCopyAll = vm::copyFeedbackAll,
+                        onOpenQqMail = vm::openQqMailForFeedback,
+                        onOpenGitHub = vm::openGitHubIssueForFeedback,
+                        onNotify = notifyToast,
+                        onBack = { feedbackVisible = false },
                     )
                 }
                 privacyVisible -> {
@@ -531,11 +548,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onClearAllSessions = { vm.clearAllSessions(); vm.refreshPrivacyAudit() },
                         onExportReport = {
                             val text = vm.privacyReportText()
-                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(android.content.Intent.EXTRA_TEXT, text)
-                            }
-                            runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "分享隐私自检报告（不含个人信息）")) }
+                            com.qingmiao.jxau.data.ExternalOpen.shareText(appContext, text, "分享隐私自检报告（不含个人信息）") { msg -> notifyToast(msg) }
                         },
                         onOpenDiagnostics = { privacyVisible = false; diagnosticVisible = true },
                         onDismiss = { privacyVisible = false },
@@ -847,6 +860,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenCampusCard = { campusCardTab = 1; campusCardVisible = true },
                         onOpenCampusCode = { campusCardTab = 0; campusCardVisible = true },
                         onOpenDiagnostics = { diagnosticVisible = true },
+                        onOpenFeedback = { vm.refreshDiagnostic(); feedbackVisible = true },
                         onOpenPrivacy = { privacyVisible = true },
                         onSyncCalendar = {
                             val ctx = appContext
@@ -921,6 +935,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     onDismiss = vm::dismissUpdateDialog,
                     onDownload = vm::downloadUpdate,
                     onInstall = vm::installDownloadedUpdate,
+                    onSkip = vm::skipUpdateVersion,
                 )
             }
             if (wpPanel.quickOpen && animeTheme.enabled && !wpPanel.pureMode) {
@@ -975,6 +990,7 @@ private fun MainScaffold(
     onOpenCampusCard: () -> Unit = onOpenServices,
     onOpenCampusCode: () -> Unit = onOpenServices,
     onOpenDiagnostics: () -> Unit,
+    onOpenFeedback: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     onSyncCalendar: () -> Unit = {},
     onOpenEncryptedBackup: (String, String?) -> Unit,
@@ -1123,6 +1139,7 @@ private fun MainScaffold(
                     onNotify = vm::notify,
                     onOpenBackup = onOpenBackup,
                     onOpenDiagnostics = onOpenDiagnostics,
+                    onOpenFeedback = onOpenFeedback,
                     onOpenPrivacy = onOpenPrivacy,
                     onSyncCalendar = onSyncCalendar,
                     onOpenEncryptedBackup = onOpenEncryptedBackup,
@@ -1141,6 +1158,7 @@ private fun MainScaffold(
                     onSetUpdateUrl = vm::setUpdateManifestUrl,
                     onSetAutoUpdate = vm::setAutoUpdateCheck,
                     onSkipUpdate = vm::skipUpdateVersion,
+                    onUnskipUpdate = vm::unskipUpdateVersion,
                     onDownloadUpdate = vm::downloadUpdate,
                     onInstallUpdate = vm::installDownloadedUpdate,
                     onSetBackgroundSync = vm::setBackgroundSync,

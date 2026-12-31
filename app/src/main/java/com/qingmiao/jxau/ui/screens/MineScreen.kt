@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Info
@@ -90,6 +91,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -153,6 +155,7 @@ fun MineScreen(
     onNotify: (String) -> Unit,
     onOpenBackup: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenFeedback: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     onSyncCalendar: () -> Unit = {},
     onOpenEncryptedBackup: (String, String?) -> Unit,
@@ -171,6 +174,7 @@ fun MineScreen(
     onSetUpdateUrl: (String) -> Unit,
     onSetAutoUpdate: (Boolean) -> Unit,
     onSkipUpdate: () -> Unit,
+    onUnskipUpdate: () -> Unit = {},
     onDownloadUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
     onSetBackgroundSync: (Boolean) -> Unit,
@@ -586,7 +590,7 @@ fun MineScreen(
                         }
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("每次进入应用自动检查更新，发现新版本自动弹窗", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            Text("每 6 小时最多自动检查一次（避免限流），手动检查不限", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                             Switch(checked = state.settings.autoUpdateEnabled, onCheckedChange = onSetAutoUpdate)
                         }
                         update.message?.let { msg ->
@@ -610,10 +614,29 @@ fun MineScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (update.downloadedApk == null) Button(onClick = onDownloadUpdate, enabled = !update.downloading && m.sha256.matches(Regex("[0-9a-f]{64}", RegexOption.IGNORE_CASE)), shape = RoundedCornerShape(12.dp)) { Text(if (update.downloading) "下载中…" else if (update.message?.startsWith("下载失败") == true) "重试下载" else "下载并校验") }
                                         else Button(onClick = onInstallUpdate, shape = RoundedCornerShape(12.dp)) { Text("验证通过 · 安装更新") }
-                                        if (m.versionCode != null) TextButton(onClick = onSkipUpdate, enabled = !update.downloading) { Text("跳过此版本") }
+                                        TextButton(onClick = onSkipUpdate, enabled = !update.downloading) { Text("跳过此版本") }
+                                    }
+                                    val curSkippedName = state.settings.skippedVersionName.removePrefix("v")
+                                    val isCurSkipped = (curSkippedName.isNotBlank() && curSkippedName == m.versionName.removePrefix("v")) ||
+                                        (m.versionCode != null && state.settings.skippedVersionCode == m.versionCode)
+                                    if (isCurSkipped) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                                            Text("已跳过此版本的自动弹窗提醒", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
+                                            TextButton(onClick = onUnskipUpdate) { Text("取消跳过", fontSize = 12.sp) }
+                                        }
                                     }
                                 }
                             }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onOpenFeedback,
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("mine:updateFeedback"),
+                        ) {
+                            Icon(Icons.Rounded.Feedback, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("更新或安装遇到问题？一键反馈给作者", fontSize = 13.sp)
                         }
                     }
                 }
@@ -712,6 +735,24 @@ fun MineScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
+                    }
+                }
+            }
+            item(key = "feedback_entry") {
+                QmCard(
+                    modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().testTag("mine:feedbackCard"),
+                    contentPadding = PaddingValues(16.dp),
+                    onClick = onOpenFeedback,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Feedback, contentDescription = null, tint = QmD.accent(), modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("问题反馈 · 联系作者", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(3.dp))
+                            Text("一键反馈 Bug 与建议至 2159166257@qq.com · 自动脱敏与诊断摘要", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 17.sp)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
                     }
                 }
             }
