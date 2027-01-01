@@ -203,9 +203,11 @@ fun WallpaperQuickPanelOverlay(
     onOpenFullTheme: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    com.qingmiao.jxau.data.ThemePackRegistry.revision
     var selectedSeries by remember(config.background) {
-        val current = ANIME_BACKGROUNDS.firstOrNull { it.key == config.background }?.series
-        mutableStateOf(if (ANIME_BG_SERIES.any { it.key == current }) current!! else "rimuru")
+        val current = com.qingmiao.jxau.data.animeBackgroundOf(config.background).series
+        val allSeries = com.qingmiao.jxau.data.allAnimeBgSeries()
+        mutableStateOf(if (allSeries.any { it.key == current }) current else "rimuru")
     }
 
     BackHandler(onBack = onDismiss)
@@ -378,7 +380,7 @@ fun WallpaperQuickPanelOverlay(
                     Text("点选自动搭配同系列配色", color = QmD.faint(), fontSize = 10.sp)
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(ANIME_BG_SERIES, key = { it.key }) { s ->
+                    items(com.qingmiao.jxau.data.allAnimeBgSeries(), key = { it.key }) { s ->
                         QuickChip(
                             text = s.label,
                             selected = selectedSeries == s.key,
@@ -386,11 +388,18 @@ fun WallpaperQuickPanelOverlay(
                         )
                     }
                 }
-                val seriesWalls = ANIME_BACKGROUNDS.filter { it.series == selectedSeries && it.drawableName != null && it.key != "custom" }
+                val seriesWalls = com.qingmiao.jxau.data.allAnimeBackgrounds().filter {
+                    it.series == selectedSeries && it.key != "custom" &&
+                        (it.drawableName != null || (it.packId.isNotBlank() && com.qingmiao.jxau.data.ThemePackRegistry.backgroundFile(it.key) != null))
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(seriesWalls, key = { it.key }) { bg ->
                         val sel = config.background == bg.key
                         val thumbRes = animeBackgroundRes(bg.key)
+                        val packThumbPath = bg.packId.takeIf { it.isNotBlank() }?.let {
+                            com.qingmiao.jxau.data.ThemePackRegistry.backgroundFile(bg.key)?.absolutePath
+                        }
+                        val packThumb = rememberPackImageBitmap(packThumbPath, inSampleSize = 4)
                         Column(
                             modifier = Modifier
                                 .width(74.dp)
@@ -402,14 +411,20 @@ fun WallpaperQuickPanelOverlay(
                                 )
                                 .background(QmD.card())
                                 .clickable {
-                                    val sp = ANIME_BG_SERIES.firstOrNull { it.key == bg.series }?.suggestedPalette
+                                    val sp = com.qingmiao.jxau.data.suggestedPaletteForBgSeries(bg.series)
                                     val rimuruPals = setOf("azure", "slime", "sakura", "maou", "mint")
+                                    val nextPack = com.qingmiao.jxau.data.ThemePackRegistry.packBySeries(bg.series)
                                     onChange { cfg ->
                                         cfg.copy(
                                             background = bg.key,
                                             palette = if (bg.series == "rimuru" && cfg.palette in rimuruPals) cfg.palette else (sp ?: cfg.palette),
-                                            mascot = if (bg.series in setOf("rimuru", "miku", "furina", "rem", "sunna", "slime") && animeStickerOf(cfg.mascot).series != bg.series) {
-                                                animeDefaultMascotForSeries(bg.series)
+                                            buttonIcon = when {
+                                                nextPack != null -> nextPack.defaultButtonKey()
+                                                cfg.buttonIcon.startsWith("tp_") -> animeDefaultMascotForSeries(bg.series)
+                                                else -> cfg.buttonIcon
+                                            },
+                                            mascot = if (bg.series in setOf("rimuru", "miku", "furina", "rem", "sunna", "slime") || nextPack != null) {
+                                                if (animeStickerOf(cfg.mascot).series != bg.series) animeDefaultMascotForSeries(bg.series) else cfg.mascot
                                             } else {
                                                 cfg.mascot
                                             },
@@ -418,7 +433,14 @@ fun WallpaperQuickPanelOverlay(
                                 },
                         ) {
                             Box(modifier = Modifier.fillMaxWidth().height(92.dp)) {
-                                if (thumbRes != null) {
+                                if (packThumb != null) {
+                                    Image(
+                                        bitmap = packThumb,
+                                        contentDescription = bg.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else if (thumbRes != null) {
                                     Image(
                                         painter = painterResource(thumbRes),
                                         contentDescription = bg.label,

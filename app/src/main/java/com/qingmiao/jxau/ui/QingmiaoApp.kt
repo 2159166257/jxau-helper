@@ -123,6 +123,9 @@ import com.qingmiao.jxau.data.ANIME_BG_SERIES
 import com.qingmiao.jxau.data.animeDockStickerKeys
 import com.qingmiao.jxau.data.animeDefaultMascotForSeries
 import com.qingmiao.jxau.data.animeStickerOf
+import com.qingmiao.jxau.data.allAnimeBackgrounds
+import com.qingmiao.jxau.data.suggestedPaletteForBgSeries
+import com.qingmiao.jxau.data.ThemePackRegistry
 import com.qingmiao.jxau.ui.theme.LocalQmDark
 import com.qingmiao.jxau.ui.theme.LocalQmAnime
 import com.qingmiao.jxau.ui.theme.LocalQmBackdrop
@@ -181,19 +184,27 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
         val wpPanel = remember { WallpaperPanelState() }
         val animeTheme = ui.persisted.settings.animeTheme
         val switchPureWallpaper: (Int) -> Unit = { delta ->
-            val pool = ANIME_BACKGROUNDS.filter { it.drawableName != null && it.key != "custom" }
+            val pool = allAnimeBackgrounds().filter {
+                (it.drawableName != null && it.key != "custom") || (it.packId.isNotBlank() && ThemePackRegistry.backgroundFile(it.key) != null)
+            }
             if (pool.isNotEmpty()) {
                 val rawIdx = pool.indexOfFirst { it.key == animeTheme.background }
                 val curIdx = if (rawIdx < 0) 0 else rawIdx
                 val nextBg = pool[((curIdx + delta) % pool.size + pool.size) % pool.size]
-                val seriesPal = ANIME_BG_SERIES.firstOrNull { it.key == nextBg.series }?.suggestedPalette ?: animeTheme.palette
+                val seriesPal = suggestedPaletteForBgSeries(nextBg.series) ?: animeTheme.palette
                 val rimuruPals = setOf("azure", "slime", "sakura", "maou", "mint")
+                val nextPack = ThemePackRegistry.packBySeries(nextBg.series)
                 vm.updateAnimeTheme { cur ->
                     cur.copy(
                         background = nextBg.key,
                         palette = if (nextBg.series == "rimuru" && cur.palette in rimuruPals) cur.palette else seriesPal,
-                        mascot = if (nextBg.series in setOf("rimuru", "miku", "furina", "rem", "sunna", "slime") && animeStickerOf(cur.mascot).series != nextBg.series) {
-                            animeDefaultMascotForSeries(nextBg.series)
+                        buttonIcon = when {
+                            nextPack != null -> nextPack.defaultButtonKey()
+                            cur.buttonIcon.startsWith("tp_") -> animeDefaultMascotForSeries(nextBg.series)
+                            else -> cur.buttonIcon
+                        },
+                        mascot = if (nextBg.series in setOf("rimuru", "miku", "furina", "rem", "sunna", "slime") || nextPack != null) {
+                            if (animeStickerOf(cur.mascot).series != nextBg.series) animeDefaultMascotForSeries(nextBg.series) else cur.mascot
                         } else {
                             cur.mascot
                         },
@@ -1309,4 +1320,4 @@ private fun DockBar(
 }
 
 private fun animeStickerCircleOk(key: String): Boolean =
-    com.qingmiao.jxau.data.ANIME_STICKERS.firstOrNull { it.key == key }?.circleOk ?: true
+    com.qingmiao.jxau.data.animeStickerOf(key).circleOk

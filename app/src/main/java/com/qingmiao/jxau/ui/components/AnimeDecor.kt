@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BG_BLUR_FILE
+import com.qingmiao.jxau.data.ThemePackRegistry
+import com.qingmiao.jxau.data.animeBackgroundOf
 import com.qingmiao.jxau.data.AnimeWallpaperMath
 import com.qingmiao.jxau.data.animeCharacterBadgeLabel
 import com.qingmiao.jxau.data.animeCharacterKey
@@ -146,10 +148,11 @@ fun AnimeWallpaperStack(
     showEffects: Boolean = true,
 ) {
     val palette = animePaletteOf(config.palette)
-    val bgDef = ANIME_BACKGROUNDS.firstOrNull { it.key == config.background } ?: ANIME_BACKGROUNDS.first()
+    val bgDef = animeBackgroundOf(config.background)
     val context = LocalContext.current
     val fit = AnimeWallpaperMath.sanitizeFit(config.wallpaperFit)
     val pure = config.isPureShowcase()
+    val bgPack = ThemePackRegistry.packOfKey(config.background)
     val isStarry = config.background == "starry"
     val isSolid = config.background == "none"
 
@@ -161,8 +164,14 @@ fun AnimeWallpaperStack(
     val primary = Color(if (dark) palette.darkPrimary else palette.lightPrimary)
 
     // 内置插画主图与预模糊底图资源
-    val mainRes = if (!isStarry && !isSolid && config.background != "custom") animeBackgroundRes(config.background) else null
+    val mainRes = if (!isStarry && !isSolid && config.background != "custom" && bgPack == null) animeBackgroundRes(config.background) else null
     val blurRes = if (mainRes != null && config.background != "custom") animeBackgroundBlurRes(config.background) else null
+
+    // 主题包壁纸（本地文件：主图 + 可复用的包内模糊图 / 主图放大模糊）
+    val packFile = remember(config.background) { bgPack?.let { ThemePackRegistry.backgroundFile(config.background) } }
+    val packBlurFile = remember(config.background) { bgPack?.let { ThemePackRegistry.backgroundBlurFile(config.background) } }
+    val packBitmap = rememberPackImageBitmap(packFile?.absolutePath, stamp = ThemePackRegistry.revision)
+    val packBlurBitmap = rememberPackImageBitmap(packBlurFile?.absolutePath, stamp = ThemePackRegistry.revision)
 
     // 自定义壁纸与自定义模糊底图
     val customFile = remember(context.filesDir.absolutePath) { File(context.filesDir, ANIME_CUSTOM_BG_FILE) }
@@ -186,6 +195,7 @@ fun AnimeWallpaperStack(
     val hasMainImage = when {
         isStarry || isSolid -> false
         config.background == "custom" -> customBitmap != null
+        bgPack != null -> packBitmap != null
         else -> mainRes != null
     }
 
@@ -203,6 +213,17 @@ fun AnimeWallpaperStack(
                         contentScale = ContentScale.Crop,
                         filterQuality = FilterQuality.Low,
                         modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else if (bgPack != null) {
+                val bmp = packBlurBitmap ?: packBitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.Low,
+                        modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.12f; scaleY = 1.12f },
                     )
                 }
             } else if (blurRes != null) {
@@ -272,6 +293,17 @@ fun AnimeWallpaperStack(
                 }
             if (config.background == "custom") {
                 customBitmap?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = null,
+                        contentScale = contentScale,
+                        alignment = alignment,
+                        filterQuality = FilterQuality.High,
+                        modifier = layerMod,
+                    )
+                }
+            } else if (bgPack != null) {
+                packBitmap?.let {
                     Image(
                         bitmap = it,
                         contentDescription = null,
@@ -515,7 +547,7 @@ fun RimuruHomeBanner(onOpenTheme: () -> Unit, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Surface(shape = RoundedCornerShape(50), color = QmD.accent().copy(alpha = 0.14f)) {
                     Text(
-                        when (animeCharacterKey(anime)) { "miku" -> "HATSUNE MIKU · 初音未来"; "furina" -> "FURINA · 芙宁娜"; "rem" -> "REM · 蕾姆"; "sunna" -> "SUNNA · 妄想天使千夏"; "slime" -> "SLIME · 史莱姆萌物"; else -> "RIMURU TEMPEST · 萌王利姆路" },
+                        animeCharacterBadgeLabel(anime),
                         color = QmD.accent(),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,

@@ -4,8 +4,18 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业、考试倒计时、本地乐跑、校园卡账本、考证日历、校园黄页、多课表档案与萌王二次元主题工坊。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.30.0.apk`，已签名 Release，可直接覆盖升级）  
-**接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md)
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.31.0.apk`，已签名 Release，可直接覆盖升级）  
+**接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md) · **主题包仓库：** [theme-packs/README.md](theme-packs/README.md)
+
+## v2.31.0：Galgame 二次元主题包工坊（在线商店 · 本地 zip 导入 · 一键整体换装）
+
+`versionCode 41 / versionName 2.31.0`。沿用发布证书，可直接覆盖升级。
+
+- **二次元主题包工坊（`ThemePacks.kt` / `ThemePackStore.kt` / `ThemePackCenterScreen.kt`）**：在「我的 → 二次元主题工坊」顶部新增主题包中心入口，同时支持**在线主题商店**与**本地 zip 导入**（SAF 系统文件选择器），让用户不重新安装 APK 就能自由扩充角色主题。
+- **首发 7 套 Galgame 角色主题包**：千恋万花·**朝武芳乃**（`yoshino`）、千恋万花·**常陆茉子**（`mako`）、千恋万花·**丛雨**（`murasame`）、魔女的夜宴·**绫地宁宁**（`nene`）、灵感满溢的甜蜜创想·**锦亚澄**（`asumi`）、灵感满溢的甜蜜创想·**和泉妃爱**（`hiyori`）、灵感满溢的甜蜜创想·**常磐华乃**（`kano`）。每包含 **4 套专属配色 + 9–12 张竖屏壁纸（配专属模糊底图）+ 18–20 枚立绘/贴纸 + 底部 Dock 图标 + 角色专属台词**。
+- **一键整体换装与全局联动**：应用主题包会一次性联动配色、背景壁纸、看板娘/贴纸、底部导航 Dock 图标、主题工坊横幅与角色台词；主题配色页、壁纸列表、壁纸快捷面板、按键贴纸选择器与底部 Dock 均自动纳入已安装主题包内容，重启 App 自动恢复。
+- **安全与合规**：主题包为独立 zip（内含 `pack.json` + 图片资源），下载强制 HTTPS、逐包 **SHA-256 + 大小校验**、解压防 Zip Slip 与解压体积上限、原子替换安装目录；清单支持多源回退（jsDelivr / GitHub Release / raw）与 **ETag/304 离线缓存**，可自定义清单 URL。第三方分享包可在「本地导入」直接安装。素材来自 Safebooru 公开同人插画（保留来源 ID 溯源），仅供个人主题装饰，著作权归原作者及作品版权方。
+- **验证**：新增 `ThemePackV231Test`（清单/包内 pack.json 解析与边界校验、危险 URL/超大版本拒绝、SHA-256 与篡改拒收、MockWebServer 端到端下载安装与 ETag/304 缓存命中、Zip Slip 与体积上限拦截、安装持久化与 `applyTo` 换装映射），全量 `testDebugUnitTest`、`lintDebug`、`assembleRelease` 通过。
 
 ## v2.30.0：问题反馈中心（直达作者邮箱）+ 内置更新器防限流与跳过/下载状态修复
 

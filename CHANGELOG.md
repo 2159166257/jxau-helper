@@ -2,6 +2,28 @@
 
 本文件保存历史版本记录；当前版本说明见 README 与 GitHub Releases。
 
+## v2.31.0：Galgame 二次元主题包工坊（在线商店 · 本地 zip 导入 · 一键整体换装）
+
+`versionCode 41 / versionName 2.31.0`。沿用 v2.5.1–v2.30.0 同一发布签名证书，可直接覆盖安装。
+
+- **主题包运行时模型与注册表（`data/ThemePacks.kt`、`data/AnimeTheme.kt`）**：
+  - 新增 `ThemePackManifest` / `ThemePackEntry` / `ThemePackCatalog` / `ThemePackRegistry`：主题包 key 统一加 `tp_<id>_` 前缀注入全局注册表，与内置配色/壁纸/贴纸互不冲突；`ThemePackRegistry` 为 `ConcurrentHashMap` 热更新注册，安装/卸载后界面立即刷新（工坊通过 `packRev` 订阅版本号）。
+  - 动态聚合函数 `allAnimePalettes()`、`allAnimeBackgrounds()`、`allAnimeBgSeries()`、`allAnimeStickerSeries()`、`suggestedPaletteForBgSeries()` 等汇总内置素材与已安装主题包素材；角色系列、徽标、底部 Dock 贴纸、看板娘台词与配色解析均支持主题包来源，包被卸载或 key 失效时自动回退内置默认。
+- **主题包管理器（`data/ThemePackStore.kt`）**：
+  - 在线目录 `index.json` 拉取：多源候选回退（jsDelivr CDN → Release `theme-packs-v1/index.json` → raw GitHub，也支持用户自定义清单 URL），带 **ETag 条件请求 + 304 本地缓存**，断网时显示缓存商店列表。
+  - 独立主题包 zip 下载与本地导入（SAF `Uri`）：强制 HTTPS（测试允许 loopback HTTP），严格校验文件大小与 **SHA-256**；解压防护（拒绝绝对路径与 `../` Zip Slip、单文件与总解压体积上限、非图片/`pack.json` 路径隔离），安装目录 `filesDir/theme_packs/installed/<id>/` 原子替换，元数据持久化于独立 SharedPreferences，App 启动时 `JxauApplication` 自动 `reloadInstalled()` 重建注册表。
+  - 状态感知：已安装版本号与远端 `version` 对比显示「下载 / 更新 / 已安装」，下载安装进度可见；一键应用（`manifest.applyTo(config)`）整体切换配色、壁纸、看板娘与底部 Dock，也可单独挑包里的某张壁纸或某枚贴纸使用。
+- **主题包中心 UI（`ui/screens/ThemePackCenterScreen.kt`）**：
+  - 顶栏搜索 + 分类标签筛选（全部 / 已安装 / 各作品），卡片展示包封面预览图（加载自本地或远程 URL）、作品名、角色名、简介、色板色块、壁纸/贴纸数量与体积、SHA-256 摘要前 8 位校验状态。
+  - 支持「详情预览」：展开查看包内全部壁纸缩略图与贴纸预览、4 套配色一键切换、「整套应用」或「仅换壁纸/看板娘」；支持卸载主题包（若当前正在使用该包资源，自动切回默认安全主题避免悬空 key）。
+  - 本地导入入口（`ActivityResultContracts.OpenDocument` 选择 `application/zip` 或 `*/*`）与自定义商店清单 URL 设置入口；包大小/SHA 校验失败或包损坏均给出清晰中文错误提示。
+- **主题工坊整合（`AnimeThemeScreen.kt` / `WallpaperQuickPanel.kt` / `AnimeDecor.kt` / `AnimeStickers.kt`）**：
+  - 工坊顶部新增渐变色「二次元主题包工坊」大卡片入口；「主题配色」与「背景壁纸」区自动合并已安装主题包配色与壁纸，选中包内配色或壁纸时自动整套联动；按键贴纸、看板娘列表与快捷面板同步包含已安装包贴纸。
+  - 本地图片加载（`ThemePackRegistry` + `rememberPackImageBitmap`）：通过 `backgroundFile / backgroundBlurFile / stickerFile` 将 `tp_<id>_` 前缀 key 映射到已安装目录内的真实图片 `File`，使用 `BitmapFactory.decodeFile` + Compose `remember`（以 `lastModified/length/revision` 为缓存键）解码壁纸、模糊底图与透明贴纸；内置 `drawable` 资源保持原 `R.drawable` 路径不变。
+- **首发 7 套主题包与托管**：
+  - 作品与角色：《千恋万花》朝武芳乃 / 常陆茉子 / 丛雨，《魔女的夜宴》绫地宁宁，《灵感满溢的甜蜜创想》锦亚澄 / 和泉妃爱 / 常磐华乃。每包约 5–6.5 MB，独立托管于 GitHub Release `theme-packs-v1`，清单同步发布至 `theme-packs/index.json`（jsDelivr / Release / raw 三源可拉取）及 Release 资产 `index.json`。
+- **验证**：新增 `ThemePackV231Test` 等测试（纯 JSON 解析校验、URL/版本/schema 边界、SHA-256 篡改拒收、MockWebServer 下载安装 + ETag/304 缓存、Zip Slip 与解压上限拦截、持久化与重启恢复），全量 `testDebugUnitTest`、`lintDebug`、`assembleRelease` 通过。
+
 ## v2.30.0：问题反馈中心（一键直发作者邮箱）+ 内置更新器大修与多源防限流加固
 
 `versionCode 40 / versionName 2.30.0`。沿用 v2.5.1–v2.29.0 同一发布签名证书，可直接覆盖安装。

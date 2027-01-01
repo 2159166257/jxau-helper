@@ -108,7 +108,8 @@ val ANIME_PALETTES = listOf(
 )
 
 
-fun animePaletteOf(key: String): AnimePalette = ANIME_PALETTES.firstOrNull { it.key == key } ?: ANIME_PALETTES.first()
+fun animePaletteOf(key: String): AnimePalette =
+    ANIME_PALETTES.firstOrNull { it.key == key } ?: ThemePackRegistry.palette(key) ?: ANIME_PALETTES.first()
 
 /** 内置背景插画（放于 res/drawable-nodpi/rimuru_bg_*.jpg），另有两种程序动态背景。 */
 data class AnimeBackground(
@@ -123,6 +124,8 @@ data class AnimeBackground(
     val series: String = "rimuru",
     /** Safebooru 作品 ID（本地内置不联网，仅作署名溯源；非图站项留空） */
     val sourceId: String = "",
+    /** 非空表示该壁纸来自在线/导入主题包（drawableName 为 null，文件在主题包目录中） */
+    val packId: String = "",
 ) {
     val sourceUrl: String get() = if (sourceId.isBlank()) "" else "https://safebooru.org/index.php?page=post&s=view&id=$sourceId"
 }
@@ -204,6 +207,8 @@ data class AnimeSticker(
     val group: String = "Q版",
     val sourceId: String = "",
     val series: String = "rimuru",
+    /** 非空表示该贴纸来自主题包 */
+    val packId: String = "",
 ) {
     val sourceUrl: String get() = if (sourceId.isBlank()) "" else "https://safebooru.org/index.php?page=post&s=view&id=$sourceId"
 }
@@ -291,7 +296,8 @@ val ANIME_STICKER_SERIES = listOf(
     "sunna" to "千夏",
 )
 
-fun animeStickerOf(key: String): AnimeSticker = ANIME_STICKERS.firstOrNull { it.key == key } ?: ANIME_STICKERS.first()
+fun animeStickerOf(key: String): AnimeSticker =
+    ANIME_STICKERS.firstOrNull { it.key == key } ?: ThemePackRegistry.sticker(key) ?: ANIME_STICKERS.first()
 
 val ANIME_CARD_STYLES = listOf(
     "glass" to "通透玻璃",
@@ -390,10 +396,19 @@ data class AnimeThemeConfig(
     companion object {
         private val VALID_BUTTON_ICONS = ANIME_STICKERS.map { it.key }.toSet() + "custom"
 
+        internal fun isValidPaletteKey(p: String): Boolean =
+            ANIME_PALETTES.any { it.key == p } || ThemePackIds.isPackKeySyntax(p)
+
+        internal fun isValidBgKey(b: String): Boolean =
+            ANIME_BACKGROUNDS.any { it.key == b } || ThemePackIds.isPackKeySyntax(b)
+
+        internal fun isValidStickerKey(k: String): Boolean =
+            k in VALID_BUTTON_ICONS || ANIME_STICKERS.any { it.key == k } || ThemePackIds.isPackKeySyntax(k)
+
         fun fromJson(o: JSONObject?): AnimeThemeConfig {
             if (o == null) return AnimeThemeConfig()
-            val palette = o.optString("palette", "azure").takeIf { p -> ANIME_PALETTES.any { it.key == p } } ?: "azure"
-            val background = o.optString("background", "tatami").takeIf { b -> ANIME_BACKGROUNDS.any { it.key == b } } ?: "tatami"
+            val palette = o.optString("palette", "azure").takeIf { isValidPaletteKey(it) } ?: "azure"
+            val background = o.optString("background", "tatami").takeIf { isValidBgKey(it) } ?: "tatami"
             val scrim = runCatching { o.optDouble("scrim", 0.42).toFloat() }.getOrDefault(0.42f).coerceIn(0.0f, 0.85f)
                 .takeIf { it.isFinite() } ?: 0.42f
             val cardStyle = o.optString("cardStyle", "glass").takeIf { s -> ANIME_CARD_STYLES.any { it.first == s } } ?: "glass"
@@ -407,8 +422,8 @@ data class AnimeThemeConfig(
             val zoom = runCatching { o.optDouble("wallpaperZoom", 1.0).toFloat() }.getOrDefault(1.0f).coerceIn(1.0f, 1.8f)
                 .takeIf { it.isFinite() } ?: 1.0f
             val buttonShape = o.optString("buttonShape", "capsule").takeIf { s -> ANIME_BUTTON_SHAPES.any { it.first == s } } ?: "capsule"
-            val buttonIcon = o.optString("buttonIcon", "dango").takeIf { it in VALID_BUTTON_ICONS } ?: "dango"
-            val mascot = o.optString("mascot", "stand_blue").takeIf { m -> ANIME_STICKERS.any { it.key == m } } ?: "stand_blue"
+            val buttonIcon = o.optString("buttonIcon", "dango").takeIf { isValidStickerKey(it) } ?: "dango"
+            val mascot = o.optString("mascot", "stand_blue").takeIf { isValidStickerKey(it) } ?: "stand_blue"
             return AnimeThemeConfig(
                 enabled = o.optBoolean("enabled", false),
                 palette = palette,
@@ -449,6 +464,8 @@ fun AnimeThemeConfig.effectiveCardAlpha(backdropActive: Boolean): Float {
 
 /** 当前二次元主题对应的角色系列 key（miku / furina / rem / sunna / slime / rimuru），优先看壁纸系列，其次看配色。 */
 fun animeCharacterKey(config: AnimeThemeConfig): String {
+    ThemePackRegistry.packOfKey(config.background)?.let { return it.manifest.seriesKey }
+    ThemePackRegistry.packOfKey(config.palette)?.let { return it.manifest.seriesKey }
     val bgSeries = ANIME_BACKGROUNDS.firstOrNull { it.key == config.background }?.series
     if (bgSeries == "miku" || bgSeries == "furina" || bgSeries == "rem" || bgSeries == "sunna") return bgSeries
     if (config.palette in setOf("miku", "furina", "rem")) return config.palette
@@ -457,20 +474,37 @@ fun animeCharacterKey(config: AnimeThemeConfig): String {
     return "rimuru"
 }
 
-fun animeCharacterBadgeLabel(config: AnimeThemeConfig): String = when (animeCharacterKey(config)) {
-    "miku" -> "初音未来"
-    "furina" -> "芙宁娜"
-    "rem" -> "蕾姆"
-    "sunna" -> "千夏"
-    "slime" -> "史莱姆"
-    else -> "萌王利姆路"
+fun animeCharacterBadgeLabel(config: AnimeThemeConfig): String {
+    val key = animeCharacterKey(config)
+    ThemePackRegistry.packBySeries(key)?.let { return it.manifest.badgeLabel.ifBlank { it.manifest.name } }
+    return when (key) {
+        "miku" -> "初音未来"
+        "furina" -> "芙宁娜"
+        "rem" -> "蕾姆"
+        "sunna" -> "千夏"
+        "slime" -> "史莱姆"
+        else -> "萌王利姆路"
+    }
 }
 
 /**
  * 底部 Dock 五个槽位的贴纸 key（依次：首页、课表、服务、我的、右侧主题工坊）。
  * 首页使用用户自选按键图案，其余槽位随当前角色系列自动切换，避免切到初音/芙宁娜/蕾姆仍显示萌王头像。
  */
-fun animeDockStickerKeys(config: AnimeThemeConfig): List<String> = when (animeCharacterKey(config)) {
+fun animeDockStickerKeys(config: AnimeThemeConfig): List<String> {
+    val pack = ThemePackRegistry.packBySeries(animeCharacterKey(config))
+    if (pack != null) {
+        val pool = (pack.dockKeys() + pack.runtimeStickers.map { it.key } + pack.defaultMascotKey()).distinct()
+        val rest = pool.filter { it != config.buttonIcon }.take(4).toMutableList()
+        val fallbacks = listOf("dango", "bubble", "head_hug", "head_mask", "chibi_mask")
+        var fi = 0
+        while (rest.size < 4 && fi < fallbacks.size) {
+            val f = fallbacks[fi++]
+            if (f != config.buttonIcon && f !in rest) rest.add(f)
+        }
+        return listOf(config.buttonIcon) + rest.take(4)
+    }
+    return when (animeCharacterKey(config)) {
     "miku" -> listOf(config.buttonIcon, "miku_wave", "miku_star", "miku_cat", "miku_classic")
     "furina" -> listOf(config.buttonIcon, "furina_smile", "furina_bubble", "furina_cake", "furina_staff")
     "rem" -> listOf(config.buttonIcon, "rem_maid", "rem_flower", "rem_turn", "rem_magic")
@@ -483,22 +517,28 @@ fun animeDockStickerKeys(config: AnimeThemeConfig): List<String> = when (animeCh
         if (config.buttonIcon == "chibi_mask") "chibi_witch" else "chibi_mask",
     )
 }
+}
 
 /** 角色主题名称（供主题工坊标题、首页横幅与控制台统一调用）。 */
 fun animeCharacterLabel(config: AnimeThemeConfig): String = animeCharacterBadgeLabel(config)
 
 /** 各角色系列推荐的默认看板娘贴纸 key（切换角色配色/壁纸时自动跟随，避免千夏主题挂着史莱姆）。 */
-fun animeDefaultMascotForSeries(series: String): String = when (series) {
-    "miku" -> "miku_star"
-    "furina" -> "furina_smile"
-    "rem" -> "rem_maid"
-    "sunna" -> "sunna_cat"
-    "slime" -> "dango"
-    else -> "head_hug"
+fun animeDefaultMascotForSeries(series: String): String {
+    ThemePackRegistry.packBySeries(series)?.let { return it.defaultMascotKey() }
+    return when (series) {
+        "miku" -> "miku_star"
+        "furina" -> "furina_smile"
+        "rem" -> "rem_maid"
+        "sunna" -> "sunna_cat"
+        "slime" -> "dango"
+        else -> "head_hug"
+    }
 }
 
 /** 按角色系列定制的看板娘台词（纯函数，便于测试与多角色主题联动）。 */
-fun animeMascotQuips(paletteOrSeriesKey: String): List<String> = when (paletteOrSeriesKey) {
+fun animeMascotQuips(paletteOrSeriesKey: String): List<String> {
+    ThemePackRegistry.quipsOf(paletteOrSeriesKey)?.let { return it }
+    return when (paletteOrSeriesKey) {
     "sunna", "sunna_pink" -> listOf(
         "唔……站在台前什么的还是太紧张了，不过为了你可以试试！",
         "新写的旋律想在课后弹给你听，不许提前跑掉哦。",
@@ -534,4 +574,21 @@ fun animeMascotQuips(paletteOrSeriesKey: String): List<String> = when (paletteOr
         "天气这么好，一起去吃冰淇淋吧！",
         "史莱姆模式启动，电量已充满～",
     )
+    }
+}
+
+/** 合并内置与已安装主题包后的动态列表（包增删时读 ThemePackRegistry.revision 触发重组）。 */
+fun allAnimePalettes(): List<AnimePalette> = ANIME_PALETTES + ThemePackRegistry.allPalettes()
+fun allAnimeBackgrounds(): List<AnimeBackground> = ANIME_BACKGROUNDS + ThemePackRegistry.allBackgrounds()
+fun allAnimeStickers(): List<AnimeSticker> = ANIME_STICKERS + ThemePackRegistry.allStickers()
+fun allAnimeBgSeries(): List<AnimeBgSeries> = ANIME_BG_SERIES + ThemePackRegistry.allBgSeries()
+fun allAnimeStickerSeries(): List<Pair<String, String>> = ANIME_STICKER_SERIES + ThemePackRegistry.allStickerSeries()
+
+fun animeBackgroundOf(key: String): AnimeBackground =
+    ANIME_BACKGROUNDS.firstOrNull { it.key == key } ?: ThemePackRegistry.background(key) ?: ANIME_BACKGROUNDS.first()
+
+/** 若某角色系列（含主题包系列 "tp_<id>"）存在对应建议配色，返回建议配色 key；无则 null。 */
+fun suggestedPaletteForBgSeries(series: String): String? {
+    ThemePackRegistry.packBySeries(series)?.let { return it.defaultPaletteKey() }
+    return ANIME_BG_SERIES.firstOrNull { it.key == series }?.suggestedPalette
 }

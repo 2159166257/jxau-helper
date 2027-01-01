@@ -15,6 +15,25 @@ import com.qingmiao.jxau.R
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BTN_FILE
 import java.io.File
 
+/** 读取主题包本地图片（壁纸或贴纸），支持采样压缩与文件更新时间戳缓存。 */
+@Composable
+fun rememberPackImageBitmap(
+    path: String?,
+    stamp: Any? = 0L,
+    inSampleSize: Int = 1,
+): androidx.compose.ui.graphics.ImageBitmap? {
+    if (path.isNullOrBlank()) return null
+    val file = remember(path) { File(path) }
+    val mtime = file.lastModified()
+    return remember(path, mtime, stamp, inSampleSize) {
+        if (!file.exists() || !file.isFile) null
+        else runCatching {
+            val opts = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize.coerceAtLeast(1) }
+            BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+        }.getOrNull()
+    }
+}
+
 /** 二次元主题内置贴纸 key → drawable-nodpi 资源（透明 WebP）。 */
 fun animeStickerRes(key: String): Int? = when (key) {
         "dango" -> R.drawable.rimuru_dango
@@ -214,6 +233,24 @@ fun RimuruSticker(
                 modifier = clipped,
             )
             return
+        }
+    }
+    // v2.31.0：主题包贴纸（本地 WebP / PNG 文件）
+    if (key.startsWith("tp_")) {
+        val packFile = com.qingmiao.jxau.data.ThemePackRegistry.stickerFile(key)
+        if (packFile != null) {
+            val packBitmap = remember(key, packFile.lastModified(), packFile.length()) {
+                runCatching { BitmapFactory.decodeFile(packFile.absolutePath)?.asImageBitmap() }.getOrNull()
+            }
+            if (packBitmap != null) {
+                Image(
+                    bitmap = packBitmap,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Fit,
+                    modifier = clipped,
+                )
+                return
+            }
         }
     }
     val res = animeStickerRes(key) ?: animeStickerRes("dango") ?: return

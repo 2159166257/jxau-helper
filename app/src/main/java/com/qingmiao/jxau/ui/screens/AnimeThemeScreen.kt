@@ -60,25 +60,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.qingmiao.jxau.data.ANIME_BACKGROUNDS
-import com.qingmiao.jxau.data.ANIME_BG_SERIES
 import com.qingmiao.jxau.data.ANIME_BUTTON_SHAPES
 import com.qingmiao.jxau.data.ANIME_CARD_STYLES
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BG_FILE
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BTN_FILE
-import com.qingmiao.jxau.data.ANIME_PALETTES
-import com.qingmiao.jxau.data.ANIME_STICKER_SERIES
-import com.qingmiao.jxau.data.ANIME_STICKERS
 import com.qingmiao.jxau.data.ANIME_WALLPAPER_FITS
 import com.qingmiao.jxau.data.AnimeBackground
 import com.qingmiao.jxau.data.AnimePalette
 import com.qingmiao.jxau.data.AnimeSticker
 import com.qingmiao.jxau.data.AnimeThemeConfig
+import com.qingmiao.jxau.data.ThemePackRegistry
+import com.qingmiao.jxau.data.allAnimeBackgrounds
+import com.qingmiao.jxau.data.allAnimeBgSeries
+import com.qingmiao.jxau.data.allAnimePalettes
+import com.qingmiao.jxau.data.allAnimeStickerSeries
+import com.qingmiao.jxau.data.allAnimeStickers
 import com.qingmiao.jxau.data.animeCharacterBadgeLabel
 import com.qingmiao.jxau.data.animeCharacterLabel
 import com.qingmiao.jxau.data.animeDefaultMascotForSeries
 import com.qingmiao.jxau.data.animePaletteOf
 import com.qingmiao.jxau.data.animeStickerOf
+import com.qingmiao.jxau.data.suggestedPaletteForBgSeries
 import com.qingmiao.jxau.ui.components.AnimeBackdrop
 import com.qingmiao.jxau.data.AnimeWallpaperMath
 import com.qingmiao.jxau.ui.components.PageHero
@@ -87,6 +89,7 @@ import com.qingmiao.jxau.ui.components.RimuruJellyButton
 import com.qingmiao.jxau.ui.components.RimuruSticker
 import com.qingmiao.jxau.ui.components.WallpaperInteractivePreview
 import com.qingmiao.jxau.ui.components.animeBackgroundRes
+import com.qingmiao.jxau.ui.components.rememberPackImageBitmap
 import com.qingmiao.jxau.ui.theme.QmD
 import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +116,8 @@ fun AnimeThemeScreen(
     var bgSeries by remember { mutableStateOf("all") }
     var stickerSeries by remember { mutableStateOf("all") }
     var mascotSeries by remember { mutableStateOf("all") }
+    var showPackCenter by remember { mutableStateOf(false) }
+    val packRev = ThemePackRegistry.revision
 
     fun update(transform: (AnimeThemeConfig) -> AnimeThemeConfig) {
         onChange(transform(config))
@@ -147,16 +152,29 @@ fun AnimeThemeScreen(
 
     val charLabel = animeCharacterLabel(config)
     val charBadge = animeCharacterBadgeLabel(config)
-    val filteredBgs = remember(bgSeries) {
-        ANIME_BACKGROUNDS.filter {
+    val bgList = remember(packRev) { allAnimeBackgrounds() }
+    val bgSerList = remember(packRev) { allAnimeBgSeries() }
+    val stSerList = remember(packRev) { allAnimeStickerSeries() }
+    val filteredBgs = remember(bgSeries, packRev) {
+        allAnimeBackgrounds().filter {
             bgSeries == "all" || it.series == bgSeries || it.key in listOf("none", "starry", "custom")
         }
     }
-    val filteredStickers = remember(stickerSeries) {
-        ANIME_STICKERS.filter { stickerSeries == "all" || it.series == stickerSeries }
+    val filteredStickers = remember(stickerSeries, packRev) {
+        allAnimeStickers().filter { stickerSeries == "all" || it.series == stickerSeries }
     }
-    val filteredMascots = remember(mascotSeries) {
-        ANIME_STICKERS.filter { !it.circleOk && (mascotSeries == "all" || it.series == mascotSeries) }
+    val filteredMascots = remember(mascotSeries, packRev) {
+        allAnimeStickers().filter { !it.circleOk && (mascotSeries == "all" || it.series == mascotSeries) }
+    }
+
+    if (showPackCenter) {
+        ThemePackCenterScreen(
+            currentConfig = config,
+            onApplyConfig = { next -> onChange(next.copy(enabled = true)) },
+            onNotify = onNotify,
+            onBack = { showPackCenter = false },
+        )
+        return
     }
 
     Column(Modifier.fillMaxSize().qmAnimePageBackground()) {
@@ -185,6 +203,50 @@ fun AnimeThemeScreen(
             contentPadding = PaddingValues(top = 4.dp, bottom = 130.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // 0. 主题包中心入口
+            item(key = "pack_center_entry") {
+                QmCard(
+                    modifier = Modifier.padding(horizontal = 18.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(0.dp),
+                    onClick = { showPackCenter = true },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(QmD.accent(), QmD.accent().copy(alpha = 0.82f), QmD.accent().copy(alpha = 0.66f)),
+                                ),
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("✦", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("二次元主题包工坊", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "在线下载 Galgame 主题包 · 本地导入 zip · 一键换装",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.22f)) {
+                            Text(
+                                "进入 →",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             // 总开关 + 实时预览
             item(key = "master") {
                 QmCard(
@@ -252,9 +314,10 @@ fun AnimeThemeScreen(
 
             // 1. 配色
             item(key = "palettes") {
-                SectionCard(title = "主题配色", subtitle = "十套性格鲜明的动漫配色（含初音苍绿 / 芙宁娜水蓝 / 蕾姆晴空 / 千夏薄荷与粉樱），自动适配浅色 / 深色模式与看板娘") {
+                val palList = remember(packRev) { allAnimePalettes() }
+                SectionCard(title = "主题配色（${palList.size} 套）", subtitle = "内置经典动漫配色 + 已安装主题包专属配色，自动适配浅色 / 深色模式；选中主题包配色会自动联动同包壁纸与看板娘") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ANIME_PALETTES.chunked(2).forEach { row ->
+                        palList.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { palette ->
                                     PaletteTile(
@@ -262,12 +325,15 @@ fun AnimeThemeScreen(
                                         selected = config.palette == palette.key,
                                         onClick = {
                                             update { cur ->
-                                                val targetSeries = when (palette.key) {
+                                                val pack = ThemePackRegistry.packOfKey(palette.key)
+                                                val targetSeries = pack?.manifest?.seriesKey ?: when (palette.key) {
                                                     "miku", "furina", "rem" -> palette.key
                                                     "sunna", "sunna_pink" -> "sunna"
                                                     else -> null
                                                 }
-                                                if (targetSeries != null && animeStickerOf(cur.mascot).series != targetSeries) {
+                                                if (pack != null) {
+                                                    pack.manifest.applyTo(cur).copy(palette = palette.key)
+                                                } else if (targetSeries != null && animeStickerOf(cur.mascot).series != targetSeries) {
                                                     cur.copy(palette = palette.key, mascot = animeDefaultMascotForSeries(targetSeries))
                                                 } else cur.copy(palette = palette.key)
                                             }
@@ -285,8 +351,8 @@ fun AnimeThemeScreen(
             // 2. 背景
             item(key = "backgrounds") {
                 SectionCard(
-                    title = "背景壁纸（${ANIME_BACKGROUNDS.count { it.drawableName != null && it.key != "custom" }} 张内置）",
-                    subtitle = "萌王利姆路 / 初音未来 / 芙宁娜 / 蕾姆 / 千夏 跨角色插画壁纸，全部本地离线渲染；可调遮罩与构图",
+                    title = "背景壁纸（${bgList.count { (it.drawableName != null && it.key != "custom") || it.packId.isNotBlank() }} 张）",
+                    subtitle = "内置角色插画 + 已安装主题包壁纸，本地离线渲染；可调遮罩与构图",
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -294,7 +360,7 @@ fun AnimeThemeScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             SeriesChip("all", "全部", bgSeries == "all") { bgSeries = "all" }
-                            ANIME_BG_SERIES.forEach { s ->
+                            bgSerList.forEach { s ->
                                 SeriesChip(s.key, s.label, bgSeries == s.key) { bgSeries = s.key }
                             }
                         }
@@ -314,21 +380,26 @@ fun AnimeThemeScreen(
                                                     bgPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                                 }
                                             } else {
-                                                val suggested = ANIME_BG_SERIES.firstOrNull { it.key == bg.series }?.suggestedPalette
+                                                val pack = ThemePackRegistry.packBySeries(bg.series)
+                                                val suggested = suggestedPaletteForBgSeries(bg.series)
                                                 update {
-                                                    val nextPal = if (bg.key in listOf("none", "starry", "custom")) it.palette else (suggested ?: it.palette)
-                                                    val targetSeries = when (bg.series) {
-                                                        "miku", "furina", "rem", "sunna" -> bg.series
-                                                        else -> null
+                                                    if (pack != null) {
+                                                        pack.manifest.applyTo(it).copy(background = bg.key, enabled = it.enabled)
+                                                    } else {
+                                                        val nextPal = if (bg.key in listOf("none", "starry", "custom")) it.palette else (suggested ?: it.palette)
+                                                        val targetSeries = when (bg.series) {
+                                                            "miku", "furina", "rem", "sunna" -> bg.series
+                                                            else -> null
+                                                        }
+                                                        val nextMascot = if (targetSeries != null && animeStickerOf(it.mascot).series != targetSeries) {
+                                                            animeDefaultMascotForSeries(targetSeries)
+                                                        } else it.mascot
+                                                        it.copy(
+                                                            background = bg.key,
+                                                            palette = nextPal,
+                                                            mascot = nextMascot,
+                                                        )
                                                     }
-                                                    val nextMascot = if (targetSeries != null && animeStickerOf(it.mascot).series != targetSeries) {
-                                                        animeDefaultMascotForSeries(targetSeries)
-                                                    } else it.mascot
-                                                    it.copy(
-                                                        background = bg.key,
-                                                        palette = nextPal,
-                                                        mascot = nextMascot,
-                                                    )
                                                 }
                                             }
                                         },
@@ -395,14 +466,15 @@ fun AnimeThemeScreen(
             // 3. 按键图案
             item(key = "button-icons") {
                 SectionCard(
-                    title = "按键图案（${ANIME_STICKERS.size} 款跨角色贴纸）",
-                    subtitle = "萌王利姆路 / 史莱姆 / 初音未来 / 芙宁娜 / 蕾姆 / 千夏 角色贴纸，选一枚作为底部导航首页图标、快捷按钮与主题按钮装饰",
+                    title = "按键图案（${allAnimeStickers().size} 款跨角色贴纸）",
+                    subtitle = "内置萌王 / 初音 / 芙宁娜 / 蕾姆 / 千夏 + 已安装主题包角色贴纸，选一枚作为底部导航首页图标、快捷按钮与主题按钮装饰",
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ANIME_STICKER_SERIES.forEach { (key, label) ->
+                        SeriesChip("all", "全部", stickerSeries == "all") { stickerSeries = "all" }
+                        stSerList.forEach { (key, label) ->
                             SeriesChip(key, label, stickerSeries == key) { stickerSeries = key }
                         }
                     }
@@ -488,7 +560,8 @@ fun AnimeThemeScreen(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            ANIME_STICKER_SERIES.forEach { (key, label) ->
+                            SeriesChip("all", "全部", mascotSeries == "all") { mascotSeries = "all" }
+                            stSerList.forEach { (key, label) ->
                                 SeriesChip(key, label, mascotSeries == key) { mascotSeries = key }
                             }
                         }
@@ -528,7 +601,7 @@ fun AnimeThemeScreen(
             // 6. 萌图收藏馆
             item(key = "gallery") {
                 SectionCard(
-                    title = "萌图收藏馆 · ${ANIME_STICKERS.size} 款跨角色贴纸",
+                    title = "萌图收藏馆 · ${allAnimeStickers().size} 款跨角色贴纸",
                     subtitle = "点任意一张放大欣赏，并可一键设为按键图案或看板娘",
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -536,7 +609,8 @@ fun AnimeThemeScreen(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            ANIME_STICKER_SERIES.forEach { (key, label) ->
+                            SeriesChip("all", "全部", stickerSeries == "all") { stickerSeries = "all" }
+                            stSerList.forEach { (key, label) ->
                                 SeriesChip(key, label, stickerSeries == key) { stickerSeries = key }
                             }
                         }
@@ -560,7 +634,7 @@ fun AnimeThemeScreen(
 
             item(key = "about") {
                 Text(
-                    "二次元主题为江农 helper 原创主题功能；内置壁纸与贴纸来自 Safebooru 公开同人图集（含《关于我转生变成史莱姆这档事》萌王利姆路与史莱姆、《VOCALOID》初音未来、《原神》芙宁娜、《Re:从零开始的异世界生活》蕾姆、《绝区零》千夏（Sunna / 妄想天使）等），仅作个人主题装饰，著作权归原作者及各作品版权方所有。所有图片均已打包在应用内，离线可用，不收集、不上传任何用户数据。",
+                    "二次元主题为江农 helper 原创主题功能；内置壁纸与贴纸来自 Safebooru 公开同人图集（含《关于我转生变成史莱姆这档事》萌王利姆路与史莱姆、《VOCALOID》初音未来、《原神》芙宁娜、《Re:从零开始的异世界生活》蕾姆、《绝区零》千夏（Sunna / 妄想天使）等），在线主题包（含千恋万花、魔女的夜宴、灵感满溢的甜蜜创想等 Galgame 角色主题）在设备下载后离线可用，亦可从本地 zip 导入。所有同人素材仅作个人主题装饰，著作权归原作者及各作品版权方所有（包内 pack.json / README.txt 记录来源 ID 与出处）；本功能不收集、不上传任何用户数据。",
                     color = QmD.faint(),
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -699,7 +773,7 @@ private fun ThemeLivePreview(config: AnimeThemeConfig, darkTheme: Boolean) {
 }
 
 private fun AnimeThemeConfig.backgroundLet(): String =
-    ANIME_BACKGROUNDS.firstOrNull { it.key == background }?.label ?: "背景"
+    allAnimeBackgrounds().firstOrNull { it.key == background }?.label ?: "背景"
 
 @Composable
 private fun SectionCard(title: String, subtitle: String, content: @Composable () -> Unit) {
@@ -797,7 +871,15 @@ private fun MiniBackgroundPreview(bg: AnimeBackground, config: AnimeThemeConfig,
     val palette = animePaletteOf(config.palette)
     val res = animeBackgroundRes(bg.key)
     val customFile = File(context.filesDir, ANIME_CUSTOM_BG_FILE)
+    val packPath = ThemePackRegistry.backgroundFile(bg.key)?.absolutePath
+    val packThumb = rememberPackImageBitmap(packPath, stamp = ThemePackRegistry.revision, inSampleSize = 4)
     when {
+        packThumb != null -> Image(
+            bitmap = packThumb,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
         res != null -> Image(
             painter = painterResource(res),
             contentDescription = null,

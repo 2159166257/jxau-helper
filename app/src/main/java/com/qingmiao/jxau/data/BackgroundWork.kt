@@ -23,6 +23,7 @@ class JxauApplication : Application() {
         super.onCreate()
         NotificationCenter(this).ensureChannels()
         CrashLogBuffer.install(this)
+        runCatching { ThemePackStore.get(this).reloadInstalled() }
         runCatching { BackgroundScheduler.scheduleAll(this) }
     }
 }
