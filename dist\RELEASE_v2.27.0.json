@@ -1,0 +1,16 @@
+{
+  "version": "v2.27.0",
+  "versionCode": 37,
+  "versionName": "2.27.0",
+  "apk": "jiangnong-helper-v2.27.0.apk",
+  "size": 13139821,
+  "sha256": "7631fa0f8d7ab666522fc68ab523a947676aa76a19fba797d003f0e1f54d6271",
+  "sha_file": "jiangnong-helper-v2.27.0.apk.sha256",
+  "release": "https://github.com/2159166257/jxau-helper/releases/tag/v2.27.0",
+  "commit": "8bf29270b6fe6012465486d9b143315297cca30c",
+  "docs_commit": "ce1fe554df14c37626d49b6aa99f9f8fba792bdb",
+  "release_run": "https://github.com/2159166257/jxau-helper/actions/runs/52757947143",
+  "ci_run": "https://github.com/2159166257/jxau-helper/actions/runs/52758139487",
+  "signature": "APK Signature Scheme v2/v3, cert SHA-256 AA:71:DD:EE:...:A1:CE",
+  "local_tests": 237
+}

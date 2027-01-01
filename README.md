@@ -4,8 +4,20 @@
 > 江西农业大学专属的简约原生 Android 校园助手：课表、成绩、考试、待办、取件、电费、U净查询、学习通作业、考试倒计时、本地乐跑、校园卡账本、考证日历、校园黄页、多课表档案与萌王二次元主题工坊。  
 > Kotlin + Jetpack Compose · 本地优先 · 直连 `jwgl.jxau.edu.cn` · Android 8.0+
 
-**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.31.0.apk`，已签名 Release，可直接覆盖升级）  
+**下载安装：** [GitHub Releases 最新版](https://github.com/2159166257/jxau-helper/releases/latest)（`jiangnong-helper-v2.33.0.apk`，已签名 Release，可直接覆盖升级）  
 **接口调研：** [docs/API_RESEARCH.md](docs/API_RESEARCH.md) · **更新日志：** [CHANGELOG.md](CHANGELOG.md) · **发布流程：** [docs/RELEASE.md](docs/RELEASE.md) · **主题包仓库：** [theme-packs/README.md](theme-packs/README.md)
+
+## v2.33.0：课表扫码/网页落地页闭环、免费空闲日历、AA 宿舍账单与主题包自愈
+
+`versionCode 43 / versionName 2.33.0`。沿用发布证书，可直接覆盖升级。
+
+- **课表扫码全链路**：新增 `docs/import.html` 离线本地解码落地页（GitHub Pages），二维码默认编码 HTTPS 落地页链接，微信/系统相机扫码直接打开预览并唤起 App 导入；新增零依赖「相机扫码导入」（Camera2 + ZXing 本地识别 Y 平面）与相册识码、深链/落地页双入口直达导入预览，超长课表自动精简或退回 HM2 口令。
+- **手机端免费空闲日历**：基于课表、调休、考试与自定义日程自动推算连续空闲时段，支持日期范围、最短时长与作息时段筛选，可导出 `.ics` 到系统日历。
+- **宿舍 AA 分摊账单**：支持等额 / 按比例 / 自定义金额分摊、垫付人与结清状态管理，自动汇总每人应付/应收，独立本地存储。
+- **每日早间简报与提醒**：新增 `morning_brief` 通知项，每天汇总课程、考试、待办与天气摘要定时推送。
+- **空教室多天连看**：支持连续多天查询与跨天全空闲教室交集排序，按收藏教室/楼栋过滤。
+- **主题包快照自愈**：应用主题包保存配置快照，主题包丢失时自动回滚；卸载主题包后的 `tp_` 孤儿引用自动回落内置默认。
+- **验证**：`testDebugUnitTest`、`lintDebug`、`assembleDebug`、`assembleRelease` 全部通过。
 
 ## v2.31.0：Galgame 二次元主题包工坊（在线商店 · 本地 zip 导入 · 一键整体换装）
 

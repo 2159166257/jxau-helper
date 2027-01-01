@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>江农helper · 课表扫码导入</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f8f5; --card:#ffffff; --ink:#17211a; --sub:#5f6f63; --accent:#2f7d4f; --accent2:#e8f4ec; --line:#e2eae4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1511; --card:#18211b; --ink:#eef5ef; --sub:#9db0a3; --accent:#4fb377; --accent2:#1d2f24; --line:#26342b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; line-height:1.55; }
+  .wrap { max-width:560px; margin:0 auto; padding:20px 16px 40px; }
+  .badge { display:inline-block; background:var(--accent2); color:var(--accent); font-weight:700; font-size:13px; padding:4px 10px; border-radius:999px; }
+  h1 { font-size:22px; margin:12px 0 4px; }
+  .sub { color:var(--sub); font-size:13px; margin:0 0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px; margin-bottom:14px; }
+  .who { font-size:16px; font-weight:700; margin:0 0 4px; }
+  .meta { color:var(--sub); font-size:12px; margin:0 0 10px; }
+  .course { border-top:1px dashed var(--line); padding:9px 0; font-size:13px; }
+  .course:first-of-type { border-top:none; }
+  .course b { display:block; font-size:14px; }
+  .course span { color:var(--sub); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+  button, a.btn { flex:1 1 140px; display:inline-flex; align-items:center; justify-content:center; text-align:center; text-decoration:none; border-radius:14px; padding:12px 14px; font-size:14px; font-weight:700; cursor:pointer; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  .primary { background:var(--accent); border-color:var(--accent); color:#fff; width:100%; flex:1 1 100%; }
+  .hint { color:var(--sub); font-size:12px; margin-top:8px; }
+  textarea { width:100%; min-height:84px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--ink); padding:8px 10px; font-size:12px; word-break:break-all; }
+  .ok { color:var(--accent); font-weight:700; font-size:13px; }
+  .err { color:#c44242; font-size:13px; }
+  .foot { text-align:center; color:var(--sub); font-size:11px; margin-top:18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="badge">江农helper · 离线本地解码</span>
+  <h1>课表扫码导入</h1>
+  <p class="sub">页面只在你的浏览器本地解析课表口令，不上传、不保存任何数据。</p>
+
+  <div class="card" id="statusCard">
+    <p class="who" id="who">正在解析二维码内容…</p>
+    <p class="meta" id="meta">如果页面没有反应，可点击下方按钮直接在江农helper App 中打开导入。</p>
+    <div id="courses"></div>
+    <div id="fallback" style="display:none">
+      <p class="err" id="errMsg"></p>
+      <textarea id="codeBox" readonly></textarea>
+      <p class="hint">请复制上方口令/链接，打开江农helper →「我的 → 好友课表与分享 → 粘贴课表口令/链接」导入；或先下载安装最新版 App。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <a class="btn primary" id="openApp" href="#">在江农helper 中打开并导入</a>
+      <button id="copyBtn">复制口令 / 链接</button>
+      <a class="btn" id="downloadBtn" href="https://github.com/2159166257/jxau-helper/releases/latest">下载安装江农helper</a>
+    </div>
+    <p class="hint" id="copyHint">若按钮未自动唤起 App，请先安装江农helper（Android 8.0+），或复制口令到 App 内粘贴导入。</p>
+  </div>
+
+  <p class="foot">江农helper · 江西农业大学校园助手 · 课表数据仅在本地处理</p>
+</div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var code = (params.get('code') || '').trim();
+  var openApp = document.getElementById('openApp');
+  var copyBtn = document.getElementById('copyBtn');
+  var copyHint = document.getElementById('copyHint');
+  var statusCard = document.getElementById('statusCard');
+  var fallback = document.getElementById('fallback');
+  var errMsg = document.getElementById('errMsg');
+  var codeBox = document.getElementById('codeBox');
+  var who = document.getElementById('who');
+  var meta = document.getElementById('meta');
+  var coursesEl = document.getElementById('courses');
+
+  var DAY = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+  function base64UrlToBytes(b64) {
+    b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function gunzip(bytes) {
+    if (typeof DecompressionStream === 'undefined') {
+      return Promise.reject(new Error('当前浏览器不支持本地解压，请更新浏览器或直接在 App 内粘贴口令导入'));
+    }
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).text();
+  }
+
+  function renderList(name, courses) {
+    who.textContent = (name || '好友') + ' 的课表（' + courses.length + ' 个节次）';
+    meta.textContent = '解析成功！点击下方按钮可直达江农helper 导入预览（合并 / 替换 / 存为好友）。';
+    var html = '';
+    courses.slice(0, 40).forEach(function (c) {
+      var d = DAY[c[3]] || ('周' + c[3]);
+      var weeks = c[6] || [];
+      var wText = weeks.length > 8 ? (weeks[0] + '-' + weeks[weeks.length - 1] + ' 等 ' + weeks.length + ' 周') : (weeks.join(',') + ' 周');
+      var extra = [c[1], c[2]].filter(Boolean).join(' · ');
+      html += '<div class="course"><b>' + escapeHtml(c[0]) + '</b><span>' + d + ' 第' + c[4] + '-' + c[5] + ' 节 · ' + escapeHtml(wText) + (extra ? ' · ' + escapeHtml(extra) : '') + '</span></div>';
+    });
+    if (courses.length > 40) html += '<div class="course"><span>… 其余 ' + (courses.length - 40) + ' 个节次请在 App 中查看</span></div>';
+    coursesEl.innerHTML = html;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function showFallback(msg) {
+    errMsg.textContent = msg || '';
+    fallback.style.display = 'block';
+    codeBox.value = code;
+    who.textContent = code ? '已识别到课表口令' : '未检测到课表口令';
+    meta.textContent = '请在下方点击「在江农helper 中打开并导入」，或将口令复制到 App 内粘贴导入。';
+  }
+
+  if (!code) {
+    showFallback('链接里没有 code 参数，请重新扫描完整二维码。');
+    statusCard.querySelector('#errMsg').textContent = '链接里没有 code 参数，请重新扫描完整二维码。';
+  } else {
+    var deep = 'jxau://schedule?code=' + encodeURIComponent(code);
+    openApp.href = deep;
+    if (code.indexOf('HM2:') === 0) {
+      try {
+        var raw = base64UrlToBytes(code.slice(4));
+        gunzip(raw).then(function (text) {
+          var obj = JSON.parse(text);
+          renderList(obj.n || '', obj.c || []);
+        }).catch(function (e) {
+          showFallback(e && e.message ? e.message : '口令解码失败，请直接在 App 内导入');
+        });
+      } catch (e) {
+        showFallback('口令格式异常，请直接在 App 内导入');
+      }
+    } else if (code.indexOf('HM1-') === 0) {
+      who.textContent = '已识别到旧版 HM1 课表口令';
+      meta.textContent = '请点击下方按钮在江农helper 中打开并导入。';
+    } else {
+      showFallback('无法识别的口令格式，请直接在 App 内导入。');
+    }
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } finally { document.body.removeChild(ta); }
+    return Promise.resolve();
+  }
+
+  copyBtn.addEventListener('click', function () {
+    copyText(code).then(function () {
+      copyHint.textContent = '已复制课表口令，打开江农helper 粘贴即可导入。';
+    }).catch(function () {
+      copyHint.textContent = '复制失败，请长按上方口令框手动复制。';
+    });
+  });
+})();
+</script>
+</body>
+</html>
