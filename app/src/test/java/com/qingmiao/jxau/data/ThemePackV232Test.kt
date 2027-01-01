@@ -58,8 +58,8 @@ class ThemePackV232Test {
 
     @Test
     fun versionBumpIs2320Code42() {
-        assertEquals("2.32.0", BuildConfig.VERSION_NAME)
-        assertEquals(42, BuildConfig.VERSION_CODE)
+        assertEquals("2.33.0", BuildConfig.VERSION_NAME)
+        assertEquals(43, BuildConfig.VERSION_CODE)
     }
 
     @Test

@@ -161,6 +161,12 @@ data class ClassroomUi(
     val partial: Boolean = false,
     val term: String = "",
     val lastFetchedAt: Long = 0L,
+    val multiDayQueried: Boolean = false,
+    val multiDayLabels: List<String> = emptyList(),
+    val multiDayShortLabels: List<String> = emptyList(),
+    val multiDayRows: List<com.qingmiao.jxau.data.CrossDayRoomRow> = emptyList(),
+    val multiDayChecked: Int = 0,
+    val multiDayNote: String = "",
 )
 
 data class XxtUi(
@@ -269,6 +275,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         // v2.30.0：自动检查统一走 6 小时节流 + 6 小时前 lastUpdateAutoCheckAt 持久化判断（手动检查不受限）
         onAppForeground()
+        runCatching { com.qingmiao.jxau.data.MorningBriefingScheduler.sync(getApplication(), saved?.settings ?: _ui.value.persisted.settings) }
+        runCatching {
+            val healed = com.qingmiao.jxau.data.ThemePackConfigSnapshot.healMissing(getApplication(), _ui.value.persisted.settings.animeTheme)
+            if (healed.second) updateAnimeTheme(notice = "已恢复原主题配置（主题包已卸载）") { healed.first }
+        }
         if (saved != null && repo.hasSavedCredential()) {
             viewModelScope.launch {
                 val renewed = repo.autoRenewIfNeeded()
@@ -523,6 +534,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val persisted = state.persisted.copy(courses = courses.distinctBy { it.id })
             repo.save(persisted)
             state.copy(persisted = persisted, notice = "已切换到所选课表档案（${courses.size} 门）")
+        }
+        refreshClassAlarmsAsync()
+    }
+
+    /** 从分享码/二维码/好友课表导入课程：合并（去重同时间槽）或整体替换。 */
+    fun importCoursesIntoTimetable(imported: List<Course>, replace: Boolean = false) {
+        if (imported.isEmpty()) return
+        _ui.update { state ->
+            val merged = com.qingmiao.jxau.data.ScheduleTransfer.merge(state.persisted.courses, imported, replace)
+            val persisted = state.persisted.copy(courses = merged.merged)
+            repo.save(persisted)
+            val msg = if (replace) "已导入 ${merged.merged.size} 个节次并替换原课表"
+                      else "已合并导入：新增 ${merged.added} 个节次（当前共 ${merged.merged.size} 个节次）"
+            state.copy(persisted = persisted, notice = msg)
         }
         refreshClassAlarmsAsync()
     }
@@ -928,6 +953,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(persisted = persisted)
         }
         refreshClassAlarmsAsync()
+        runCatching { com.qingmiao.jxau.data.MorningBriefingScheduler.sync(getApplication(), _ui.value.persisted.settings) }
+    }
+
+    fun setMorningBriefHour(hour: Int) = updateSettings { it.copy(morningBriefHour = hour.coerceIn(0, 23)) }
+
+    fun sendTestMorningBriefing(onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val msg = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.qingmiao.jxau.data.MorningBriefingScheduler.sendTestNow(getApplication()) }
+                    .getOrElse { "发送测试早报失败：${it.message ?: "未知错误"}" }
+            }
+            onResult(msg)
+        }
     }
 
     fun setAlertKind(kind: String, enabled: Boolean) = updateSettings { s ->
@@ -2501,6 +2539,132 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, progressText = "", error = e.message?.take(180) ?: "空教室查询失败")) }
+            }
+        }
+    }
+
+    /**
+     * v2.33.0：多天连看空教室——只拉取一次教务教室课表缓存，本地按连续 N 天的日期逐日求值，
+     * 输出「教室 × 日期」矩阵和「多天均空闲」交集，避免每天重复联网请求。
+     * 参数：startOffsetDays 从今天起偏移（0=今天、1=明天）；daysCount 天数（1..7）；start/end 节次；weeksInput 周次；selectedBuildings 楼栋筛选。
+     */
+    fun queryMultiDayClassrooms(startOffsetDays: Int, daysCount: Int, start: Int, end: Int, weeksInput: String = "", selectedBuildings: Set<String> = emptySet()) {
+        val cur = _ui.value
+        if (cur.classrooms.loading) return
+        if (cur.persisted.isDemo) {
+            _ui.update { it.copy(classrooms = it.classrooms.copy(error = "当前是演示数据，请先登录真实教务账号")) }
+            return
+        }
+        if (start !in 1..12 || end !in start..12 || daysCount !in 1..7 || startOffsetDays !in 0..30) {
+            _ui.update { it.copy(classrooms = it.classrooms.copy(error = "请选择有效的起始日期、天数和节次")) }
+            return
+        }
+        val sem = cur.persisted.semester
+        val totalWeeks = cur.persisted.settings.totalWeeks.coerceIn(1, ClassroomLogic.MAX_WEEKS)
+        val hs = runCatching { com.qingmiao.jxau.data.HolidayAdjustStore(getApplication()) }.getOrNull()
+        val holidayRules = if (hs?.enabled == true) hs.rules() else emptyMap()
+        val skipOfficialBreaks = hs?.enabled == true && hs.skipOfficialBreaks
+        val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"))
+        val dates = (0 until daysCount).map { today.plusDays((startOffsetDays + it).toLong()) }
+        // 跨周时把覆盖到的校历周次合并进目标周次集合，保证每一周该时段都无课才算空
+        val defaultWeeks = dates.map { d ->
+            com.qingmiao.jxau.data.HolidayAdjust.effectiveWeek(cur.persisted.settings, sem.currentWeek, d, hs?.weekOverrides() ?: emptyMap()).coerceIn(1, totalWeeks)
+        }.toSet()
+        val targetWeeks: Set<Int> = when (val parsed = ClassroomLogic.parseWeekExpression(weeksInput, totalWeeks)) {
+            is ClassroomLogic.WeekParse.Error -> {
+                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, error = parsed.message)) }
+                return
+            }
+            is ClassroomLogic.WeekParse.Ok -> parsed.weeks ?: defaultWeeks
+        }
+        val sourceLabel = if (weeksInput.isBlank()) "所选日期覆盖周次" else "手动指定周次"
+        val sortedWeeks = targetWeeks.sorted()
+        val weekLabel = ClassroomLogic.weekCheckMessage(sortedWeeks.first(), sortedWeeks.last(), totalWeeks, sourceLabel) +
+            (if (sortedWeeks.size > 1 && sortedWeeks.last() - sortedWeeks.first() + 1 != sortedWeeks.size) "（非连续周）" else "")
+
+        val dowNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+        val effDows = dates.map { d ->
+            val eff = com.qingmiao.jxau.data.HolidayAdjust.effectiveDayOfWeek(d, holidayRules, skipOfficialBreaks)
+            if (eff in 1..7) eff else d.dayOfWeek.value
+        }
+        val labels = dates.mapIndexed { i, d ->
+            val naturalDow = d.dayOfWeek.value
+            val tag = when {
+                com.qingmiao.jxau.data.HolidayAdjust.effectiveDayOfWeek(d, holidayRules, skipOfficialBreaks) == com.qingmiao.jxau.data.HolidayAdjust.OFF -> "（放假·按${dowNames[effDows[i] - 1]}查）"
+                effDows[i] != naturalDow -> "（调休按${dowNames[effDows[i] - 1]}）"
+                else -> ""
+            }
+            "${d.monthValue}/${d.dayOfMonth} ${dowNames[d.dayOfWeek.value - 1]}$tag"
+        }
+        val shortLabels = dates.map { "${it.monthValue}/${it.dayOfMonth}" }
+
+        _ui.update {
+            it.copy(classrooms = it.classrooms.copy(
+                loading = true, error = null, start = start, end = end,
+                week = sortedWeeks.first(), endWeek = sortedWeeks.last(), weekLabel = weekLabel,
+                progressText = "正在连接教务并读取教室课表…",
+                selectedBuildings = selectedBuildings.filter { b -> b.isNotBlank() },
+            ))
+        }
+        viewModelScope.launch {
+            try {
+                val cacheStore = com.qingmiao.jxau.data.ClassroomCacheStore(getApplication<android.app.Application>())
+                val session = withContext(Dispatchers.IO) { runCatching { repo.classroomSession() }.getOrNull() }
+                if (session == null) {
+                    _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, progressText = "", error = "教务登录已失效或未登录，请先重新登录后再试（本页筛选条件已保留）")) }
+                    return@launch
+                }
+                var lastProgressEmit = 0L
+                val fetched = try {
+                    withContext(Dispatchers.IO) {
+                        classroomApi.fetchRoomSlots(
+                            session.first, session.second, sem.currentXq,
+                            selectedBuildings = selectedBuildings,
+                            cache = cacheStore,
+                            timeBudgetMs = 150_000L,
+                            maxParallel = 6,
+                        ) { done, total ->
+                            val nowMs = System.currentTimeMillis()
+                            if (done == total || nowMs - lastProgressEmit > 450L) {
+                                lastProgressEmit = nowMs
+                                _ui.update { st -> st.copy(classrooms = st.classrooms.copy(progressText = "正在拉取教室课表 $done / $total 间…（只拉一次，多天本地计算）")) }
+                            }
+                        }
+                    }
+                } catch (e: com.qingmiao.jxau.data.ClassroomSessionException) {
+                    _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, progressText = "", error = "教务登录已过期，请先重新登录后再试（本页筛选条件已保留）")) }
+                    return@launch
+                }
+                val persistedNow = _ui.value.persisted
+                val perDayRooms = effDows.map { d ->
+                    val eval = ClassroomLogic.evaluate(
+                        roomSlots = fetched.roomSlots, treeNodes = fetched.treeNodes,
+                        day = d, start = start, end = end, targetWeeks = targetWeeks,
+                        selectedBuildings = selectedBuildings, favoritesBuildings = persistedNow.favoriteBuildings,
+                        maxRooms = Int.MAX_VALUE, roomBuildings = fetched.roomBuildings, allBuildings = fetched.buildings,
+                    )
+                    ClassroomLogic.orderEmptyRooms(eval.rooms.filterNot { it.occupied }.map { it.name }, persistedNow.favoriteRooms, persistedNow.favoriteBuildings, fetched.roomBuildings)
+                }
+                val rows = ClassroomLogic.crossDayRoomRows(perDayRooms, fetched.roomBuildings, persistedNow.favoriteRooms, persistedNow.favoriteBuildings)
+                val allFree = ClassroomLogic.crossDayIntersection(rows, persistedNow.favoriteRooms, persistedNow.favoriteBuildings, fetched.roomBuildings).size
+                _ui.update { st ->
+                    val mergedBuildings = (fetched.buildings + st.classrooms.availableBuildings).distinct()
+                    val sortedBuildings = ClassroomLogic.sortBuildings(mergedBuildings, persistedNow.favoriteBuildings)
+                    st.copy(
+                        classrooms = st.classrooms.copy(
+                            loading = false, progressText = "", multiDayQueried = true,
+                            multiDayLabels = labels, multiDayShortLabels = shortLabels,
+                            multiDayRows = rows.take(800), multiDayChecked = rows.size,
+                            availableBuildings = sortedBuildings, roomBuildings = fetched.roomBuildings,
+                            partial = fetched.partial, term = fetched.term, lastFetchedAt = System.currentTimeMillis(),
+                            weekLabel = weekLabel + (if (fetched.partial) " · 部分教室暂未拉完，可再次查询补齐" else ""),
+                            multiDayNote = "连续 ${dates.size} 天 · 每天均空闲 $allFree 间 · 覆盖 ${targetWeeks.size} 个教学周",
+                        ),
+                        notice = "多天连看完成：共 ${dates.size} 天，每天均空闲 $allFree 间（已检查 ${rows.size} 间教室）",
+                    )
+                }
+            } catch (e: Exception) {
+                _ui.update { it.copy(classrooms = it.classrooms.copy(loading = false, progressText = "", error = e.message?.take(180) ?: "多天连看查询失败")) }
             }
         }
     }

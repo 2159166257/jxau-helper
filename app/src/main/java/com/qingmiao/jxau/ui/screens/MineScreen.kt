@@ -168,6 +168,8 @@ fun MineScreen(
     onSetClassBeforeMinutes: (Int) -> Unit = {},
     onSetBackupReminderDays: (Int) -> Unit = {},
     onSetParcelReminderHours: (Int) -> Unit = {},
+    onSetMorningBriefHour: (Int) -> Unit = {},
+    onTestMorningBriefing: ((String) -> Unit) -> Unit = {},
     onMoveNavTab: (Int, Int) -> Unit,
     onResetNavOrder: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -562,6 +564,8 @@ fun MineScreen(
                     onSetClassBeforeMinutes = onSetClassBeforeMinutes,
                     onSetBackupReminderDays = onSetBackupReminderDays,
                     onSetParcelReminderHours = onSetParcelReminderHours,
+                    onSetMorningBriefHour = onSetMorningBriefHour,
+                    onTestMorningBriefing = onTestMorningBriefing,
                 )
             }
             item(key = "update") {
@@ -1383,8 +1387,11 @@ private fun AlertSettingsCard(
     onSetClassBeforeMinutes: (Int) -> Unit,
     onSetBackupReminderDays: (Int) -> Unit,
     onSetParcelReminderHours: (Int) -> Unit = {},
+    onSetMorningBriefHour: (Int) -> Unit = {},
+    onTestMorningBriefing: ((String) -> Unit) -> Unit = {},
 ) {
     val s = state.settings
+    var briefTestMsg by remember { mutableStateOf<String?>(null) }
     val enabled = remember(s.alertKinds) { s.alertKinds.toSet() }
     var quietStart by rememberSaveable(s.quietStartHour) { mutableStateOf(formatTime(s.quietStartHour * 60)) }
     var quietEnd by rememberSaveable(s.quietEndHour) { mutableStateOf(formatTime(s.quietEndHour * 60)) }
@@ -1444,6 +1451,16 @@ private fun AlertSettingsCard(
             StepperRow("上课前提醒", "${s.classBeforeMinutes} 分钟", 0, 60, 5) { onSetClassBeforeMinutes(it) }
             StepperRow("备份过期提醒", if (s.backupReminderDays <= 0) "关闭" else "${s.backupReminderDays} 天", 0, 30, 1) { onSetBackupReminderDays(it) }
             StepperRow("取件超时提醒", if (s.parcelReminderHours <= 0) "关闭" else "${s.parcelReminderHours} 小时未取提醒", 0, 96, 12) { onSetParcelReminderHours(it) }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            StepperRow("每日早报推送时间", "${s.morningBriefHour}:00（到点自动拉取教务考试后推送）", 0, 23, 1) { onSetMorningBriefHour(it) }
+            Spacer(Modifier.height(4.dp))
+            OutlinedButton(onClick = { onTestMorningBriefing { msg -> briefTestMsg = msg } }, modifier = Modifier.fillMaxWidth()) {
+                Text("立即发送一条测试早报")
+            }
+            briefTestMsg?.let { msg ->
+                Spacer(Modifier.height(4.dp))
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }

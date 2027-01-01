@@ -1,4 +1,4 @@
-package com.qingmiao.jxau.ui.screens
+﻿package com.qingmiao.jxau.ui.screens
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -888,7 +888,7 @@ private fun MiniBackgroundPreview(bg: AnimeBackground, config: AnimeThemeConfig,
         )
         bg.key == "custom" && customFile.exists() -> {
             val bmp = remember(customFile.lastModified()) {
-                runCatching { BitmapFactory.decodeFile(customFile.absolutePath)?.asImageBitmap() }.getOrNull()
+                com.qingmiao.jxau.ui.components.decodeSampledFile(customFile.absolutePath, 1440, 1920)
             }
             if (bmp != null) {
                 Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

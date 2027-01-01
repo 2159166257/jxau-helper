@@ -53,8 +53,13 @@ fun EmptyClassroomScreen(
     autoQuery: Boolean = false,
     autoQueryKey: String = "",
     onLoadBuildings: () -> Unit = {},
+    onQueryMultiDay: (Int, Int, Int, Int, String, Set<String>) -> Unit = { _, _, _, _, _, _ -> },
 ) {
     val scheme = MaterialTheme.colorScheme
+    var queryMode by rememberSaveable { mutableStateOf(0) } // 0=单日精确，1=多天连看
+    var startOffset by rememberSaveable { mutableStateOf(1) } // 默认明天开始
+    var daysCount by rememberSaveable { mutableStateOf(3) }
+    var multiOnlyIntersection by rememberSaveable { mutableStateOf(false) }
     var day by rememberSaveable { mutableStateOf((initialDay ?: defaultDay).coerceIn(1, 7)) }
     var slot by rememberSaveable {
         val s0 = (initialStart ?: 1).coerceIn(1, 12)
@@ -105,16 +110,36 @@ fun EmptyClassroomScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("星期", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        (1..7).forEach { d ->
-                            FilterChip(
-                                selected = day == d,
-                                onClick = { day = d },
-                                label = { Text(listOf("一", "二", "三", "四", "五", "六", "日")[d - 1], fontSize = 12.sp) },
-                                modifier = Modifier.weight(1f),
-                            )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = queryMode == 0, onClick = { queryMode = 0 }, label = { Text("单日精确", fontSize = 12.sp) }, modifier = Modifier.weight(1f))
+                        FilterChip(selected = queryMode == 1, onClick = { queryMode = 1 }, label = { Text("多天连看 · 找共同点", fontSize = 12.sp) }, modifier = Modifier.weight(1.4f))
+                    }
+                    if (queryMode == 0) {
+                        Text("星期", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (1..7).forEach { d ->
+                                FilterChip(
+                                    selected = day == d,
+                                    onClick = { day = d },
+                                    label = { Text(listOf("一", "二", "三", "四", "五", "六", "日")[d - 1], fontSize = 12.sp) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
+                    } else {
+                        Text("起始日期（自动识别调休）", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("今天" to 0, "明天" to 1, "后天" to 2, "大后天" to 3).forEach { (label, off) ->
+                                FilterChip(selected = startOffset == off, onClick = { startOffset = off }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        Text("连看天数", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(2, 3, 5, 7).forEach { n ->
+                                FilterChip(selected = daysCount == n, onClick = { daysCount = n }, label = { Text("${n}天", fontSize = 12.sp) }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        Text("只拉一次教务课表，本地连算 $daysCount 天：可同时看每天各自的空教室，或一键筛选「这些天每天该时段都空闲」的教室。", fontSize = 11.sp, color = scheme.primary, lineHeight = 17.sp)
                     }
                     Text("节次", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -225,19 +250,95 @@ fun EmptyClassroomScreen(
                     }
 
                     Button(
-                        onClick = { triggerQuery() },
+                        onClick = {
+                            if (queryMode == 0) triggerQuery()
+                            else onQueryMultiDay(startOffset, daysCount, startTime, endTime, weeksInput, selectedBuildings)
+                        },
                         enabled = !ui.loading,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         if (ui.loading) { CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                        Text(if (ui.loading) "正在查询教务教室课表…" else "一键查询空教室", fontWeight = FontWeight.Medium)
+                        Text(if (ui.loading) "正在查询教务教室课表…" else if (queryMode == 0) "一键查询空教室" else "查询连续 $daysCount 天空教室", fontWeight = FontWeight.Medium)
                     }
                     if (ui.loading && ui.progressText.isNotBlank()) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(ui.progressText, color = scheme.primary, fontSize = 12.sp)
                     }
                     ui.error?.let { Text(it, color = scheme.error, fontSize = 12.sp, lineHeight = 18.sp) }
+                }
+            }
+
+            if (queryMode == 1 && ui.multiDayQueried) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            ui.multiDayNote.ifBlank { "多天连看结果" },
+                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = scheme.primary,
+                        )
+                        if (ui.multiDayShortLabels.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ui.multiDayShortLabels.forEachIndexed { i, lbl ->
+                                    Surface(shape = RoundedCornerShape(6.dp), color = scheme.surfaceVariant.copy(alpha = 0.7f)) {
+                                        Text(lbl, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp))
+                                    }
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !multiOnlyIntersection, onClick = { multiOnlyIntersection = false }, label = { Text("矩阵·全部", fontSize = 12.sp) })
+                            FilterChip(selected = multiOnlyIntersection, onClick = { multiOnlyIntersection = true }, label = { Text("交集·每天均空", fontSize = 12.sp) })
+                        }
+                        Text(
+                            if (multiOnlyIntersection) "仅展示在所选连续 $daysCount 天该时段都无课的教室（方便团队/社团固定活动）" else "✓ = 当天该时段无课；— = 有课或不可用。按连续空闲天数优先排序，点右上角星标收藏教室。",
+                            fontSize = 11.sp, color = scheme.onSurfaceVariant, lineHeight = 16.sp,
+                        )
+                    }
+                }
+                val multiList = if (multiOnlyIntersection) ui.multiDayRows.filter { it.allDaysFree } else ui.multiDayRows
+                if (multiList.isEmpty()) {
+                    item { Text(if (multiOnlyIntersection) "这些天没有每天该时段都空着的教室，可切回「矩阵·全部」看部分日期空闲的教室。" else "暂无教室数据", fontSize = 13.sp, color = scheme.onSurfaceVariant) }
+                }
+                items(multiList.take(300), key = { "md_${it.room}" }) { row ->
+                    QmCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    if (row.building.isNotBlank() && !row.room.startsWith(row.building)) {
+                                        Text(row.building, fontSize = 10.sp, color = scheme.primary)
+                                    }
+                                    Text(row.room, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                }
+                                Surface(shape = RoundedCornerShape(50), color = if (row.allDaysFree) scheme.primaryContainer else scheme.surfaceVariant) {
+                                    Text("空 ${row.freeCount}/${row.freeFlags.size} 天", fontSize = 11.sp, color = if (row.allDaysFree) scheme.onPrimaryContainer else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                val isFav = row.room in favRoomSet
+                                Icon(
+                                    if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = if (isFav) "取消收藏教室" else "收藏教室",
+                                    tint = if (isFav) scheme.primary else scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp).clickable { onToggleFavoriteRoom(row.room) },
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                row.freeFlags.forEachIndexed { idx, ok ->
+                                    val lbl = ui.multiDayShortLabels.getOrNull(idx).orEmpty()
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (ok) scheme.primary.copy(alpha = 0.14f) else scheme.surfaceVariant.copy(alpha = 0.45f),
+                                    ) {
+                                        Text(
+                                            "$lbl ${if (ok) "✓" else "—"}",
+                                            fontSize = 10.sp,
+                                            color = if (ok) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

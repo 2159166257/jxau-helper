@@ -367,7 +367,7 @@ class ReleaseV230Test {
 
     @Test
     fun buildConfigVersionMatches230() {
-        assertEquals("2.32.0", BuildConfig.VERSION_NAME)
-        assertEquals(42, BuildConfig.VERSION_CODE)
+        assertEquals("2.33.0", BuildConfig.VERSION_NAME)
+        assertEquals(43, BuildConfig.VERSION_CODE)
     }
 }

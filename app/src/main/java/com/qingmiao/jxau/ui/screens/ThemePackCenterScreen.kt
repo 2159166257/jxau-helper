@@ -1,4 +1,6 @@
-package com.qingmiao.jxau.ui.screens
+﻿package com.qingmiao.jxau.ui.screens
+
+import com.qingmiao.jxau.data.ThemePackConfigSnapshot
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -217,6 +219,9 @@ fun ThemePackCenterScreen(
     }
 
     fun applyInstalledPack(pack: InstalledThemePack) {
+        if (!isUsingPack(pack.manifest.id)) {
+            ThemePackConfigSnapshot.save(context, pack.manifest.id, currentConfig)
+        }
         onApplyConfig(pack.manifest.applyTo(currentConfig))
         onNotify("已启用「${pack.manifest.name}」主题包")
     }
@@ -233,7 +238,12 @@ fun ThemePackCenterScreen(
             progressMap.remove(entry.id)
             installedList = store.installedPacks()
             r.onSuccess { pack ->
-                onNotify("已安装「${pack.manifest.name}」")
+                if (animeConfigUsesPack(currentConfig, pack.manifest.id)) {
+                    onApplyConfig(pack.manifest.applyTo(currentConfig))
+                    onNotify("已更新并重新应用「${pack.manifest.name}」v${pack.manifest.version}")
+                } else {
+                    onNotify("已安装「${pack.manifest.name}」")
+                }
             }.onFailure { err ->
                 onNotify("下载失败：" + (err.message ?: "网络异常"))
             }
@@ -248,7 +258,12 @@ fun ThemePackCenterScreen(
                 importing = false
                 installedList = store.installedPacks()
                 r.onSuccess { pack ->
-                    onNotify("已导入「${pack.manifest.name}」")
+                    if (animeConfigUsesPack(currentConfig, pack.manifest.id)) {
+                        onApplyConfig(pack.manifest.applyTo(currentConfig))
+                        onNotify("已重新导入并应用「${pack.manifest.name}」")
+                    } else {
+                        onNotify("已导入「${pack.manifest.name}」")
+                    }
                 }.onFailure { err ->
                     onNotify("导入失败：" + (err.message ?: "不是有效的主题包 zip"))
                 }
@@ -800,7 +815,7 @@ fun ThemePackCenterScreen(
                     buildString {
                         append("确定卸载「${target.manifest.name}」（v${target.manifest.version}）吗？\n卸载后该包的壁纸、贴纸与配色文件将从本机删除。")
                         if (animeConfigUsesPack(currentConfig, target.id)) {
-                            append("\n\n当前有素材正在使用该包：仅引用该包的元素会自动换回内置默认款，你单独搭配的其他颜色/背景/贴纸将保留。")
+                            append("\n\n当前有素材正在使用该包：会自动恢复为你启用该包之前的配色/壁纸快照（若未捕获过快照则换回内置默认款），你单独搭配的其他设置将保留。")
                         }
                     },
                     color = QmD.sub(),
@@ -817,10 +832,12 @@ fun ThemePackCenterScreen(
                         val r = store.uninstall(id)
                         r.onSuccess {
                             installedList = store.installedPacks()
-                            val nextConfig = animeConfigFallbackOnUninstall(currentConfig, id)
+                            val snapshot = ThemePackConfigSnapshot.load(context, id)
+                            val nextConfig = ThemePackConfigSnapshot.configAfterUninstall(currentConfig, id, snapshot)
+                            ThemePackConfigSnapshot.clear(context, id)
                             if (nextConfig != currentConfig) {
                                 onApplyConfig(nextConfig)
-                                onNotify("已卸载「$packName」，仅替换该包素材为默认搭配")
+                                onNotify(if (snapshot != null) "已卸载「$packName」，已恢复启用前的配色/壁纸" else "已卸载「$packName」，仅替换该包素材为默认搭配")
                             } else {
                                 onNotify("已卸载「$packName」")
                             }

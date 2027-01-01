@@ -48,7 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.PersistedState
+import com.qingmiao.jxau.data.ScheduleTransfer
 import com.qingmiao.jxau.data.TimetableImageExporter
+import com.qingmiao.jxau.ui.components.QrCodeImage
+import com.qingmiao.jxau.ui.components.QrShareHelper
 import com.qingmiao.jxau.ui.components.HeroIconButton
 import com.qingmiao.jxau.ui.components.PageHero
 import com.qingmiao.jxau.ui.components.Pill
@@ -64,6 +67,7 @@ fun TimetableShareScreen(
     initialWeek: Int,
     onBack: () -> Unit,
     onNotify: (String) -> Unit,
+    onOpenImport: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -167,6 +171,32 @@ fun TimetableShareScreen(
                         ) { Text("保存到相册") }
                     }
                     Text("提示：导出为本地 Canvas 绘制，不经过任何第三方服务器；教务同步后自动包含最新调课结果。", fontSize = 11.sp, color = QmD.faint(), lineHeight = 17.sp)
+                }
+            }
+            QmCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("扫码分享课表（无需加好友）", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = QmD.ink())
+                    val qrContent = remember(state.courses, state.profile.name, state.profile.nickname) {
+                        val owner = state.profile.nickname.ifBlank { state.profile.name.ifBlank { "课表" } }
+                        ScheduleTransfer.encodeWebQr(owner, state.courses)
+                            ?: ScheduleTransfer.encodeCompact(owner, state.courses).take(2200)
+                    }
+                    QrCodeImage(content = qrContent, sizeDp = 196.dp)
+                    Text("微信/系统相机扫码打开落地页拉起江农helper；也可在「好友课表」用相机或相册识码。", fontSize = 11.sp, color = QmD.sub(), lineHeight = 16.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                val b = QrShareHelper.encodeQrMatrix(qrContent, 640)
+                                if (b != null) QrShareHelper.shareQrImage(ctx, b, "我的江农课表二维码")
+                                else onNotify("二维码生成失败，请使用复制口令")
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("分享二维码图") }
+                        OutlinedButton(
+                            onClick = onOpenImport,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("扫码 / 口令导入") }
+                    }
                 }
             }
             Spacer(Modifier.height(20.dp))

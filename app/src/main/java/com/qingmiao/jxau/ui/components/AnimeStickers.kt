@@ -16,12 +16,27 @@ import com.qingmiao.jxau.R
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BTN_FILE
 import java.io.File
 
+/** 按目标最大宽高做 inJustDecodeBounds 采样解码，防止 4K 壁纸 / 高清贴纸整图载入导致 OOM。 */
+fun decodeSampledFile(path: String, maxWidth: Int = 1600, maxHeight: Int = 2400): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    val bw = if (bounds.outWidth > 0) bounds.outWidth else maxWidth
+    val bh = if (bounds.outHeight > 0) bounds.outHeight else maxHeight
+    var sample = 1
+    while (bw / (sample * 2) >= maxWidth || bh / (sample * 2) >= maxHeight) sample *= 2
+    if (sample <= 1 && (bw > maxWidth * 2 || bh > maxHeight * 2)) {
+        sample = minOf(bw / maxWidth, bh / maxHeight).coerceAtLeast(1)
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+    BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+}.getOrNull()
+
 /** 读取主题包本地图片（壁纸或贴纸），支持采样压缩与文件更新时间戳缓存。 */
 @Composable
 fun rememberPackImageBitmap(
     path: String?,
     stamp: Any? = 0L,
-    inSampleSize: Int = 1,
+    inSampleSize: Int = 0,
 ): androidx.compose.ui.graphics.ImageBitmap? {
     if (path.isNullOrBlank()) return null
     val file = remember(path) { File(path) }
@@ -29,7 +44,15 @@ fun rememberPackImageBitmap(
     return remember(path, mtime, stamp, inSampleSize) {
         if (!file.exists() || !file.isFile) null
         else runCatching {
-            val opts = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize.coerceAtLeast(1) }
+            val sample = if (inSampleSize > 1) {
+                inSampleSize
+            } else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(path, bounds)
+                val maxSide = maxOf(bounds.outWidth, bounds.outHeight, 1)
+                (maxSide / 1600).coerceAtLeast(1)
+            }
+            val opts = BitmapFactory.Options().apply { this.inSampleSize = sample.coerceAtLeast(1) }
             BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
         }.getOrNull()
     }
@@ -225,9 +248,7 @@ fun RimuruSticker(
     if (key == "custom") {
         val context = LocalContext.current
         val file = File(context.filesDir, ANIME_CUSTOM_BTN_FILE)
-        val bitmap = remember(file.exists(), file.lastModified()) {
-            runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
-        }
+        val bitmap = remember(file.exists(), file.lastModified()) { decodeSampledFile(file.absolutePath, 512, 512) }
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
@@ -244,7 +265,7 @@ fun RimuruSticker(
         val packFile = com.qingmiao.jxau.data.ThemePackRegistry.stickerFile(key)
         if (packFile != null) {
             val packBitmap = remember(key, packFile.lastModified(), packFile.length()) {
-                runCatching { BitmapFactory.decodeFile(packFile.absolutePath)?.asImageBitmap() }.getOrNull()
+                decodeSampledFile(packFile.absolutePath, 768, 768)
             }
             if (packBitmap != null) {
                 Image(

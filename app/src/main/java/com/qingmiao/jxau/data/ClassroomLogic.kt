@@ -9,6 +9,16 @@ data class ClassroomEvaluation(
     val totalMatched: Int = rooms.size,
 )
 
+/** v2.33.0：多天连看的一间教室行，freeFlags 与查询日期序列一一对应。 */
+data class CrossDayRoomRow(
+    val room: String,
+    val building: String,
+    val freeFlags: List<Boolean>,
+    val freeCount: Int,
+) {
+    val allDaysFree: Boolean get() = freeFlags.isNotEmpty() && freeFlags.all { it }
+}
+
 object ClassroomLogic {
     const val MAX_WEEKS = 30
 
@@ -237,5 +247,40 @@ object ClassroomLogic {
         }
         for (r in empty) if (used.add(r)) out += r
         return out
+    }
+
+    /**
+     * 把每天各自的空教室列表合成「教室 × 日期」矩阵：
+     * 空闲天数多的排前面；同空闲天数时按 orderEmptyRooms（收藏教室/收藏楼栋优先、自然排序）排列。
+     */
+    fun crossDayRoomRows(
+        perDayEmptyRooms: List<List<String>>,
+        roomBuildings: Map<String, String> = emptyMap(),
+        favoriteRooms: List<String> = emptyList(),
+        favoriteBuildings: List<String> = emptyList(),
+    ): List<CrossDayRoomRow> {
+        val days = perDayEmptyRooms.size
+        if (days == 0) return emptyList()
+        val cols: List<Set<String>> = perDayEmptyRooms.map { it.toSet() }
+        val allRooms = LinkedHashSet<String>()
+        perDayEmptyRooms.forEach { allRooms.addAll(it) }
+        val preferredOrder = orderEmptyRooms(allRooms.toList(), favoriteRooms, favoriteBuildings, roomBuildings)
+        val rank = HashMap<String, Int>(preferredOrder.size * 2)
+        preferredOrder.forEachIndexed { idx, r -> rank[r] = idx }
+        val rows = ArrayList<CrossDayRoomRow>(allRooms.size)
+        for (r in allRooms) {
+            val flags = cols.map { r in it }
+            val free = flags.count { it }
+            rows += CrossDayRoomRow(r, roomBuildings[r].orEmpty(), flags, free)
+        }
+        return rows.sortedWith(compareByDescending<CrossDayRoomRow> { it.freeCount }.thenBy { rank[it.room] ?: Int.MAX_VALUE })
+    }
+
+    /** 多天连看的「交集」：所选所有日期该时段都无课的教室，按 orderEmptyRooms 排序。 */
+    fun crossDayIntersection(rows: List<CrossDayRoomRow>, favoriteRooms: List<String> = emptyList(), favoriteBuildings: List<String> = emptyList(), roomBuildings: Map<String, String> = emptyMap()): List<String> {
+        if (rows.isEmpty()) return emptyList()
+        val days = rows.first().freeFlags.size
+        if (days == 0) return emptyList()
+        return orderEmptyRooms(rows.filter { it.allDaysFree }.map { it.room }, favoriteRooms, favoriteBuildings, roomBuildings)
     }
 }

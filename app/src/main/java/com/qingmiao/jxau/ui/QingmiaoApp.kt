@@ -81,6 +81,8 @@ import com.qingmiao.jxau.ui.screens.EncryptedBackupDialog
 import com.qingmiao.jxau.ui.screens.ExamsScreen
 import com.qingmiao.jxau.ui.screens.GradesScreen
 import com.qingmiao.jxau.ui.screens.FriendsScreen
+import com.qingmiao.jxau.ui.screens.SplitBillScreen
+import com.qingmiao.jxau.ui.screens.FreeCalendarScreen
 import com.qingmiao.jxau.ui.screens.ServicesScreen
 import com.qingmiao.jxau.ui.screens.UJingScreen
 import com.qingmiao.jxau.ui.screens.ParcelsScreen
@@ -240,6 +242,12 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
             var editorVisible by rememberSaveable { mutableStateOf(false) }
             var editingCourse by remember { mutableStateOf<Course?>(null) }
             var friendsVisible by rememberSaveable { mutableStateOf(false) }
+            var friendsInitialCode by rememberSaveable { mutableStateOf("") }
+            var friendsOpenQr by rememberSaveable { mutableStateOf(false) }
+            var friendsInitialScan by rememberSaveable { mutableStateOf(false) }
+            var splitBillVisible by rememberSaveable { mutableStateOf(false) }
+            var splitBillInitialShare by rememberSaveable { mutableStateOf("") }
+            var freeCalendarVisible by rememberSaveable { mutableStateOf(false) }
             var backupVisible by rememberSaveable { mutableStateOf(false) }
             var ujingVisible by rememberSaveable { mutableStateOf(false) }
             var parcelsVisible by rememberSaveable { mutableStateOf(false) }
@@ -293,6 +301,8 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                 editorVisible = false
                 animeThemeVisible = false
                 friendsVisible = false
+                splitBillVisible = false
+                freeCalendarVisible = false
                 backupVisible = false
                 ujingVisible = false
                 parcelsVisible = false
@@ -404,8 +414,17 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     "anime_theme", "anime", "rimuru", "theme_anime" -> animeThemeVisible = true
                     "diagnostics" -> diagnosticVisible = true
                     "privacy" -> privacyVisible = true
-                    "friends" -> friendsVisible = true
-                    "gqek" -> gqekVisible = true
+                    "friends" -> {
+                        friendsInitialCode = paramsMap["code"].orEmpty()
+                        friendsOpenQr = paramsMap["openQr"] == "1"
+                        friendsInitialScan = paramsMap["scan"] == "1"
+                        friendsVisible = true
+                    }
+                    "split_bill", "split" -> {
+                        splitBillInitialShare = paramsMap["share"].orEmpty()
+                        splitBillVisible = true
+                    }
+                    "free_calendar", "freetime", "no_class" -> freeCalendarVisible = true                    "gqek" -> gqekVisible = true
                     "huishui" -> huishuiVisible = true
                     "smartxg" -> smartXgVisible = true
                     "fusion" -> { fusionInitialUrl = "https://portal.jxau.edu.cn/"; fusionVisible = true }
@@ -490,13 +509,49 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                     )
                 }
                 friendsVisible -> {
-                    BackHandler { friendsVisible = false }
+                    BackHandler {
+                        friendsVisible = false
+                        friendsInitialCode = ""
+                        friendsOpenQr = false
+                        friendsInitialScan = false
+                    }
                     FriendsScreen(
                         state = ui.persisted,
                         onImport = vm::addFriend,
                         onDelete = vm::deleteFriend,
-                        onDismiss = { friendsVisible = false },
+                        onDismiss = {
+                            friendsVisible = false
+                            friendsInitialCode = ""
+                            friendsOpenQr = false
+                            friendsInitialScan = false
+                        },
                         notify = vm::notify,
+                        initialImportCode = friendsInitialCode,
+                        initialOpenQr = friendsOpenQr,
+                        initialOpenScan = friendsInitialScan,
+                        onMergeToMyCourses = { list, replace -> vm.importCoursesIntoTimetable(list, replace) },
+                        onOpenTimetableQrShare = { friendsVisible = false; shareTimetableVisible = true },
+                    )
+                }
+                splitBillVisible -> {
+                    BackHandler {
+                        splitBillVisible = false
+                        splitBillInitialShare = ""
+                    }
+                    SplitBillScreen(
+                        initialShare = splitBillInitialShare,
+                        onBack = {
+                            splitBillVisible = false
+                            splitBillInitialShare = ""
+                        },
+                        notify = vm::notify,
+                    )
+                }
+                freeCalendarVisible -> {
+                    BackHandler { freeCalendarVisible = false }
+                    FreeCalendarScreen(
+                        state = ui.persisted,
+                        onBack = { freeCalendarVisible = false },
                     )
                 }
                 backupVisible -> {
@@ -640,6 +695,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         favoriteBuildings = ui.persisted.favoriteBuildings,
                         favoriteRooms = ui.persisted.favoriteRooms,
                         onQuery = { day, s, e, w, b -> vm.queryEmptyClassrooms(day, s, e, w, b) },
+                        onQueryMultiDay = { off, n, s, e, w, b -> vm.queryMultiDayClassrooms(off, n, s, e, w, b) },
                         onToggleFavoriteBuilding = vm::toggleFavoriteBuilding,
                         onToggleFavoriteRoom = vm::toggleFavoriteRoom,
                         onDismiss = { classroomVisible = false },
@@ -750,6 +806,13 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         initialWeek = ui.selectedWeek ?: ui.persisted.semester.currentWeek,
                         onBack = { shareTimetableVisible = false },
                         onNotify = notifyToast,
+                        onOpenImport = {
+                            shareTimetableVisible = false
+                            friendsInitialCode = ""
+                            friendsOpenQr = false
+                            friendsInitialScan = true
+                            friendsVisible = true
+                        },
                     )
                 }
                 fitnessVisible -> {
@@ -1161,6 +1224,8 @@ private fun MainScaffold(
                     onResetCustomServices = vm::resetCustomServices,
                     onSetAlertKind = vm::setAlertKind,
                     onSetQuietHours = vm::setQuietHours,
+                        onSetMorningBriefHour = vm::setMorningBriefHour,
+                        onTestMorningBriefing = vm::sendTestMorningBriefing,
                     onSetClassBeforeMinutes = vm::setClassBeforeMinutes,
                     onSetBackupReminderDays = vm::setBackupReminderDays,
                     onSetParcelReminderHours = { h -> vm.updateSettings { it.copy(parcelReminderHours = h) } },

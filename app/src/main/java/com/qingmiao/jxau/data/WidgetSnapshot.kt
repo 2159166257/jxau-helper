@@ -27,6 +27,8 @@ data class WidgetSnapshot(
     val progressText: String = "",
     /** v2.25.0：最近一场考试、乐跑进度、照明/空调电量与自习建议。 */
     val examText: String = "",
+    /** v2.33.0：明日正式考试提示（非空时小组件优先展示，如「明日考试：高等数学…」）。 */
+    val examTomorrowText: String = "",
     val runText: String = "",
     val powerText: String = "",
     val studyHintText: String = "",
@@ -252,6 +254,7 @@ fun buildWidgetSnapshot(
         focusText = focusText,
         progressText = progressText,
         examText = nextExamSummary(state.exams, examItems, today),
+        examTomorrowText = MorningBriefingLogic.tomorrowExamSummary(state.exams, examItems, today.plusDays(1)),
         runText = runCompletedKm?.let { runProgressSummary(it, runTargetKm) }.orEmpty(),
         powerText = snapshotPowerText,
         studyHintText = studyHintSummary(todays, now, times),

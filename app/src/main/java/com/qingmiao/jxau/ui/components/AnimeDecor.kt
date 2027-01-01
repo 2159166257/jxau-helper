@@ -117,8 +117,9 @@ suspend fun ensureCustomWallpaperBlur(context: Context) {
             }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(srcFile.absolutePath, bounds)
+            val bh = if (bounds.outHeight > 0) bounds.outHeight else 1920
             val bw = if (bounds.outWidth > 0) bounds.outWidth else 1080
-            val sample = (bw / 240).coerceAtLeast(1)
+            val sample = maxOf(bw / 240, bh / 420).coerceAtLeast(1)
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             val raw = BitmapFactory.decodeFile(srcFile.absolutePath, opts) ?: return@runCatching
             val tw = 96
@@ -178,11 +179,11 @@ fun AnimeWallpaperStack(
     val customBlurFile = remember(context.filesDir.absolutePath) { File(context.filesDir, ANIME_CUSTOM_BG_BLUR_FILE) }
     val customBitmap = remember(customFile, config.customBgStamp, config.background) {
         if (config.background != "custom" || !customFile.exists()) null
-        else runCatching { BitmapFactory.decodeFile(customFile.absolutePath)?.asImageBitmap() }.getOrNull()
+        else decodeSampledFile(customFile.absolutePath, 1600, 2400)
     }
     val customBlurBitmap = remember(customBlurFile, config.customBgStamp, config.background) {
         if (config.background != "custom" || !customBlurFile.exists()) null
-        else runCatching { BitmapFactory.decodeFile(customBlurFile.absolutePath)?.asImageBitmap() }.getOrNull()
+        else decodeSampledFile(customBlurFile.absolutePath, 512, 512)
     }
 
     // 若进入主题时自定义模糊底尚未生成，在后台自动补齐

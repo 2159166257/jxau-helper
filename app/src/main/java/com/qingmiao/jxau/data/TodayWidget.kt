@@ -126,7 +126,7 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
             }
             size.height < 135.dp -> {
                 Text(
-                    snapshot.examText.ifBlank { snapshot.focusText.ifBlank { snapshot.footer } },
+                    snapshot.examTomorrowText.ifBlank { snapshot.examText.ifBlank { snapshot.focusText.ifBlank { snapshot.footer } } },
                     style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                     maxLines = 2,
                 )
@@ -165,7 +165,8 @@ private fun WidgetBody(context: Context, snapshot: WidgetSnapshot, size: DpSize)
 private fun widgetDigestLines(snapshot: WidgetSnapshot, maxLines: Int): List<String> {
     val primary = snapshot.examText.ifBlank { snapshot.focusText }
     val ordered = listOf(
-        primary,
+        snapshot.examTomorrowText,
+        if (snapshot.examText == snapshot.examTomorrowText) snapshot.focusText else primary,
         snapshot.powerText,
         snapshot.runText,
         snapshot.studyHintText,

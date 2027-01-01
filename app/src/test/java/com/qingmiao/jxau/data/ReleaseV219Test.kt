@@ -519,7 +519,7 @@ class ReleaseV219Test {
         assertTrue("jwc" in s1.alertKinds)
         assertTrue("schedule" in s1.alertKinds)
         assertTrue(s1.alertKindsV219Migrated)
-        assertEquals(20, DEFAULT_ALERT_KINDS.size)
+        assertEquals(21, DEFAULT_ALERT_KINDS.size)
         assertTrue(DEFAULT_ALERT_KINDS.contains("jwc") && DEFAULT_ALERT_KINDS.contains("schedule"))
         assertTrue(DEFAULT_ALERT_KINDS.containsAll(listOf("exam_calendar", "campus_notices", "run")))
 
