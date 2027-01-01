@@ -42,9 +42,21 @@ class MainActivity : ComponentActivity() {
             }
             "" -> null
             else -> {
-                // 通用 jxau://<routeKey> 深链，仅放行安全字符避免注入
+                // 通用 jxau://<routeKey> 深链，仅放行安全字符避免注入；透传白名单格式的查询参数（如 scan=1、openQr=1）
                 val clean = host.filter { it.isLetterOrDigit() || it == '_' }
-                clean.takeIf { it.isNotBlank() }
+                if (clean.isBlank()) null else {
+                    val safeKey = Regex("^[A-Za-z_]{1,24}$")
+                    val qs = uri.queryParameterNames
+                        .filter { it.matches(safeKey) }
+                        .sorted()
+                        .mapNotNull { k ->
+                            val v = uri.getQueryParameter(k) ?: return@mapNotNull null
+                            if (v.length > 600) return@mapNotNull null
+                            "$k=" + URLEncoder.encode(v, "UTF-8")
+                        }
+                        .joinToString("&")
+                    if (qs.isNotEmpty()) "$clean?$qs" else clean
+                }
             }
         }
     }

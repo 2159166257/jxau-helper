@@ -507,4 +507,24 @@ class ReleaseV233Test {
         // 非法参数安全返回 null
         assertNull(QrShareHelper.decodeYPlane(ByteArray(10), 240, 240, stride))
     }
+
+    @Test
+    fun deepLinkIntentPreservesSafeQueryParameters() {
+        val act = com.qingmiao.jxau.MainActivity()
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("jxau://friends?scan=1"))
+        assertEquals("friends?scan=1", act.resolveRouteFromIntent(intent))
+        val injected = android.content.Intent(
+            android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("jxau://friends?bad-key=<script>&code=HM2%3Aabc"),
+        )
+        val route = act.resolveRouteFromIntent(injected) ?: ""
+        assertTrue(route.startsWith("friends?"))
+        assertFalse(route.contains("<script>"))
+        assertTrue(route.contains("code=HM2%3Aabc"))
+        val https = android.content.Intent(
+            android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://2159166257.github.io/jxau-helper/import.html?code=HM2%3Axyz"),
+        )
+        assertEquals("friends?code=HM2%3Axyz", act.resolveRouteFromIntent(https))
+    }
 }
