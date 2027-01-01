@@ -111,6 +111,12 @@ data class ThemePackEntry(
     val minAppVersionCode: Int = 1,
     val swatch: Long = 0xFF6366F1,
     val swatch2: Long = 0xFFF472B6,
+    /** v2.32.0：商店卡片封面缩略图 URL（HTTPS，可选） */
+    val preview: String = "",
+    /** v2.32.0：详情弹窗高清封面图 URL（HTTPS，可选） */
+    val previewHd: String = "",
+    /** v2.32.0：在线详情弹窗台词预览（无需先下载包体即可展示角色台词） */
+    val quips: List<String> = emptyList(),
 ) {
     fun isShaValid(): Boolean = sha256.isBlank() || sha256.matches(Regex("^[0-9a-f]{64}$"))
 
@@ -122,6 +128,8 @@ data class ThemePackEntry(
         .put("bgCount", bgCount).put("stickerCount", stickerCount).put("paletteCount", paletteCount)
         .put("minAppVersionCode", minAppVersionCode)
         .put("swatch", swatch).put("swatch2", swatch2)
+        .put("preview", preview).put("previewHd", previewHd)
+        .put("quips", JSONArray().apply { quips.forEach { put(it) } })
 
     companion object {
         fun fromJson(o: JSONObject?, allowLoopbackHttp: Boolean = false): ThemePackEntry? {
@@ -130,6 +138,8 @@ data class ThemePackEntry(
             val name = o.optString("name", "").trim()
             val url = o.optString("url", "").trim()
             val sha = o.optString("sha256", "").trim().lowercase()
+            val previewRaw = o.optString("preview", "").trim()
+            val previewHdRaw = o.optString("previewHd", "").trim()
             if (!ThemePackIds.isValidId(id) || name.isBlank() || url.length < 8) return null
             if (!isSafeHttpUrl(url, allowLoopbackHttp)) return null
             val mirrors = jsonArrayToStrings(o.optJSONArray("mirrorUrls")).filter { isSafeHttpUrl(it, allowLoopbackHttp) }
@@ -152,6 +162,11 @@ data class ThemePackEntry(
                 minAppVersionCode = o.optInt("minAppVersionCode", 1).coerceAtLeast(1),
                 swatch = optColor(o, "swatch", 0xFF6366F1) and 0xFFFFFFFFL,
                 swatch2 = optColor(o, "swatch2", 0xFFF472B6) and 0xFFFFFFFFL,
+                preview = previewRaw.takeIf { isSafeHttpUrl(it, allowLoopbackHttp) }.orEmpty(),
+                previewHd = previewHdRaw.takeIf { isSafeHttpUrl(it, allowLoopbackHttp) }.orEmpty(),
+                quips = o.optJSONArray("quips")?.let { arr ->
+                    (0 until minOf(arr.length(), 12)).mapNotNull { arr.optString(it, "").trim().take(80).ifBlank { null } }
+                }.orEmpty(),
             )
         }
     }
@@ -687,6 +702,31 @@ fun animeConfigUsesPack(config: AnimeThemeConfig, packId: String): Boolean {
     val prefix = "tp_${packId}_"
     return config.palette.startsWith(prefix) || config.background.startsWith(prefix) ||
         config.mascot.startsWith(prefix) || config.buttonIcon.startsWith(prefix)
+}
+
+/** 商店清单与本地安装版本比较：是否存在更高版本可更新。 */
+fun hasThemePackUpdate(entry: ThemePackEntry, installed: InstalledThemePack?): Boolean =
+    installed != null && entry.version > installed.version
+
+/**
+ * 卸载主题包后的细粒度回退（v2.32.0）：
+ * 仅替换仍引用被卸载包前缀 tp_<id>_ 的字段为内置安全值，用户单独搭配的其他字段全部保留；
+ * 完全未引用该包时原样返回（含 enabled / cardOpacity 等其他设置绝不动）。
+ */
+fun animeConfigFallbackOnUninstall(config: AnimeThemeConfig, uninstalledPackId: String): AnimeThemeConfig {
+    if (uninstalledPackId.isBlank()) return config
+    val prefix = "tp_${uninstalledPackId}_"
+    val hitPalette = config.palette.startsWith(prefix)
+    val hitBg = config.background.startsWith(prefix)
+    val hitMascot = config.mascot.startsWith(prefix)
+    val hitBtn = config.buttonIcon.startsWith(prefix)
+    if (!hitPalette && !hitBg && !hitMascot && !hitBtn) return config
+    return config.copy(
+        palette = if (hitPalette) "azure" else config.palette,
+        background = if (hitBg) "tatami" else config.background,
+        mascot = if (hitMascot) "stand_blue" else config.mascot,
+        buttonIcon = if (hitBtn) "dango" else config.buttonIcon,
+    )
 }
 
 /** 当某主题包被卸载时，若当前主题仍在引用它，回落到安全的默认内置主题。 */

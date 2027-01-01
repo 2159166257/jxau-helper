@@ -24,7 +24,16 @@
       "paletteCount": 4,
       "minAppVersionCode": 1,
       "swatch": 4280468830,
-      "swatch2": 4289222135
+      "swatch2": 4289222135,
+      "preview": "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/previews/murasame.jpg",
+      "previewHd": "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/murasame_preview.jpg",
+      "quips": [
+        "唔姆……吾只是稍微来看看你的课表，才不是担心你迟到呢！",
+        "课后要不要去吃点心？Modern 的甜品，吾也略懂一二哦。",
+        "选课表这种事，交给吾吧——毕竟吾比你多活了好几百年呢。",
+        "太阳晒得暖暖的……稍微在窗边打个小盹也没关系吧？",
+        "今天也要像樱花一样，精神满满地绽放哦！"
+      ]
     },
     {
       "id": "nene",
@@ -48,7 +57,16 @@
       "paletteCount": 4,
       "minAppVersionCode": 1,
       "swatch": 4292943176,
-      "swatch2": 4287837162
+      "swatch2": 4287837162,
+      "preview": "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/previews/nene.jpg",
+      "previewHd": "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/nene_preview.jpg",
+      "quips": [
+        "今天也来图书馆自习吧，我会悄悄坐在你旁边的。",
+        "魔女的秘密……只告诉你一个人哦，要保守好秘密呀。",
+        "课表排得满满的也别硬撑，累了就喝口红茶休息一下。",
+        "这件校服很适合自习室的氛围，你说对不对？",
+        "今晚的星星很亮，抬头看一眼再接着努力吧～"
+      ]
     },
     {
       "id": "yoshino",
@@ -72,7 +90,16 @@
       "paletteCount": 4,
       "minAppVersionCode": 1,
       "swatch": 4293675161,
-      "swatch2": 4294286859
+      "swatch2": 4294286859,
+      "preview": "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/previews/yoshino.jpg",
+      "previewHd": "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/yoshino_preview.jpg",
+      "quips": [
+        "早安……今天也要一起去上学吗？请多关照。",
+        "巫女的祈祷已经送达：愿你今天所有的考试都顺利！",
+        "做了一个小小的甜品，下课以后要尝尝看吗？",
+        "樱花飘落的速度很慢，我们可以慢慢来，不着急。",
+        "能把心意传达给你，就是最幸福的事情了。"
+      ]
     },
     {
       "id": "mako",
@@ -96,7 +123,16 @@
       "paletteCount": 4,
       "minAppVersionCode": 1,
       "swatch": 4279286145,
-      "swatch2": 4294286859
+      "swatch2": 4294286859,
+      "preview": "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/previews/mako.jpg",
+      "previewHd": "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/mako_preview.jpg",
+      "quips": [
+        "忍法·准时到校之术！嘿嘿，今天也不会迟到的。",
+        "任务结束后来一份甜点吧，这是我最大的动力～",
+        "别看我这样，护卫和做便当可都是我的强项哦。",
+        "下雨了也没关系，我的伞借你一半！",
+        "愿你今天也能像向日葵一样，朝着光的方向。"
+      ]
     },
     {
       "id": "asumi",
@@ -120,7 +156,16 @@
       "paletteCount": 4,
       "minAppVersionCode": 1,
       "swatch": 4281908728,
-      "swatch2": 4289170426
+      "swatch2": 4289170426,
+      "preview": "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/previews/asumi.jpg",
+      "previewHd": "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/asumi_preview.jpg",
+      "quips": [
+        "下一局排位要一起吗？放心，我的操作很稳的！",
+        "耳机分你一只，这首新歌超好听，听完就有干劲了。",
+        "作业写完了吗？写完陪我去打游戏放松一下嘛～",
+        "今天也要保持微笑哦，甜甜的笑容最棒了。",
+        "新出的限定周边……要不要一起去看看？"
+      ]
     },
     {
       "id": "hiyori",
@@ -144,7 +189,16 @@
       "paletteCount": 4,
       "minAppVersionCode": 1,
       "swatch": 4294286859,
-      "swatch2": 4294210230
+      "swatch2": 4294210230,
+      "preview": "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/previews/hiyori.jpg",
+      "previewHd": "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/hiyori_preview.jpg",
+      "quips": [
+        "早上好！今天也是元气满满的偶像候补生哦～",
+        "嘿嘿，上课要认真听讲，不然我可要提醒你了。",
+        "放学后一起去吃蛋包饭吧！我请客……才怪，AA 啦！",
+        "小黄鸡说，今天的好运已经帮你准备好啦。",
+        "努力不一定马上有回报，但坚持一定很酷！"
+      ]
     },
     {
       "id": "kano",
@@ -168,7 +222,16 @@
       "paletteCount": 4,
       "minAppVersionCode": 1,
       "swatch": 4294197086,
-      "swatch2": 4284704497
+      "swatch2": 4284704497,
+      "preview": "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/previews/kano.jpg",
+      "previewHd": "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/kano_preview.jpg",
+      "quips": [
+        "今天的应援色是粉红色哦！把课表也染成粉色吧～",
+        "灵感来啦！让我把你的笑脸画进画里好不好？",
+        "别偷偷看我，认真听课啦……笨蛋，嘴角都翘起来了。",
+        "放学路上要不要顺便买草莓牛奶？第二件半价哦。",
+        "你的梦想，我也会一起用画笔守护的！"
+      ]
     }
   ]
 }

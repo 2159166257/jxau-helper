@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -217,6 +218,8 @@ fun RimuruSticker(
     modifier: Modifier = Modifier,
     circular: Boolean = false,
     contentDescription: String? = null,
+    contentScale: ContentScale? = null,
+    alignment: Alignment = Alignment.Center,
 ) {
     val clipped = if (circular) modifier.clip(CircleShape) else modifier
     if (key == "custom") {
@@ -229,7 +232,8 @@ fun RimuruSticker(
             Image(
                 bitmap = bitmap,
                 contentDescription = contentDescription,
-                contentScale = if (circular) ContentScale.Crop else ContentScale.Fit,
+                contentScale = contentScale ?: (if (circular) ContentScale.Crop else ContentScale.Fit),
+                alignment = alignment,
                 modifier = clipped,
             )
             return
@@ -246,7 +250,8 @@ fun RimuruSticker(
                 Image(
                     bitmap = packBitmap,
                     contentDescription = contentDescription,
-                    contentScale = ContentScale.Fit,
+                    contentScale = contentScale ?: ContentScale.Fit,
+                    alignment = alignment,
                     modifier = clipped,
                 )
                 return
@@ -257,7 +262,8 @@ fun RimuruSticker(
     Image(
         painter = painterResource(res),
         contentDescription = contentDescription,
-        contentScale = ContentScale.Fit,
+        contentScale = contentScale ?: ContentScale.Fit,
+        alignment = alignment,
         modifier = clipped,
     )
 }

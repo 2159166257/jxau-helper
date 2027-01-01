@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1219,7 +1220,8 @@ private fun DockBar(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
         shape = RoundedCornerShape(24.dp),
         color = if (anime.enabled && LocalQmBackdrop.current) {
             if (anime.dockFollowOpacity && anime.globalUiOpacity) {
@@ -1232,7 +1234,7 @@ private fun DockBar(
         border = androidx.compose.foundation.BorderStroke(1.dp, QmD.border()),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 10.dp),
+            modifier = Modifier.fillMaxWidth().height(if (animeNav) 68.dp else 64.dp).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
         ) {
@@ -1245,7 +1247,7 @@ private fun DockBar(
                 }
                 Box(
                     modifier = Modifier
-                        .size(width = 52.dp, height = 46.dp)
+                        .size(width = 54.dp, height = if (animeNav) 60.dp else 46.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             if (selected) {
@@ -1256,15 +1258,28 @@ private fun DockBar(
                         .clickable(onClick = onClick),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = if (animeNav) androidx.compose.foundation.layout.Arrangement.Center else androidx.compose.foundation.layout.Arrangement.Top,
+                    ) {
                         if (animeNav) {
-                            val stickerKey = animeDockStickerKeys(anime)[index]
-                            RimuruSticker(
-                                key = stickerKey,
-                                modifier = Modifier.size(if (animeStickerCircleOk(stickerKey)) 25.dp else 28.dp),
-                                circular = animeStickerCircleOk(stickerKey),
-                                contentDescription = entry.label,
-                            )
+                            val stickerKey = animeDockStickerKeys(anime).getOrElse(index) { "dango" }
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) QmD.accent().copy(alpha = 0.20f) else QmD.accentBg()),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RimuruSticker(
+                                    key = stickerKey,
+                                    modifier = Modifier.size(32.dp),
+                                    circular = true,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    alignment = Alignment.TopCenter,
+                                    contentDescription = null,
+                                )
+                            }
                         } else {
                             Icon(
                                 entry.icon,
@@ -1273,7 +1288,7 @@ private fun DockBar(
                                 modifier = Modifier.size(19.dp),
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(if (animeNav) 3.dp else 2.dp))
                         Text(
                             entry.label,
                             color = if (selected) {
@@ -1298,7 +1313,7 @@ private fun DockBar(
             Box(Modifier.width(1.dp).height(26.dp).background(QmD.border()))
             Surface(
                 onClick = if (animeNav) onOpenAnimeTheme else onOpenServices,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(50),
                 color = QmD.accentBg(),
                 border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
                 modifier = Modifier.size(44.dp),
@@ -1306,8 +1321,11 @@ private fun DockBar(
                 Box(contentAlignment = Alignment.Center) {
                     if (animeNav) {
                         RimuruSticker(
-                            key = animeDockStickerKeys(anime)[4],
-                            modifier = Modifier.size(32.dp),
+                            key = animeDockStickerKeys(anime).getOrElse(4) { "dango" },
+                            modifier = Modifier.size(38.dp),
+                            circular = true,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
                             contentDescription = "二次元主题工坊",
                         )
                     } else {
