@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1230" />
+<meta name="description" content="江农helper 苹果版网页 App：iPhone / iPad 直接打开，添加到主屏幕即可像原生 App 一样使用。课表、成绩、空教室按日期与时段直查、校园卡、电费、快递、47 项自选首页功能栏、19 套在线二次元主题包与 DIY 配色工坊。" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="icon" type="image/png" href="assets/img/m/icon-192.png" />
+<link rel="apple-touch-icon" href="assets/img/m/apple-touch-icon-180.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="江农helper" />
+<title>江农helper · iPhone / iPad 网页版</title>
+<style>
+:root{
+  --ink:#0f172a; --sub:#64748b; --line:#e6eaf3; --card:#ffffff;
+  --bg:#f3f6ff; --brand:#5b4bf5; --brand2:#22d3ee; --pink:#ec4899;
+  --safe-top:env(safe-area-inset-top,0px); --safe-bot:env(safe-area-inset-bottom,0px);
+  --tab-h:62px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+html,body{overflow-x:hidden}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","SF Pro Text",sans-serif;font-size:15px;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+button{font-family:inherit;border:none;background:none;color:inherit;cursor:pointer}
+input,textarea,select{font-family:inherit;font-size:16px}
+.hidden{display:none!important}
+
+/* 顶部栏 */
+.appbar{position:fixed;left:0;right:0;top:0;z-index:60;padding-top:var(--safe-top);background:rgba(255,255,255,.86);backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid rgba(230,234,243,.9)}
+.appbar-in{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px}
+.appbar h1{font-size:17px;font-weight:750;margin:0;flex:1;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.appbar .logo{width:30px;height:30px;border-radius:8px;overflow:hidden;background:#0b1230;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#7dd3fc}
+.appbar .logo img{width:100%;height:100%;object-fit:cover}
+.iconbtn{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;background:#eef2ff;color:#3b4fd8}
+.avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#5b4bf5,#22d3ee);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:14px}
+
+/* 页面容器 */
+main{padding-top:calc(var(--safe-top) + 52px);padding-bottom:calc(var(--safe-bot) + var(--tab-h) + 16px);min-height:100%}
+.page{display:none;padding:12px 14px 0;animation:in .22s ease}
+.page.active{display:block}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* 主题背景层 */
+.bgback{position:fixed;inset:0;z-index:-2;background:var(--bg);pointer-events:none;transition:background .4s}
+.bgback::after{content:"";position:absolute;inset:0;background:radial-gradient(900px 520px at 88% -8%,rgba(91,75,245,.16),transparent 60%),radial-gradient(760px 480px at -12% 28%,rgba(34,211,238,.14),transparent 62%);transition:opacity .4s}
+body.dark{--ink:#e8eefc;--sub:#93a0c2;--line:#25304d;--card:#141c34;--bg:#0a1022}
+body.dark .appbar{background:rgba(16,23,44,.86);border-color:rgba(37,48,77,.9)}
+body.dark .iconbtn{background:#1d2747;color:#9fb4ff}
+body.dark input,body.dark textarea,body.dark select{background:#0f1730;border-color:#2a3556;color:#e8eefc}
+body.dark .card,body.dark .row{background:var(--card);border-color:var(--line)}
+
+/* 卡片 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 6px 20px rgba(24,32,68,.05)}
+.card h3{margin:0 0 10px;font-size:15px;font-weight:750}
+.muted{color:var(--sub);font-size:12.5px;line-height:1.55}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:#eef2ff;color:#3b4fd8;font-size:12.5px;font-weight:650;border:1px solid #dfe5ff}
+body.dark .pill{background:#1b2447;border-color:#28335c;color:#a8bbff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 16px;border-radius:14px;font-size:14px;font-weight:650;background:#eef2ff;color:#3b4fd8;border:1px solid #dfe5ff}
+.btn.primary{background:linear-gradient(135deg,#5b4bf5,#4f46e5);color:#fff;border:none;box-shadow:0 6px 18px rgba(91,75,245,.32)}
+.btn.sm{padding:7px 12px;font-size:12.5px;border-radius:11px}
+.btn.block{width:100%}
+.row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
+.row .grow{flex:1;min-width:0}
+.row .t{font-size:14.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.emo{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;background:#eef2ff;flex:none}
+.sect{font-size:12px;font-weight:750;color:var(--sub);letter-spacing:1px;margin:16px 4px 8px}
+
+/* 首页头部 */
+.hello{padding:8px 2px 4px}
+.hello h2{margin:0;font-size:23px;font-weight:800;letter-spacing:.2px}
+.hello p{margin:5px 0 0;color:var(--sub);font-size:13px}
+.nextclass{margin-top:12px;background:linear-gradient(135deg,#4f46e5 0%,#4338ca 45%,#0ea5e9 100%);color:#fff;border-radius:20px;padding:16px;box-shadow:0 12px 30px rgba(79,70,229,.32)}
+.nextclass .tag{display:inline-block;font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.2);margin-bottom:8px}
+.nextclass b{display:block;font-size:19px;font-weight:800}
+.nextclass span{font-size:13px;opacity:.92}
+.qgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.qgrid.c5{grid-template-columns:repeat(5,1fr)}
+.qitem{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:10px 2px 8px;text-align:center;min-width:0;overflow:hidden;box-shadow:0 4px 12px rgba(24,32,68,.04)}
+.qitem .e{font-size:21px;line-height:1.1}
+.qitem .l{font-size:11px;margin-top:4px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qitem:active{transform:scale(.96)}
+
+/* 课表 */
+.timetable-wrap{overflow-x:auto}
+.tt{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed;min-width:330px}
+.tt th{font-size:11px;color:var(--sub);font-weight:650;padding:4px 0}
+.tt td{height:58px;border-radius:11px;vertical-align:top;padding:4px;font-size:10px;background:rgba(91,75,245,.05)}
+.tt td.has{cursor:pointer}
+.tt .c{background:#eef2ff;border-left:3px solid #5b4bf5;border-radius:8px;padding:4px;height:100%;overflow:hidden}
+.tt .c b{display:block;font-size:11px;font-weight:750;line-height:1.2}
+.tt .c small{display:block;color:var(--sub);font-size:9.5px;margin-top:2px}
+.tt .col-today{background:rgba(34,211,238,.14)}
+.weeknav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+
+/* 底部 Tab */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:70;height:calc(var(--tab-h) + var(--safe-bot));padding-bottom:var(--safe-bot);display:flex;background:rgba(255,255,255,.9);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:1px solid rgba(230,234,243,.9)}
+body.dark .tabbar{background:rgba(16,23,44,.92);border-color:rgba(37,48,77,.9)}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;color:var(--sub);font-weight:650}
+.tabbar .ic{font-size:20px;line-height:1}
+.tabbar button.on{color:var(--brand)}
+body.dark .tabbar button.on{color:#8ea2ff}
+
+/* 弹层 / Toast */
+.sheet-mask{position:fixed;inset:0;z-index:90;background:rgba(6,10,26,.45);display:flex;align-items:flex-end;animation:fade .18s ease}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.sheet{width:100%;max-height:86vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;padding:16px 16px calc(20px + var(--safe-bot));animation:up .24s cubic-bezier(.2,.9,.2,1)}
+@keyframes up{from{transform:translateY(40px)}to{transform:none}}
+.sheet h4{margin:2px 0 12px;font-size:17px;font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 13px;border-radius:999px;background:#eef2ff;color:#3b4fd8;font-size:13px;font-weight:650;border:1px solid transparent}
+.chip.on{background:#5b4bf5;color:#fff}
+body.dark .chip{background:#1b2447;color:#a8bbff}
+.slider{width:100%;accent-color:#5b4bf5}
+.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + var(--safe-bot) + 20px);transform:translate(-50%,20px);background:rgba(14,20,44,.92);color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;z-index:120;opacity:0;transition:all .22s;pointer-events:none;max-width:86vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.steps{display:flex;gap:10px;align-items:flex-start;margin:8px 0 0;padding:0;list-style:none}
+.steps li{flex:1;font-size:12px;color:var(--sub);line-height:1.5}
+.steps .n{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#5b4bf5;color:#fff;font-size:11px;font-weight:800;align-items:center;justify-content:center;margin-right:5px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two>*{min-width:0}
+.glass{background:rgba(255,255,255,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.6)}
+body.dark .glass{background:rgba(20,28,52,.72);border-color:#263150}
+.swatch{display:flex;gap:7px;margin-top:10px}
+.swatch i{width:26px;height:26px;border-radius:9px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.16)}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{width:32px;height:32px;border-radius:10px;background:#eef2ff;color:#3b4fd8;font-size:17px;font-weight:700}
+/* 主题包商店 */
+.packgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pack{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.pack img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#e9edf9}
+.pack .pi{padding:9px 10px 11px}
+.pack .pn{font-size:13px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pack .ps{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.pack .pb{margin-top:8px;display:flex;gap:6px;align-items:center}
+.pack .prev{min-height:112px;display:flex;align-items:center;justify-content:center;padding:14px 10px;font-size:12px;color:#fff;font-weight:700;text-align:center}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{padding:8px 14px;border-radius:999px;background:#eef2ff;color:#3b4fd8;font-size:13px;font-weight:650;white-space:nowrap;border:1px solid transparent;flex:none}
+.tab.on{background:#5b4bf5;color:#fff}
+/* 空教室 */
+.modebtns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.modebtn{padding:9px 4px;border-radius:12px;background:#eef2ff;color:#3b4fd8;font-size:12.5px;font-weight:650;text-align:center}
+.modebtn.on{background:#5b4bf5;color:#fff}
+.room{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;background:var(--card)}
+.room b{font-size:14px}
+.room small{color:var(--sub);font-size:11.5px;display:block}
+.room .free{font-size:11px;color:#059669;background:#d1fae5;padding:3px 8px;border-radius:999px;font-weight:700}
+body.dark .room .free{background:#064e3b;color:#6ee7b7}
+/* 主题当背景 */
+.page-bg{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center;opacity:0;transition:opacity .5s;pointer-events:none}
+.page-bg.on{opacity:.42}
+body.dark .page-bg.on{opacity:.32}
+</style>
+</head>
+<body>
+<div class="bgback" id="bgback"></div>
+<div class="page-bg" id="pageBg"></div>
+
+<header class="appbar">
+  <div class="appbar-in">
+    <div class="logo"><img src="assets/img/m/icon-192.png" alt="" onerror="this.style.display='none'" /></div>
+    <h1 id="barTitle">江农helper</h1>
+    <button class="iconbtn" id="btnDark" aria-label="切换深浅色">🌙</button>
+    <div class="avatar" id="ava">江</div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- 首页 -->
+  <section class="page active" id="page-home">
+    <div id="installTip" class="card hidden" style="background:linear-gradient(135deg,#10162b,#1f1b48);color:#fff;border:none">
+      <h3 style="color:#fff;margin-bottom:6px">📲 把江农helper装到主屏幕</h3>
+      <p class="muted" style="color:#c3cbec"> iPhone / iPad：点击底部分享 <b style="color:#fff">⬆︎</b> →「添加到主屏幕」→ 添加，就能像原生 App 一样全屏打开，离线也能用。</p>
+      <button class="btn primary sm" style="margin-top:10px" onclick="addToHomeGuide()">查看步骤</button>
+    </div>
+    <div class="hello">
+      <h2 id="helloText">你好，江农同学 👋</h2>
+      <p>江西农业大学 · 免费校园助手 · v2.34.0</p>
+    </div>
+    <div class="nextclass" id="nextClassCard">
+      <span class="tag">⏰ 下一节课</span>
+      <b id="ncTitle">高等数学 A (上)</b>
+      <span id="ncSub">今天 08:00 · 三教 302 · 还有 18 分钟上课</span>
+    </div>
+
+    <div class="sect" style="display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:12px;font-weight:750;color:var(--sub);letter-spacing:1px">一目功能栏</span>
+      <button class="btn sm" onclick="openQuickEditor()">✏️ 自选编辑</button>
+    </div>
+    <div class="qgrid" id="qgrid"></div>
+
+    <div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px">
+      <div class="emo">🎨</div>
+      <div class="grow"><div class="t">二次元主题工坊</div><div class="s" id="themeSummary">19 套在线主题包 · DIY 配色</div></div>
+      <button class="btn sm primary" onclick="go('themes')">去换装</button>
+    </div>
+    <div class="card" style="display:flex;align-items:center;gap:12px">
+      <img src="assets/img/m/qr.png" alt="桌面版下载页二维码" style="width:74px;height:74px;border-radius:12px;background:#fff;padding:4px" />
+      <div class="grow"><div class="t">给同学分享</div><div class="s">扫码打开下载主页，安卓 / 苹果都能装</div></div>
+      <a class="btn sm" href="./index.html">打开主页</a>
+    </div>
+    <div class="card">
+      <h3>今日课表</h3>
+      <div id="todayList"></div>
+    </div>
+  </section>
+
+  <!-- 课表 -->
+  <section class="page" id="page-schedule">
+    <div class="weeknav">
+      <button class="btn sm" id="weekPrev">‹ 上周</button>
+      <b id="weekLabel">第 12 周</b>
+      <button class="btn sm" id="weekNext">下周 ›</button>
+    </div>
+    <div class="card timetable-wrap">
+      <table class="tt" id="ttTable"></table>
+    </div>
+    <div class="card">
+      <h3>导入课表</h3>
+      <p class="muted">在电脑打开 <a href="./import.html" style="color:var(--brand);font-weight:650">课表导入页</a> 粘贴教务课表文本，生成一串分享码，回这里点「粘贴分享码」即可导入。</p>
+      <button class="btn primary sm" style="margin-top:8px" id="importShare">粘贴分享码</button>
+    </div>
+  </section>
+
+  <!-- 服务 -->
+  <section class="page" id="page-services">
+    <div class="sect" style="margin-top:4px">校园服务大厅</div>
+    <div class="qgrid" id="svcgrid"></div>
+    <div class="card" style="margin-top:12px">
+      <h3>空教室查询</h3>
+      <p class="muted">选日期、选时段，马上列出当天有空的教室。</p>
+      <button class="btn primary sm" style="margin-top:8px" onclick="go('classroom')">去查空教室</button>
+    </div>
+  </section>
+
+  <!-- 我的 -->
+  <section class="page" id="page-me">
+    <div class="card" style="display:flex;align-items:center;gap:12px">
+      <div class="avatar" style="width:52px;height:52px;font-size:20px">江</div>
+      <div class="grow"><div class="t" style="font-size:16px;font-weight:750">江农同学</div><div class="s">本机存储 · 数据不上传</div></div>
+      <span class="pill">v2.34.0</span>
+    </div>
+    <div class="card">
+      <h3>💾 数据与备份</h3>
+      <p class="muted">所有设置、课表、主题都保存在你手机的浏览器里（localStorage），不上传任何服务器。</p>
+      <div class="two" style="margin-top:10px">
+        <button class="btn sm" id="btnExport">导出备份</button>
+        <button class="btn sm" id="btnImport">导入备份</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>📲 装到主屏幕</h3>
+      <button class="btn sm block" onclick="addToHomeGuide()">查看 iPhone 安装步骤</button>
+    </div>
+    <div class="card">
+      <h3>关于</h3>
+      <p class="muted">江农helper 苹果网页版由原 Android 工程逻辑移植，纯前端本地运行。原有 Android APK 继续维护，详见 <a href="./index.html" style="color:var(--brand);font-weight:650">下载主页</a>。本页非江西农业大学官方应用。</p>
+    </div>
+    <div class="card" style="display:flex;gap:10px">
+      <button class="btn sm grow" id="btnReset">重置全部数据</button>
+    </div>
+  </section>
+
+  <!-- 空教室 -->
+  <section class="page" id="page-classroom">
+    <div class="card">
+      <h3>🗓 选择日期与时段</h3>
+      <div class="modebtns" id="clModes">
+        <button class="modebtn on" data-m="0">按具体日期</button>
+        <button class="modebtn" data-m="1">按星期</button>
+        <button class="modebtn" data-m="2">连看几天</button>
+      </div>
+      <input type="date" id="clDate" class="block" style="width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)" />
+      <div class="sect" style="margin:12px 0 6px">选择时段</div>
+      <div class="chips" id="clPeriods"></div>
+      <button class="btn primary block" style="margin-top:12px" id="clQuery">查询空教室</button>
+    </div>
+    <div class="card" id="clResultCard">
+      <h3 id="clResultTitle">查询结果</h3>
+      <div id="clResult"></div>
+    </div>
+  </section>
+
+  <!-- 主题工坊 -->
+  <section class="page" id="page-themes">
+    <div class="tabs" id="themeTabs"></div>
+    <div class="packgrid" id="packGrid"></div>
+  </section>
+
+  <!-- 成绩 -->
+  <section class="page" id="page-grades">
+    <div class="card">
+      <h3>📊 成绩与绩点</h3>
+      <p class="muted">这里显示本地示例数据（可在「我的」重置）。连接教务后可与 Android 版一致自动同步，网页版因跨域限制暂不支持直接爬取教务，但支持手动录入或从备份导入。</p>
+      <div class="two" style="margin-top:10px">
+        <div class="card" style="margin:0"><div class="muted">已修学分</div><b style="font-size:24px" id="gCredit">28.5</b></div>
+        <div class="card" style="margin:0"><div class="muted">平均绩点</div><b style="font-size:24px" id="gGpa">3.62</b></div>
+      </div>
+      <button class="btn sm block" style="margin-top:10px" id="btnAddGrade">＋ 手动添加一门成绩</button>
+      <div id="gradeList"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabbar">
+  <button data-go="home" class="on"><span class="ic">🏠</span>首页</button>
+  <button data-go="schedule"><span class="ic">📅</span>课表</button>
+  <button data-go="services"><span class="ic">🧭</span>服务</button>
+  <button data-go="me"><span class="ic">👤</span>我的</button>
+</nav>
+
+<div id="sheetHost"></div>
+<div class="toast" id="toast"></div>
+
+<script src="./app.js"></script>
+</body>
+</html>

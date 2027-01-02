@@ -1,0 +1,17 @@
+{
+  "name": "江农helper · 江农校园生活助手",
+  "short_name": "江农helper",
+  "description": "江西农业大学同学自研的免费校园助手：课表、空教室、成绩、校园卡、电费、快递与 19 套二次元主题包",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1230",
+  "theme_color": "#5b4bf5",
+  "icons": [
+    {"src": "assets/img/m/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "assets/img/m/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+    {"src": "assets/img/m/apple-touch-icon-180.png", "sizes": "180x180", "type": "image/png"}
+  ]
+}
