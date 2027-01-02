@@ -167,6 +167,7 @@ data class ClassroomUi(
     val multiDayRows: List<com.qingmiao.jxau.data.CrossDayRoomRow> = emptyList(),
     val multiDayChecked: Int = 0,
     val multiDayNote: String = "",
+    val dateQueryLabel: String = "",
 )
 
 data class XxtUi(
@@ -2426,7 +2427,64 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         xxtApi = null; xxtStore.clear(); _ui.update { it.copy(xxt = XxtUi(), notice = "已退出学习通并清除本机会话") }
     }
 
-    fun queryEmptyClassrooms(day: Int, start: Int, end: Int, weeksInput: String = "", selectedBuildings: Set<String> = emptySet()) {
+    /** 按指定日历日期 + 节次区间直接查询空教室（自动处理校历周次、调休补课与假期提示）。 */
+    fun queryClassroomsByDate(
+        dateIso: String,
+        start: Int,
+        end: Int,
+        autoAdjust: Boolean = true,
+        weeksInput: String = "",
+        selectedBuildings: Set<String> = emptySet(),
+    ) {
+        val date = com.qingmiao.jxau.data.ClassroomDateQuery.parseIsoDate(dateIso)
+        if (date == null) {
+            _ui.update { it.copy(classrooms = it.classrooms.copy(error = "日期格式不正确，请重新选择日期")) }
+            return
+        }
+        val cur = _ui.value
+        if (start !in 1..12 || end !in start..12) {
+            _ui.update { it.copy(classrooms = it.classrooms.copy(error = "请选择有效的节次区间")) }
+            return
+        }
+        val hs = runCatching { com.qingmiao.jxau.data.HolidayAdjustStore(getApplication()) }.getOrNull()
+        val rules = if (hs?.enabled == true) hs.rules() else emptyMap()
+        val wOverrides = if (hs?.enabled == true) hs.weekOverrides() else emptyMap()
+        val skipBreaks = hs?.enabled == true && hs.skipOfficialBreaks
+        val plan = com.qingmiao.jxau.data.ClassroomDateQuery.plan(
+            date = date,
+            startPeriod = start,
+            endPeriod = end,
+            settings = cur.persisted.settings,
+            fallbackWeek = cur.persisted.semester.currentWeek,
+            holidayRules = rules,
+            weekOverrides = wOverrides,
+            skipOfficialBreaks = skipBreaks,
+            autoAdjust = autoAdjust,
+        )
+        val totalWeeks = cur.persisted.settings.totalWeeks.coerceIn(1, ClassroomLogic.MAX_WEEKS)
+        val effWeeksInput = weeksInput.ifBlank { plan.week.coerceIn(1, totalWeeks).toString() }
+        val timeLabel = com.qingmiao.jxau.data.ClassroomDateQuery.periodRangeText(start, end, cur.persisted.settings.periodTimes)
+        val label = "${plan.summary} · $timeLabel"
+        queryEmptyClassrooms(
+            day = plan.queryDay,
+            start = start,
+            end = end,
+            weeksInput = effWeeksInput,
+            selectedBuildings = selectedBuildings,
+            dateQueryLabel = label,
+            weekSourceLabel = if (weeksInput.isBlank()) "所选日期自动校历周次" else null,
+        )
+    }
+
+    fun queryEmptyClassrooms(
+        day: Int,
+        start: Int,
+        end: Int,
+        weeksInput: String = "",
+        selectedBuildings: Set<String> = emptySet(),
+        dateQueryLabel: String = "",
+        weekSourceLabel: String? = null,
+    ) {
         val cur = _ui.value
         if (cur.classrooms.loading) return
         if (cur.persisted.isDemo) { _ui.update { it.copy(classrooms = it.classrooms.copy(error = "当前是演示数据，请先登录真实教务账号")) }; return }
@@ -2451,14 +2509,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 lastWeek = set.maxOrNull() ?: currentWeek
             }
         }
-        val sourceLabel = if (weeksInput.isBlank()) "校历校准当前周" else "手动指定周次"
+        val sourceLabel = weekSourceLabel ?: (if (weeksInput.isBlank()) "校历校准当前周" else "手动指定周次")
         val weekLabel = ClassroomLogic.weekCheckMessage(firstWeek, lastWeek, totalWeeks, sourceLabel) +
             (if (targetWeeks.size > 1 && lastWeek - firstWeek + 1 != targetWeeks.size) "（非连续周，每一周均需无课）" else "")
 
         _ui.update {
             it.copy(classrooms = it.classrooms.copy(
                 loading = true, error = null, day = day, start = start, end = end,
-                week = firstWeek, endWeek = lastWeek, weekLabel = weekLabel,
+                week = firstWeek, endWeek = lastWeek, weekLabel = weekLabel, dateQueryLabel = dateQueryLabel,
                 progressText = "正在连接教务并读取教室树…",
                 selectedBuildings = selectedBuildings.filter { b -> b.isNotBlank() },
             ))
@@ -2548,14 +2606,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * 输出「教室 × 日期」矩阵和「多天均空闲」交集，避免每天重复联网请求。
      * 参数：startOffsetDays 从今天起偏移（0=今天、1=明天）；daysCount 天数（1..7）；start/end 节次；weeksInput 周次；selectedBuildings 楼栋筛选。
      */
-    fun queryMultiDayClassrooms(startOffsetDays: Int, daysCount: Int, start: Int, end: Int, weeksInput: String = "", selectedBuildings: Set<String> = emptySet()) {
+    fun queryMultiDayClassrooms(
+        startOffsetDays: Int,
+        daysCount: Int,
+        start: Int,
+        end: Int,
+        weeksInput: String = "",
+        selectedBuildings: Set<String> = emptySet(),
+        startDateIso: String = "",
+    ) {
         val cur = _ui.value
         if (cur.classrooms.loading) return
         if (cur.persisted.isDemo) {
             _ui.update { it.copy(classrooms = it.classrooms.copy(error = "当前是演示数据，请先登录真实教务账号")) }
             return
         }
-        if (start !in 1..12 || end !in start..12 || daysCount !in 1..7 || startOffsetDays !in 0..30) {
+        val customStart = com.qingmiao.jxau.data.ClassroomDateQuery.parseIsoDate(startDateIso)
+        if (start !in 1..12 || end !in start..12 || daysCount !in 1..7 || (customStart == null && startOffsetDays !in 0..30)) {
             _ui.update { it.copy(classrooms = it.classrooms.copy(error = "请选择有效的起始日期、天数和节次")) }
             return
         }
@@ -2565,7 +2632,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val holidayRules = if (hs?.enabled == true) hs.rules() else emptyMap()
         val skipOfficialBreaks = hs?.enabled == true && hs.skipOfficialBreaks
         val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"))
-        val dates = (0 until daysCount).map { today.plusDays((startOffsetDays + it).toLong()) }
+        val firstDate = customStart ?: today.plusDays(startOffsetDays.toLong())
+        val dates = (0 until daysCount).map { firstDate.plusDays(it.toLong()) }
         // 跨周时把覆盖到的校历周次合并进目标周次集合，保证每一周该时段都无课才算空
         val defaultWeeks = dates.map { d ->
             com.qingmiao.jxau.data.HolidayAdjust.effectiveWeek(cur.persisted.settings, sem.currentWeek, d, hs?.weekOverrides() ?: emptyMap()).coerceIn(1, totalWeeks)

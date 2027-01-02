@@ -29,8 +29,8 @@ android {
         applicationId = "com.qingmiao.jxau"
         minSdk = 26
         targetSdk = 36
-        versionCode = 43
-        versionName = "2.33.0"
+        versionCode = 44
+        versionName = "2.34.0"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val feedbackAccessKey = System.getenv("WEB3FORMS_ACCESS_KEY").orEmpty()

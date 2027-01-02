@@ -448,6 +448,12 @@ data class AppSettings(
     val morningBriefHour: Int = 7,
     /** v2.26.0 新增：二次元主题「萌王利姆路」配置（默认关闭，兼容所有旧备份）。 */
     val animeTheme: AnimeThemeConfig = AnimeThemeConfig(),
+    /** v2.34.0 新增：首页一目功能栏自定义功能 routeKey 列表（支持自选/排序/增删）。 */
+    val homeQuickKeys: List<String> = HomeQuickActionCatalog.DEFAULT_KEYS,
+    /** 首页功能栏每行列数（4 或 5）。 */
+    val homeQuickColumns: Int = 5,
+    /** 首页功能栏紧凑模式（隐藏副标题、缩小卡片高度）。 */
+    val homeQuickCompact: Boolean = true,
 ) {
     /** 老版本默认关闭自动检查；未显式设置过开关的老用户按新默认开启，用户手动关闭后保持关闭。 */
     val autoUpdateEnabled: Boolean get() = if (autoUpdateConfigured) autoUpdateCheck else true
@@ -483,6 +489,9 @@ data class AppSettings(
         .put("alertKindsV233Migrated", true)
         .put("morningBriefHour", morningBriefHour.coerceIn(0, 23))
         .put("animeTheme", animeTheme.toJson())
+        .put("homeQuickKeys", JSONArray(HomeQuickActionCatalog.sanitizeKeys(homeQuickKeys)))
+        .put("homeQuickColumns", HomeQuickActionCatalog.setColumns(homeQuickColumns))
+        .put("homeQuickCompact", homeQuickCompact)
 
     companion object {
         fun fromJson(o: JSONObject?): AppSettings {
@@ -516,6 +525,11 @@ data class AppSettings(
                     if (entry.name.isNotBlank() && entry.url.startsWith("http", ignoreCase = true)) services += entry
                 }
             }
+            val homeQuick = o?.optJSONArray("homeQuickKeys")?.let { arr ->
+                val raw = mutableListOf<String>()
+                for (i in 0 until arr.length()) raw += arr.optString(i)
+                HomeQuickActionCatalog.sanitizeKeys(raw)
+            } ?: HomeQuickActionCatalog.DEFAULT_KEYS
             return AppSettings(
                 darkMode = o?.optString("darkMode", "system")?.takeIf { it in setOf("system", "light", "dark") } ?: "system",
                 accentName = o?.optString("accentName", "green")?.takeIf { it in ACCENT_NAMES } ?: "green",
@@ -542,7 +556,11 @@ data class AppSettings(
                 alertKindsV220Migrated = true,
                 alertKindsV224Migrated = true,
                 morningBriefHour = (o?.optInt("morningBriefHour", 7) ?: 7).coerceIn(0, 23),
-                animeTheme = AnimeThemeConfig.fromJson(o?.optJSONObject("animeTheme")),
+                animeTheme = AnimeThemeConfig.fromJson(o?.optJSONObject("animeTheme"))
+                    .also { AnimeCustomPaletteRegistry.sync(it.customPalettes) },
+                homeQuickKeys = homeQuick,
+                homeQuickColumns = HomeQuickActionCatalog.setColumns(o?.optInt("homeQuickColumns", 5) ?: 5),
+                homeQuickCompact = o?.optBoolean("homeQuickCompact", true) ?: true,
             )
         }
     }

@@ -68,16 +68,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qingmiao.jxau.data.ANIME_BACKGROUNDS
 import com.qingmiao.jxau.data.ANIME_CUSTOM_BG_FILE
 import com.qingmiao.jxau.data.AnimePalette
 import com.qingmiao.jxau.data.AnimeThemeConfig
 import com.qingmiao.jxau.data.animePaletteOf
 import com.qingmiao.jxau.data.animeStickerOf
+import com.qingmiao.jxau.data.LegacyBuiltinThemeMigration
 import com.qingmiao.jxau.ui.theme.LocalQmAnime
 import com.qingmiao.jxau.ui.theme.LocalQmDark
 import com.qingmiao.jxau.ui.theme.QmD
@@ -153,9 +152,17 @@ fun AnimeWallpaperStack(
     val context = LocalContext.current
     val fit = AnimeWallpaperMath.sanitizeFit(config.wallpaperFit)
     val pure = config.isPureShowcase()
-    val bgPack = ThemePackRegistry.packOfKey(config.background)
+    val effectiveBgKey = LegacyBuiltinThemeMigration.resolveInstalledFullKey(config.background, "bg")
+        .let { ThemePackRegistry.background(it)?.key ?: it }
+    val bgPack = ThemePackRegistry.packOfKey(effectiveBgKey)
+        ?: LegacyBuiltinThemeMigration.bgPack[config.background]?.let { ThemePackRegistry.pack(it) }
+    val packBgKey = when {
+        ThemePackRegistry.background(effectiveBgKey) != null -> effectiveBgKey
+        bgPack != null -> com.qingmiao.jxau.data.ThemePackIds.fullKey(bgPack.manifest.id, config.background)
+        else -> effectiveBgKey
+    }
     val isStarry = config.background == "starry"
-    val isSolid = config.background == "none"
+    val isSolid = config.background == "none" || config.background.isBlank()
 
     val baseBrush = if (dark) {
         Brush.linearGradient(listOf(Color(palette.darkHeroStart), Color(palette.darkHeroMid), Color(palette.darkHeroEnd)))
@@ -164,13 +171,15 @@ fun AnimeWallpaperStack(
     }
     val primary = Color(if (dark) palette.darkPrimary else palette.lightPrimary)
 
-    // 内置插画主图与预模糊底图资源
-    val mainRes = if (!isStarry && !isSolid && config.background != "custom" && bgPack == null) animeBackgroundRes(config.background) else null
-    val blurRes = if (mainRes != null && config.background != "custom") animeBackgroundBlurRes(config.background) else null
-
     // 主题包壁纸（本地文件：主图 + 可复用的包内模糊图 / 主图放大模糊）
-    val packFile = remember(config.background) { bgPack?.let { ThemePackRegistry.backgroundFile(config.background) } }
-    val packBlurFile = remember(config.background) { bgPack?.let { ThemePackRegistry.backgroundBlurFile(config.background) } }
+    val packFile = remember(packBgKey, ThemePackRegistry.revision) {
+        if (isStarry || isSolid || config.background == "custom") null
+        else bgPack?.bgFile(packBgKey) ?: ThemePackRegistry.backgroundFile(packBgKey)
+    }
+    val packBlurFile = remember(packBgKey, ThemePackRegistry.revision) {
+        if (isStarry || isSolid || config.background == "custom") null
+        else bgPack?.bgBlurFile(packBgKey) ?: ThemePackRegistry.backgroundBlurFile(packBgKey)
+    }
     val packBitmap = rememberPackImageBitmap(packFile?.absolutePath, stamp = ThemePackRegistry.revision)
     val packBlurBitmap = rememberPackImageBitmap(packBlurFile?.absolutePath, stamp = ThemePackRegistry.revision)
 
@@ -196,8 +205,7 @@ fun AnimeWallpaperStack(
     val hasMainImage = when {
         isStarry || isSolid -> false
         config.background == "custom" -> customBitmap != null
-        bgPack != null -> packBitmap != null
-        else -> mainRes != null
+        else -> packBitmap != null
     }
 
     Box(modifier = modifier.fillMaxSize().background(baseBrush)) {
@@ -216,7 +224,7 @@ fun AnimeWallpaperStack(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-            } else if (bgPack != null) {
+            } else if (packBitmap != null || packBlurBitmap != null) {
                 val bmp = packBlurBitmap ?: packBitmap
                 if (bmp != null) {
                     Image(
@@ -227,21 +235,6 @@ fun AnimeWallpaperStack(
                         modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.12f; scaleY = 1.12f },
                     )
                 }
-            } else if (blurRes != null) {
-                Image(
-                    painter = painterResource(blurRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else if (mainRes != null) {
-                // 兜底：旧资源无独立模糊底时用低采样主图 + 色彩晕染
-                Image(
-                    painter = painterResource(mainRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f },
-                )
             }
             // 模糊底层色彩晕染（与当前主题配色呼应）
             Box(
@@ -303,8 +296,8 @@ fun AnimeWallpaperStack(
                         modifier = layerMod,
                     )
                 }
-            } else if (bgPack != null) {
-                packBitmap?.let {
+            } else if (packBitmap != null) {
+                packBitmap.let {
                     Image(
                         bitmap = it,
                         contentDescription = null,
@@ -314,29 +307,27 @@ fun AnimeWallpaperStack(
                         modifier = layerMod,
                     )
                 }
-            } else if (mainRes != null) {
-                Image(
-                    painter = painterResource(mainRes),
-                    contentDescription = null,
-                    contentScale = contentScale,
-                    alignment = alignment,
-                    modifier = layerMod,
-                )
             }
         }
 
-        // 3. 柔光遮罩：纯享模式为 0；模糊底/纯色底模式自动削弱遮罩让壁纸更通透
+        // 3. 柔光遮罩（支持跟随明暗 / 主题主色 / 暖色 / 冷色 / 自定义色调）
         val scrimAlpha = AnimeWallpaperMath.scrimAlpha(fit, config.scrim, pure)
+        val effectiveScrimColor = when (config.scrimTint) {
+            "primary" -> primary
+            "warm" -> if (dark) Color(0xFF2D241B) else Color(0xFFFFE8C8)
+            "cool" -> if (dark) Color(0xFF0E2233) else Color(0xFFD8EEFF)
+            "custom" -> Color(config.scrimTintColor and 0xFFFFFFFFL)
+            else -> if (dark) Color(0xFF08111E) else Color.White
+        }
         if (scrimAlpha > 0.001f) {
-            val scrimBase = if (dark) Color(0xFF08111E) else Color.White
             Box(
                 Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to scrimBase.copy(alpha = scrimAlpha * 0.85f),
-                            0.5f to scrimBase.copy(alpha = scrimAlpha),
-                            1f to scrimBase.copy(alpha = (scrimAlpha * 1.15f).coerceAtMost(0.88f)),
+                            0f to effectiveScrimColor.copy(alpha = scrimAlpha * 0.85f),
+                            0.5f to effectiveScrimColor.copy(alpha = scrimAlpha),
+                            1f to effectiveScrimColor.copy(alpha = (scrimAlpha * 1.15f).coerceAtMost(0.88f)),
                         ),
                     ),
             )
@@ -357,8 +348,20 @@ fun AnimeWallpaperStack(
                 ),
         )
 
-        if (showEffects && config.bubblesEnabled && !pure) {
-            SlimeBubblesLayer(config = config, dark = dark, modifier = Modifier.fillMaxSize())
+        val effectiveParticle = when {
+            !showEffects || pure -> "off"
+            config.particleStyle != "bubbles" -> config.particleStyle
+            else -> if (config.bubblesEnabled || config.particleStyle == "bubbles") "bubbles" else "off"
+        }
+        if (effectiveParticle != "off") {
+            AnimeParticlesLayer(
+                style = effectiveParticle,
+                intensity = config.particleIntensity,
+                speed = config.particleSpeed,
+                config = config,
+                dark = dark,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -483,41 +486,75 @@ private fun StarryBackdrop(dark: Boolean, palette: AnimePalette) {
     }
 }
 
-/** 缓慢上浮的史莱姆气泡与高光，给静态壁纸增加一丝灵动。 */
+/** 漂浮氛围粒子层：气泡 / 樱花 / 星光 / 飘雪 / 甜心，支持密度与速度调节。 */
 @Composable
-private fun SlimeBubblesLayer(config: AnimeThemeConfig, dark: Boolean, modifier: Modifier = Modifier) {
+private fun AnimeParticlesLayer(
+    style: String,
+    intensity: Float,
+    speed: Float,
+    config: AnimeThemeConfig,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val palette = animePaletteOf(config.palette)
-    val infinite = rememberInfiniteTransition(label = "bubbles")
+    val dur = (16000f / speed.coerceIn(0.4f, 2.2f)).toInt().coerceIn(4000, 60000)
+    val infinite = rememberInfiniteTransition(label = "particles")
     val t by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 16000, easing = LinearEasing), RepeatMode.Restart),
-        label = "bubbleProgress",
+        animationSpec = infiniteRepeatable(tween(durationMillis = dur, easing = LinearEasing), RepeatMode.Restart),
+        label = "particleProgress",
     )
+    val count = (18f * intensity.coerceIn(0.3f, 2.0f)).toInt().coerceIn(4, 48)
+    val alphaScale = intensity.coerceIn(0.3f, 1.6f).coerceAtMost(1.2f)
     Canvas(modifier = modifier) {
-        val rnd = Random(5201314L + palette.key.hashCode())
-        repeat(16) {
+        val rnd = Random(5201314L + style.hashCode() + palette.key.hashCode())
+        repeat(count) {
             val x = rnd.nextFloat() * size.width
             val baseY = rnd.nextFloat() * size.height
-            val r = (14f + rnd.nextFloat() * 42f) * density
+            val sizeSeed = rnd.nextFloat()
             val speed = 0.35f + rnd.nextFloat() * 0.8f
-            val drift = sin((t * 6.28318f * speed) + it) * 24f * density
-            val raw = baseY - t * speed * size.height * 1.15f
+            val phase = rnd.nextFloat() * 6.28318f
+            val drift = sin((t * 6.28318f * speed) + phase) * 26f * density
+            val fall = style != "bubbles"
+            val raw = if (fall) baseY + t * speed * size.height * 1.3f else baseY - t * speed * size.height * 1.15f
             val y = ((raw % size.height) + size.height) % size.height
-            val alpha = if (dark) 0.09f + 0.11f * rnd.nextFloat() else 0.11f + 0.12f * rnd.nextFloat()
-            val color = Color(if (it % 2 == 0) palette.swatch else palette.swatch2)
-            drawCircle(color.copy(alpha = alpha), radius = r, center = Offset(x + drift, y))
-            drawCircle(
-                color = Color.White.copy(alpha = alpha * 0.9f),
-                radius = r * 0.34f,
-                center = Offset(x + drift - r * 0.30f, y - r * 0.30f),
-            )
-            drawCircle(
-                color = color.copy(alpha = alpha * 0.65f),
-                radius = r * 0.94f,
-                center = Offset(x + drift, y),
-                style = Stroke(width = 1.6f * density),
-            )
+            val px = x + drift
+            val baseAlpha = ((if (dark) 0.14f else 0.18f) + 0.16f * sizeSeed) * alphaScale
+            val c1 = Color(if (it % 2 == 0) palette.swatch else palette.swatch2)
+            val r = (6f + sizeSeed * 16f) * density
+            when (style) {
+                "bubbles" -> {
+                    val br = r * 2.2f
+                    drawCircle(c1.copy(alpha = baseAlpha * 0.6f), radius = br, center = Offset(px, y))
+                    drawCircle(Color.White.copy(alpha = baseAlpha * 0.85f), radius = br * 0.30f, center = Offset(px - br * 0.3f, y - br * 0.3f))
+                    drawCircle(c1.copy(alpha = baseAlpha * 0.7f), radius = br * 0.94f, center = Offset(px, y), style = Stroke(width = 1.6f * density))
+                }
+                "sakura" -> {
+                    drawCircle(Color(0xFFFFB7C5).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.85f)), radius = r * 0.62f, center = Offset(px, y))
+                    drawCircle(Color(0xFFFFF0F3).copy(alpha = baseAlpha * 0.7f), radius = r * 0.24f, center = Offset(px - r * 0.18f, y - r * 0.18f))
+                }
+                "stars" -> {
+                    val tw = ((sin(t * 12.566f + phase) + 1f) * 0.5f)
+                    val a = (baseAlpha * 0.6f + 0.35f * tw).coerceAtMost(0.95f)
+                    val sc = Color(0xFFFDE68A)
+                    val len = r * (0.8f + 0.6f * tw)
+                    drawLine(sc.copy(alpha = a), Offset(px - len, y), Offset(px + len, y), strokeWidth = 2.4f * density)
+                    drawLine(sc.copy(alpha = a), Offset(px, y - len), Offset(px, y + len), strokeWidth = 2.4f * density)
+                    drawCircle(sc.copy(alpha = a), radius = r * 0.26f, center = Offset(px, y))
+                }
+                "snow" -> {
+                    drawCircle(Color.White.copy(alpha = (baseAlpha + 0.22f).coerceAtMost(0.9f)), radius = r * 0.42f, center = Offset(px, y))
+                }
+                "hearts" -> {
+                    val hs = r * 0.55f
+                    val hc = Color(if (it % 2 == 0) 0xFFFF6B9D else palette.swatch)
+                    drawCircle(hc.copy(alpha = baseAlpha + 0.08f), radius = hs, center = Offset(px - hs * 0.7f, y - hs * 0.3f))
+                    drawCircle(hc.copy(alpha = baseAlpha + 0.08f), radius = hs, center = Offset(px + hs * 0.7f, y - hs * 0.3f))
+                    drawCircle(hc.copy(alpha = baseAlpha + 0.08f), radius = hs * 1.05f, center = Offset(px, y + hs * 0.5f))
+                }
+                else -> Unit
+            }
         }
     }
 }
@@ -528,6 +565,7 @@ fun RimuruHomeBanner(onOpenTheme: () -> Unit, modifier: Modifier = Modifier) {
     val anime = LocalQmAnime.current
     if (!anime.enabled || !anime.homeBannerEnabled) return
     val mascot = animeStickerOf(anime.mascot)
+    val showSticker = hasStickerAsset(anime.mascot)
     QmCard(
         modifier = modifier.padding(horizontal = 18.dp).fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -566,26 +604,20 @@ fun RimuruHomeBanner(onOpenTheme: () -> Unit, modifier: Modifier = Modifier) {
                     lineHeight = 15.sp,
                 )
             }
-            RimuruSticker(
-                key = anime.mascot,
-                modifier = Modifier.height(64.dp).widthIn(max = 74.dp).padding(start = 4.dp),
-                contentDescription = mascot.label,
-            )
+            if (showSticker) {
+                RimuruSticker(
+                    key = anime.mascot,
+                    modifier = Modifier.height(64.dp).widthIn(max = 74.dp).padding(start = 4.dp),
+                    contentDescription = mascot.label,
+                )
+            }
         }
     }
 }
 
-private val RIMURU_QUIPS = listOf(
-    "唔姆~ 今天也要加油哦！",
-    "江农的课表，就交给我来守护！",
-    "魔国联邦助手指令：记得多喝水～",
-    "天气这么好，一起去吃冰淇淋吧！",
-    "史莱姆模式启动，电量已充满～",
-)
-
 /**
- * 屏幕右下角悬浮看板娘：点一下换一句台词，点上方小标签进入主题工坊换装。
- * 仅在二次元主题启用且开启看板娘时显示；不拦截自身区域外任何点击。
+ * 悬浮看板娘：支持位置、大小、镜像、倾角、不透明度、呼吸漂浮、台词模式与专属自定义台词。
+ * 仅在二次元主题启用、开启看板娘且当前已安装对应贴纸时显示。
  */
 @Composable
 fun RimuruMascotCorner(
@@ -594,9 +626,22 @@ fun RimuruMascotCorner(
     modifier: Modifier = Modifier,
 ) {
     if (!config.enabled || !config.mascotEnabled || config.isPureShowcase()) return
+    if (!hasStickerAsset(config.mascot)) return
     val dark = LocalQmDark.current
     val mascot = animeStickerOf(config.mascot)
-    val quips = remember(config.palette, config.background) { animeMascotQuips(animeCharacterKey(config)) }
+    val packQuips = remember(config.palette, config.background, ThemePackRegistry.revision) {
+        animeMascotQuips(animeCharacterKey(config))
+    }
+    val customQuips = remember(config.customQuips) { config.customQuipsList() }
+    val quips = remember(customQuips, packQuips) { (customQuips + packQuips).distinct().ifEmpty { listOf("今天也要加油哦！") } }
+    val align = when (config.mascotPosition) {
+        "bottom_start" -> Alignment.BottomStart
+        "center_end" -> Alignment.CenterEnd
+        "center_start" -> Alignment.CenterStart
+        else -> Alignment.BottomEnd
+    }
+    val startSide = config.mascotPosition.endsWith("start")
+
     var quipIndex by remember { mutableIntStateOf(-1) }
     var talking by remember { mutableStateOf(false) }
     LaunchedEffect(talking, quipIndex) {
@@ -605,13 +650,46 @@ fun RimuruMascotCorner(
             talking = false
         }
     }
-    Box(modifier = modifier, contentAlignment = Alignment.BottomEnd) {
+    LaunchedEffect(config.mascotBubbleMode, quips.size, config.enabled, config.mascotEnabled) {
+        if (config.mascotBubbleMode == "auto") {
+            delay(3500)
+            while (true) {
+                quipIndex = (quipIndex + 1).floorMod(quips.size)
+                talking = true
+                delay(5200)
+                talking = false
+                delay((13000L..19000L).random())
+            }
+        } else {
+            talking = false
+        }
+    }
+
+    val floatInfinite = rememberInfiniteTransition(label = "mascotFloat")
+    val floatPhase by floatInfinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28318f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 3200, easing = LinearEasing), RepeatMode.Restart),
+        label = "mascotFloatPhase",
+    )
+    val floatY = if (config.mascotFloatEnabled) (sin(floatPhase) * 4.5f) else 0f
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = align) {
         Column(
-            horizontalAlignment = Alignment.End,
-            modifier = Modifier.padding(end = 12.dp, bottom = 6.dp),
+            horizontalAlignment = if (startSide) Alignment.Start else Alignment.End,
+            modifier = Modifier
+                .padding(
+                    start = if (startSide) 12.dp else 0.dp,
+                    end = if (!startSide) 12.dp else 0.dp,
+                    bottom = if (config.mascotPosition.startsWith("bottom")) 6.dp else 0.dp,
+                )
+                .graphicsLayer {
+                    translationX = config.mascotOffsetX * density
+                    translationY = config.mascotOffsetY * density
+                },
         ) {
             AnimatedVisibility(
-                visible = talking,
+                visible = talking && config.mascotBubbleMode != "off" && quips.isNotEmpty(),
                 enter = fadeIn() + scaleIn(initialScale = 0.85f),
                 exit = fadeOut() + scaleOut(targetScale = 0.9f),
             ) {
@@ -621,47 +699,60 @@ fun RimuruMascotCorner(
                     color = QmD.card().copy(alpha = if (dark) 0.94f else 0.96f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
                     shadowElevation = 4.dp,
+                    modifier = Modifier.widthIn(max = 230.dp),
                 ) {
                     Text(
                         text = quips[quipIndex.coerceIn(0, quips.lastIndex)],
                         color = QmD.ink(),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
+                        lineHeight = 16.sp,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                     )
                 }
             }
             Spacer(Modifier.height(6.dp))
+            val mScale = config.mascotScale.coerceIn(0.55f, 1.9f)
             RimuruSticker(
                 key = config.mascot,
                 modifier = Modifier
-                    .height(82.dp)
-                    .width(84.dp)
+                    .height((82f * mScale).dp)
+                    .width((84f * mScale).dp)
+                    .graphicsLayer {
+                        scaleX = if (config.mascotMirror) -1f else 1f
+                        rotationZ = config.mascotRotation
+                        alpha = config.mascotOpacity.coerceIn(0.25f, 1f)
+                        translationY = floatY * density
+                    }
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable {
-                        quipIndex = if (quipIndex < 0) 0 else (quipIndex + 1) % quips.size
+                    .clickable(enabled = config.mascotBubbleMode != "off") {
+                        quipIndex = (quipIndex + 1).floorMod(quips.size)
                         talking = true
                     },
                 contentDescription = "看板娘 ${mascot.label}，点一下对话",
             )
-            Spacer(Modifier.height(4.dp))
-            Surface(
-                onClick = onOpenTheme,
-                shape = RoundedCornerShape(50),
-                color = QmD.card().copy(alpha = 0.90f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
-            ) {
-                Text(
-                    animeCharacterBadgeLabel(config),
-                    color = QmD.accent(),
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
-                )
+            if (config.mascotShowBadge) {
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    onClick = onOpenTheme,
+                    shape = RoundedCornerShape(50),
+                    color = QmD.card().copy(alpha = 0.90f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, QmD.accentLine()),
+                ) {
+                    Text(
+                        animeCharacterBadgeLabel(config),
+                        color = QmD.accent(),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
+                    )
+                }
             }
         }
     }
 }
+
+private fun Int.floorMod(m: Int): Int = if (m <= 0) 0 else ((this % m) + m) % m
 
 /** 主题工坊与预览卡共用：纯展示用的小贴纸按钮，呈现「按键图案」。 */
 @Composable
@@ -691,16 +782,18 @@ fun RimuruJellyButton(
             modifier = Modifier.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Color.White.copy(alpha = 0.92f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                RimuruSticker(key = stickerKey, modifier = Modifier.size(22.dp), circular = true)
+            if (hasStickerAsset(stickerKey)) {
+                Box(
+                    modifier = Modifier
+                        .size((26f * anime.buttonIconScale).coerceIn(18f, 34f).dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RimuruSticker(key = stickerKey, modifier = Modifier.size((22f * anime.buttonIconScale).coerceIn(14f, 30f).dp), circular = true)
+                }
+                Spacer(Modifier.width(8.dp))
             }
-            Spacer(Modifier.width(8.dp))
             Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }

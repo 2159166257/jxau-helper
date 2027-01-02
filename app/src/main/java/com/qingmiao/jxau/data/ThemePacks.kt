@@ -20,10 +20,12 @@ const val THEME_PACK_MAX_ZIP_ENTRIES = 500
 const val THEME_PACK_MAX_MANIFEST_BYTES = 2L * 1024L * 1024L
 
 const val DEFAULT_THEME_PACK_CATALOG_URL =
-    "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/index.json"
+    "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@v2.34.0/theme-packs/index.json"
 
 val DEFAULT_THEME_PACK_CATALOG_MIRRORS = listOf(
     DEFAULT_THEME_PACK_CATALOG_URL,
+    "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@main/theme-packs/index.json",
+    "https://raw.githubusercontent.com/2159166257/jxau-helper/v2.34.0/theme-packs/index.json",
     "https://github.com/2159166257/jxau-helper/releases/download/theme-packs-v1/index.json",
     "https://raw.githubusercontent.com/2159166257/jxau-helper/main/theme-packs/index.json",
 )
@@ -722,21 +724,21 @@ fun animeConfigFallbackOnUninstall(config: AnimeThemeConfig, uninstalledPackId: 
     val hitBtn = config.buttonIcon.startsWith(prefix)
     if (!hitPalette && !hitBg && !hitMascot && !hitBtn) return config
     return config.copy(
-        palette = if (hitPalette) "azure" else config.palette,
-        background = if (hitBg) "tatami" else config.background,
-        mascot = if (hitMascot) "stand_blue" else config.mascot,
-        buttonIcon = if (hitBtn) "dango" else config.buttonIcon,
+        palette = if (hitPalette) "" else config.palette,
+        background = if (hitBg) "none" else config.background,
+        mascot = if (hitMascot) "" else config.mascot,
+        buttonIcon = if (hitBtn) "" else config.buttonIcon,
     )
 }
 
-/** 当某主题包被卸载时，若当前主题仍在引用它，回落到安全的默认内置主题。 */
+/** 当某主题包被卸载时，若当前主题仍在引用它，回落到中性纯色与非角色默认（不使用任何内置角色主题）。 */
 fun animeConfigFallbackIfUninstalled(config: AnimeThemeConfig, uninstalledPackId: String): AnimeThemeConfig {
     if (!animeConfigUsesPack(config, uninstalledPackId)) return config
     if (ThemePackRegistry.pack(uninstalledPackId) != null) return config
     return config.copy(
-        palette = "azure",
-        background = "tatami",
-        mascot = "stand_blue",
-        buttonIcon = "dango",
+        palette = "",
+        background = "none",
+        mascot = "",
+        buttonIcon = "",
     )
 }

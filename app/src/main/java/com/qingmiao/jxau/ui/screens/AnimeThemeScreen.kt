@@ -1,4 +1,4 @@
-﻿package com.qingmiao.jxau.ui.screens
+package com.qingmiao.jxau.ui.screens
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -88,7 +88,6 @@ import com.qingmiao.jxau.ui.components.QmCard
 import com.qingmiao.jxau.ui.components.RimuruJellyButton
 import com.qingmiao.jxau.ui.components.RimuruSticker
 import com.qingmiao.jxau.ui.components.WallpaperInteractivePreview
-import com.qingmiao.jxau.ui.components.animeBackgroundRes
 import com.qingmiao.jxau.ui.components.rememberPackImageBitmap
 import com.qingmiao.jxau.ui.theme.QmD
 import com.qingmiao.jxau.ui.theme.qmAnimePageBackground
@@ -312,6 +311,23 @@ fun AnimeThemeScreen(
                 }
             }
 
+            // 0.5 旧版内置主题找回提示（仅当引用了未安装的经典迁移包时显示）
+            item(key = "legacy_restore") {
+                WorkshopLegacyRestoreCard(
+                    config = config,
+                    onOpenStore = { showPackCenter = true },
+                )
+            }
+
+            // 0.6 DIY 配色工坊（双主色即时生成 + 壁纸智能取色 + 自制配色管理）
+            item(key = "palette_studio") {
+                WorkshopPaletteStudioCard(
+                    config = config,
+                    onApplyConfig = { next -> onChange(next) },
+                    onNotify = onNotify,
+                )
+            }
+
             // 1. 配色
             item(key = "palettes") {
                 val palList = remember(packRev) { allAnimePalettes() }
@@ -511,6 +527,23 @@ fun AnimeThemeScreen(
                         onCheckedChange = { v -> update { it.copy(navIconsEnabled = v) } },
                     )
                 }
+            }
+
+            // 3.5 大师进阶控件
+            item(key = "master_controls") {
+                WorkshopMasterControlsCard(
+                    config = config,
+                    onApplyConfig = { next -> onChange(next) },
+                )
+            }
+
+            // 3.6 配方收藏与分享
+            item(key = "recipes") {
+                WorkshopRecipeCard(
+                    config = config,
+                    onApplyConfig = { next -> onChange(next) },
+                    onNotify = onNotify,
+                )
             }
 
             // 4. 卡片与通透度
@@ -869,19 +902,12 @@ private fun BackgroundTile(
 @Composable
 private fun MiniBackgroundPreview(bg: AnimeBackground, config: AnimeThemeConfig, darkTheme: Boolean, context: Context) {
     val palette = animePaletteOf(config.palette)
-    val res = animeBackgroundRes(bg.key)
     val customFile = File(context.filesDir, ANIME_CUSTOM_BG_FILE)
     val packPath = ThemePackRegistry.backgroundFile(bg.key)?.absolutePath
     val packThumb = rememberPackImageBitmap(packPath, stamp = ThemePackRegistry.revision, inSampleSize = 4)
     when {
         packThumb != null -> Image(
             bitmap = packThumb,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        res != null -> Image(
-            painter = painterResource(res),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),

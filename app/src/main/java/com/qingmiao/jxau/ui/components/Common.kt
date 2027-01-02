@@ -72,6 +72,7 @@ fun QmCard(
     val style = if (anime.enabled) anime.cardStyle else "clean"
     val isDefaultShape = shape == RoundedCornerShape(20.dp)
     val resolvedShape = when {
+        anime.enabled && isDefaultShape && anime.cardCornerDp >= 8f -> RoundedCornerShape(anime.cardCornerDp.dp)
         anime.enabled && isDefaultShape && style == "jelly" -> RoundedCornerShape(26.dp)
         anime.enabled && isDefaultShape && style == "glass" -> RoundedCornerShape(22.dp)
         else -> shape
@@ -81,10 +82,17 @@ fun QmCard(
     } else {
         QmD.card()
     }
-    val resolvedBorder = if (anime.enabled && style == "jelly") {
-        BorderStroke(1.4.dp, QmD.accentLine())
-    } else {
-        BorderStroke(1.dp, QmD.border())
+    val resolvedBorder = when {
+        anime.enabled && anime.cardBorderAlpha >= 0f -> {
+            if (anime.cardBorderAlpha <= 0.01f) BorderStroke(0.dp, Color.Transparent)
+            else BorderStroke(
+                width = if (style == "jelly") 1.4.dp else 1.dp,
+                color = if (style == "jelly") QmD.accent().copy(alpha = anime.cardBorderAlpha.coerceIn(0.05f, 1f))
+                else QmD.accent().copy(alpha = anime.cardBorderAlpha.coerceIn(0.05f, 1f)),
+            )
+        }
+        anime.enabled && style == "jelly" -> BorderStroke(1.4.dp, QmD.accentLine())
+        else -> BorderStroke(1.dp, QmD.border())
     }
     val interaction = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Surface(

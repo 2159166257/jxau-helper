@@ -112,10 +112,10 @@ class ThemePackPureV231Test {
         assertTrue(animeConfigUsesPack(applied, "murasame"))
 
         val next = animeConfigFallbackIfUninstalled(applied, "murasame")
-        assertEquals("azure", next.palette)
-        assertEquals("tatami", next.background)
-        assertEquals("stand_blue", next.mascot)
-        assertEquals("dango", next.buttonIcon)
+        assertEquals("", next.palette)
+        assertEquals("none", next.background)
+        assertEquals("", next.mascot)
+        assertEquals("", next.buttonIcon)
     }
 
     @Test
@@ -192,9 +192,8 @@ class ThemePackPureV231Test {
         try {
             val pals = allAnimePalettes()
             assertTrue(pals.any { it.key == "tp_kano_primary" })
-            assertTrue(pals.any { it.key == "azure" })
             assertEquals(2, ThemePackRegistry.allPalettes().size)
-            assertEquals(12, pals.size)
+            assertEquals(2, pals.size)
             assertTrue(ThemePackRegistry.allBackgrounds().any { it.key == "tp_kano_bg1" })
             assertTrue(ThemePackRegistry.allBgSeries().any { it.key == "tp_kano" })
             assertTrue(ThemePackRegistry.allStickerSeries().any { it.first == "tp_kano" })
@@ -402,10 +401,10 @@ class ThemePackStoreV231Test {
             assertFalse(File(ctx.filesDir, "theme_packs/installed/$packId").exists())
             assertTrue(store.installedPacks().none { it.id == packId })
             val afterFallback = animeConfigFallbackIfUninstalled(applied, packId)
-            assertEquals("tatami", afterFallback.background)
-            assertEquals("azure", afterFallback.palette)
-            assertEquals("stand_blue", afterFallback.mascot)
-            assertEquals("dango", afterFallback.buttonIcon)
+            assertEquals("none", afterFallback.background)
+            assertEquals("", afterFallback.palette)
+            assertEquals("", afterFallback.mascot)
+            assertEquals("", afterFallback.buttonIcon)
         } finally {
             server.shutdown()
         }

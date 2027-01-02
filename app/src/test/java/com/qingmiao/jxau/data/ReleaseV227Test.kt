@@ -23,56 +23,35 @@ class ReleaseV227Test {
 
     @Test
     fun wallpaperLibraryCoversAllCharacterSeriesWithLocalJpgAndBlur() {
-        val seriesKeys = ANIME_BG_SERIES.map { it.key }
-        assertEquals(listOf("rimuru", "miku", "furina", "rem", "sunna"), seriesKeys)
-        ANIME_BG_SERIES.forEach { s ->
-            assertTrue(s.label.isNotBlank())
-            assertTrue("配色 ${s.suggestedPalette} 必须存在", ANIME_PALETTES.any { it.key == s.suggestedPalette })
-            val list = ANIME_BACKGROUNDS.filter { it.series == s.key && it.drawableName != null && it.key != "custom" }
-            assertTrue("系列 ${s.key} 内置壁纸数量应不少于 6，实际 ${list.size}", list.size >= 6)
-            list.forEach { bg ->
-                assertTrue("壁纸 ${bg.key} 原图缺失", resFile(bg.drawableName!!, "jpg").isFile)
-                assertTrue("壁纸 ${bg.key} 模糊底缺失", resFile("${bg.drawableName}_blur", "jpg").isFile)
-            }
+        // v2.34.0：内置角色壁纸库迁移到线上经典主题包，只保留 3 项基础壁纸
+        assertTrue(ANIME_BG_SERIES.isEmpty())
+        assertEquals(listOf("none", "starry", "custom"), ANIME_BACKGROUNDS.map { it.key })
+        assertEquals(listOf("rimuru", "miku", "furina", "rem", "sunna"), LegacyBuiltinThemeMigration.LEGACY_PACK_IDS)
+        LegacyBuiltinThemeMigration.bgPack.forEach { (bgKey, pid) ->
+            assertTrue("$bgKey 映射合法包 $pid", pid in LegacyBuiltinThemeMigration.LEGACY_PACK_IDS)
         }
-        // 特殊项存在
-        assertTrue(ANIME_BACKGROUNDS.any { it.key == "none" && it.drawableName == null })
-        assertTrue(ANIME_BACKGROUNDS.any { it.key == "starry" && it.drawableName == null })
-        assertTrue(ANIME_BACKGROUNDS.any { it.key == "custom" })
-        assertEquals(ANIME_BACKGROUNDS.size, ANIME_BACKGROUNDS.map { it.key }.toSet().size)
+        assertEquals("rimuru", LegacyBuiltinThemeMigration.bgPack["tatami"])
+        assertEquals("miku", LegacyBuiltinThemeMigration.bgPack["rimuru_miku_classic"])
     }
 
     @Test
     fun crossCharacterStickerCatalogHasAllSeriesAndAssets() {
-        assertEquals(listOf("all", "rimuru", "slime", "miku", "furina", "rem", "sunna"), ANIME_STICKER_SERIES.map { it.first })
-        listOf("rimuru", "slime", "miku", "furina", "rem", "sunna").forEach { s ->
-            val list = ANIME_STICKERS.filter { it.series == s }
-            assertTrue("贴纸系列 $s 数量应不少于 5，实际 ${list.size}", list.size >= 5)
-        }
-        assertEquals(ANIME_STICKERS.size, ANIME_STICKERS.map { it.key }.toSet().size)
-        assertEquals(ANIME_STICKERS.size, ANIME_STICKERS.map { it.drawableName }.toSet().size)
-        ANIME_STICKERS.forEach { s ->
-            assertTrue("贴纸 ${s.key} webp 缺失", resFile(s.drawableName, "webp").isFile)
-            assertTrue("贴纸 ${s.key} 必须保留 Safebooru 溯源 ID", s.sourceId.isNotBlank())
-            // 角色标签一致性：Miku / Furina / Rem 贴纸 sourceId 不可与萌王混淆重复
-        }
-        // 新角色关键贴纸存在
-        assertTrue(ANIME_STICKERS.any { it.key == "miku_classic" && it.series == "miku" })
-        assertTrue(ANIME_STICKERS.any { it.key == "furina_smile" && it.series == "furina" })
-        assertTrue(ANIME_STICKERS.any { it.key == "rem_maid" && it.series == "rem" })
-        assertTrue(ANIME_STICKERS.any { it.key == "ranga" && it.series == "rimuru" })
+        assertTrue(ANIME_STICKERS.isEmpty())
+        assertEquals(listOf("all"), ANIME_STICKER_SERIES.map { it.first })
+        assertEquals("miku", LegacyBuiltinThemeMigration.stickerPack["miku_classic"])
+        assertEquals("furina", LegacyBuiltinThemeMigration.stickerPack["furina_smile"])
+        assertEquals("rem", LegacyBuiltinThemeMigration.stickerPack["rem_maid"])
+        assertEquals("rimuru", LegacyBuiltinThemeMigration.stickerPack["ranga"])
     }
 
     @Test
     fun characterIdentityFollowsWallpaperSeriesThenPalette() {
-        assertEquals("rimuru", animeCharacterKey(AnimeThemeConfig(palette = "azure", background = "tatami")))
-        assertEquals("miku", animeCharacterKey(AnimeThemeConfig(palette = "azure", background = "rimuru_miku_classic")))
-        assertEquals("furina", animeCharacterKey(AnimeThemeConfig(palette = "furina", background = "none")))
-        assertEquals("rem", animeCharacterKey(AnimeThemeConfig(palette = "rem", background = "none")))
-        assertEquals("miku", animeCharacterKey(AnimeThemeConfig(palette = "miku", background = "tatami")))
-        assertEquals("初音未来", animeCharacterLabel(AnimeThemeConfig(palette = "miku")))
-        assertEquals("芙宁娜", animeCharacterBadgeLabel(AnimeThemeConfig(palette = "furina")))
-        assertEquals("蕾姆", animeCharacterBadgeLabel(AnimeThemeConfig(palette = "rem")))
+        // 未安装任何主题包时统一归属 basic，不冒充已内置的角色
+        assertEquals("basic", animeCharacterKey(AnimeThemeConfig(palette = "azure", background = "tatami")))
+        assertEquals("basic", animeCharacterKey(AnimeThemeConfig(palette = "miku", background = "rimuru_miku_classic")))
+        assertEquals("个性主题", animeCharacterLabel(AnimeThemeConfig(palette = "miku")))
+        assertEquals("个性主题", animeCharacterBadgeLabel(AnimeThemeConfig(palette = "furina")))
+        assertEquals(5, animeDockStickerKeys(AnimeThemeConfig(buttonIcon = "miku_star")).size)
         assertTrue(animeMascotQuips("miku").size >= 5)
         assertTrue(animeMascotQuips("furina").size >= 5)
         assertTrue(animeMascotQuips("rem").size >= 5)

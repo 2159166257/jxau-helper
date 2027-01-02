@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingmiao.jxau.BuildConfig
 import com.qingmiao.jxau.data.AgendaLine
+import com.qingmiao.jxau.data.AppSettings
+import com.qingmiao.jxau.ui.components.HomeQuickBar
 import com.qingmiao.jxau.data.Course
 import com.qingmiao.jxau.data.DateUtils
 import com.qingmiao.jxau.data.EnergySummary
@@ -203,6 +205,8 @@ fun HomeScreen(
     onOpenSportsNotice: () -> Unit = onOpenServices,
     onOpenCreditAudit: () -> Unit = onOpenServices,
     onOpenAnimeTheme: () -> Unit = {},
+    onOpenRouteKey: (String) -> Unit = {},
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit = {},
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -265,6 +269,15 @@ fun HomeScreen(
                 now = now,
                 onSync = onSync,
             )
+        }
+        item(key = "quick_bar_self") {
+            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                HomeQuickBar(
+                    settings = state.settings,
+                    onOpenRoute = { key -> onOpenRouteKey(key) },
+                    onUpdateSettings = onUpdateSettings,
+                )
+            }
         }
         item(key = "cmdbar") {
             HomeCommandBar(onClick = onOpenSearch)

@@ -29,7 +29,7 @@ class ReleaseV226Test {
         val cfg = AnimeThemeConfig()
         assertFalse("默认必须关闭，避免升级后老用户外观突变", cfg.enabled)
         assertEquals("azure", cfg.palette)
-        assertEquals("tatami", cfg.background)
+        assertEquals("none", cfg.background)
         assertEquals("glass", cfg.cardStyle)
         assertEquals("capsule", cfg.buttonShape)
         assertEquals("dango", cfg.buttonIcon)
@@ -90,12 +90,12 @@ class ReleaseV226Test {
         val pBad = AnimeThemeConfig.fromJson(bad)
         assertEquals(0.42f, pBad.scrim, 0.0001f)
         assertEquals(0.90f, pBad.cardOpacity, 0.0001f)
-        assertEquals("azure", pBad.palette)
-        assertEquals("tatami", pBad.background)
+        assertEquals("", pBad.palette)
+        assertEquals("none", pBad.background)
         assertEquals("glass", pBad.cardStyle)
         assertEquals("capsule", pBad.buttonShape)
-        assertEquals("dango", pBad.buttonIcon)
-        assertEquals("stand_blue", pBad.mascot)
+        assertEquals("", pBad.buttonIcon)
+        assertEquals("", pBad.mascot)
         assertFalse(pBad.enabled)
     }
 
@@ -131,27 +131,25 @@ class ReleaseV226Test {
 
     @Test
     fun paletteCatalogHasFiveDistinctValidPalettes() {
-        assertTrue(ANIME_PALETTES.size >= 7)
-        assertEquals(ANIME_PALETTES.size, ANIME_PALETTES.map { it.key }.toSet().size)
-        assertEquals(ANIME_PALETTES.size, ANIME_PALETTES.map { it.label }.toSet().size)
-        ANIME_PALETTES.forEach { p ->
-            assertTrue(p.key.isNotBlank())
-            assertTrue(p.tagline.isNotBlank())
-            // 浅色主色与浅色容器必须不同，深浅色主色必须不同，Hero 渐变首尾不同
-            assertNotEquals(p.lightPrimary, p.lightContainer)
-            assertNotEquals(p.darkPrimary, p.darkContainer)
-            assertNotEquals(p.lightHeroStart, p.lightHeroEnd)
-            assertNotEquals(p.darkHeroStart, p.darkHeroEnd)
-            assertNotEquals(p.swatch, p.swatch2)
-        }
-        assertEquals("azure", animePaletteOf("does_not_exist").key)
-        assertEquals("maou", animePaletteOf("maou").key)
+        // v2.34.0 起角色配色全部线上化，内置列表清空，未命中时回退中性配色
+        assertTrue(ANIME_PALETTES.isEmpty())
+        assertTrue(allAnimePalettes().isEmpty())
+        val p = FALLBACK_ANIME_PALETTE
+        assertTrue(p.key.isNotBlank())
+        assertTrue(p.tagline.isNotBlank())
+        assertNotEquals(p.lightPrimary, p.lightContainer)
+        assertNotEquals(p.darkPrimary, p.darkContainer)
+        assertNotEquals(p.lightHeroStart, p.lightHeroEnd)
+        assertNotEquals(p.darkHeroStart, p.darkHeroEnd)
+        assertNotEquals(p.swatch, p.swatch2)
+        assertEquals(FALLBACK_ANIME_PALETTE, animePaletteOf("does_not_exist"))
+        assertEquals(FALLBACK_ANIME_PALETTE, animePaletteOf("maou"))
     }
 
     @Test
     fun animeAccentPaletteMapsPrimaryContainerAndHeroColors() {
         fun argb(c: androidx.compose.ui.graphics.Color): Long = c.toArgb().toLong() and 0xFFFFFFFFL
-        ANIME_PALETTES.forEach { p ->
+        listOf(FALLBACK_ANIME_PALETTE).forEach { p ->
             val light = accentPalette("anime_${p.key}", dark = false)
             assertEquals(p.lightPrimary and 0xFFFFFFFFL, argb(light.primary))
             assertEquals(p.lightContainer and 0xFFFFFFFFL, argb(light.primaryContainer))
@@ -168,33 +166,24 @@ class ReleaseV226Test {
 
     @Test
     fun backgroundCatalogKeysAndFilesAreAllPresent() {
-        assertTrue(ANIME_BACKGROUNDS.size >= 41)
+        // 只保留不依赖下载的非角色基础壁纸，角色壁纸全部线上化
+        assertEquals(listOf("none", "starry", "custom"), ANIME_BACKGROUNDS.map { it.key })
         assertEquals(ANIME_BACKGROUNDS.size, ANIME_BACKGROUNDS.map { it.key }.toSet().size)
-        val expectedBgs = listOf(
-            "rimuru_bg_tatami", "rimuru_bg_icecream", "rimuru_bg_sunset", "rimuru_bg_sea",
-        )
         ANIME_BACKGROUNDS.forEach { bg ->
-            if (bg.drawableName != null && bg.key != "custom") {
-                assertTrue("背景 ${bg.key} 缺少 drawable ${bg.drawableName}.jpg", resFile(bg.drawableName, "jpg").isFile)
-            }
+            assertEquals("basic", bg.series)
+            if (bg.key != "custom") assertEquals(null, bg.drawableName)
         }
-        expectedBgs.forEach { assertTrue("内置背景图 $it.jpg 缺失", resFile(it, "jpg").isFile) }
     }
 
     @Test
     fun stickerCatalogHasSixteenStickersWithRealAssets() {
-        assertTrue(ANIME_STICKERS.size >= 64)
-        assertEquals(ANIME_STICKERS.size, ANIME_STICKERS.map { it.key }.toSet().size)
-        assertEquals(ANIME_STICKERS.size, ANIME_STICKERS.map { it.drawableName }.toSet().size)
-        ANIME_STICKERS.forEach { s ->
-            assertTrue("贴纸 ${s.key} 缺少 drawable ${s.drawableName}.webp", resFile(s.drawableName, "webp").isFile)
-            assertTrue("贴纸 ${s.key} 缺少来源 ID", s.sourceId.isNotBlank())
-            assertTrue("贴纸 ${s.key} 来源 URL 错误", s.sourceUrl.startsWith("https://safebooru.org/index.php?page=post&s=view&id="))
-            assertEquals(s, animeStickerOf(s.key))
-        }
-        assertEquals("dango", animeStickerOf("unknown_sticker").key)
-        assertTrue(ANIME_STICKERS.any { it.key == "stand_blue" && !it.circleOk })
-        assertTrue(ANIME_STICKERS.any { it.key == "dango" && it.circleOk })
+        assertTrue(ANIME_STICKERS.isEmpty())
+        assertEquals(listOf("all" to "全部"), ANIME_STICKER_SERIES)
+        assertEquals(EMPTY_ANIME_STICKER, animeStickerOf("unknown_sticker"))
+        assertEquals(EMPTY_ANIME_STICKER, animeStickerOf("dango"))
+        // 旧贴纸 key 映射保留，供主题包找回使用
+        assertEquals("rimuru", LegacyBuiltinThemeMigration.stickerPack["dango"])
+        assertEquals("rimuru", LegacyBuiltinThemeMigration.stickerPack["stand_blue"])
     }
 
     @Test

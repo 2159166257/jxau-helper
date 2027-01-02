@@ -58,11 +58,13 @@ object ThemePackConfigSnapshot {
         val hitMascot = current.mascot.startsWith(prefix)
         val hitBtn = current.buttonIcon.startsWith(prefix)
         if (!hitPalette && !hitBg && !hitMascot && !hitBtn) return current
+        fun restoreOrSafe(saved: String, selfHit: Boolean, safe: String): String =
+            if (selfHit || saved.startsWith(prefix)) safe else saved
         return current.copy(
-            palette = if (hitPalette) snapshot.palette else current.palette,
-            background = if (hitBg) snapshot.background else current.background,
-            mascot = if (hitMascot) snapshot.mascot else current.mascot,
-            buttonIcon = if (hitBtn) snapshot.buttonIcon else current.buttonIcon,
+            palette = if (hitPalette) restoreOrSafe(snapshot.palette, false, "") else current.palette,
+            background = if (hitBg) restoreOrSafe(snapshot.background, false, "none") else current.background,
+            mascot = if (hitMascot) restoreOrSafe(snapshot.mascot, false, "") else current.mascot,
+            buttonIcon = if (hitBtn) restoreOrSafe(snapshot.buttonIcon, false, "") else current.buttonIcon,
         )
     }
 
@@ -100,12 +102,11 @@ object ThemePackConfigSnapshot {
             if (!k.startsWith("tp_")) return true
             return installedIds.any { pid -> k.startsWith("tp_${pid}_") }
         }
-        val c = AnimeThemeConfig()
         return config.copy(
-            palette = if (ok(config.palette)) config.palette else c.palette,
-            background = if (ok(config.background)) config.background else c.background,
-            mascot = if (ok(config.mascot)) config.mascot else c.mascot,
-            buttonIcon = if (ok(config.buttonIcon)) config.buttonIcon else c.buttonIcon,
+            palette = if (ok(config.palette)) config.palette else "",
+            background = if (ok(config.background)) config.background else "none",
+            mascot = if (ok(config.mascot)) config.mascot else "",
+            buttonIcon = if (ok(config.buttonIcon)) config.buttonIcon else "",
         )
     }
 

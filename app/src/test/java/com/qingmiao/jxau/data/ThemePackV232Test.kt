@@ -58,8 +58,8 @@ class ThemePackV232Test {
 
     @Test
     fun versionBumpIs2320Code42() {
-        assertEquals("2.33.0", BuildConfig.VERSION_NAME)
-        assertEquals(43, BuildConfig.VERSION_CODE)
+        assertEquals("2.34.0", BuildConfig.VERSION_NAME)
+        assertEquals(44, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -103,24 +103,23 @@ class ThemePackV232Test {
 
     @Test
     fun uninstallFallbackOnlyResetsFieldsReferencingUninstalledPack() {
-        val builtInPal = ANIME_PALETTES.first { it.key != "azure" }.key
-        val builtInBg = ANIME_BACKGROUNDS.first { it.key !in listOf("tatami", "starry", "custom") }.key
-        val builtInMascot = ANIME_STICKERS.first { it.key !in listOf("stand_blue") }.key
+        val otherPal = "diy_user_palette"
+        val builtInMascot = "diy_user_mascot"
 
         // 仅壁纸来自被卸载包 murasame：只重置 background，配色/看板娘/按键图案原样保留
         val cfgOnlyBg = AnimeThemeConfig(
             enabled = true,
-            palette = builtInPal,
+            palette = otherPal,
             background = "tp_murasame_bg1",
             mascot = builtInMascot,
-            buttonIcon = "dango",
+            buttonIcon = "diy_user_btn",
             cardOpacity = 0.42f,
         )
         val afterBg = animeConfigFallbackOnUninstall(cfgOnlyBg, "murasame")
-        assertEquals("tatami", afterBg.background)
-        assertEquals(builtInPal, afterBg.palette)
+        assertEquals("none", afterBg.background)
+        assertEquals(otherPal, afterBg.palette)
         assertEquals(builtInMascot, afterBg.mascot)
-        assertEquals("dango", afterBg.buttonIcon)
+        assertEquals("diy_user_btn", afterBg.buttonIcon)
         assertEquals(0.42f, afterBg.cardOpacity, 0.0001f)
         assertTrue(afterBg.enabled)
 
@@ -133,10 +132,10 @@ class ThemePackV232Test {
             buttonIcon = "tp_nene_btn",
         )
         val afterMix = animeConfigFallbackOnUninstall(cfgMix, "nene")
-        assertEquals("azure", afterMix.palette)
+        assertEquals("", afterMix.palette)
         assertEquals("starry", afterMix.background)
         assertEquals(builtInMascot, afterMix.mascot)
-        assertEquals("dango", afterMix.buttonIcon)
+        assertEquals("", afterMix.buttonIcon)
         assertFalse(afterMix.enabled) // 不擅自改变用户主题开关
 
         // 卸载别的包时不影响当前主题
@@ -145,10 +144,9 @@ class ThemePackV232Test {
         assertEquals(cfgOther, animeConfigFallbackOnUninstall(cfgOther, ""))
 
         // 回退用到的内置 key 确实存在
-        assertTrue(ANIME_PALETTES.any { it.key == "azure" })
-        assertTrue(ANIME_BACKGROUNDS.any { it.key == "tatami" })
-        assertTrue(ANIME_STICKERS.any { it.key == "stand_blue" })
-        assertTrue(ANIME_STICKERS.any { it.key == "dango" })
+        assertTrue(ANIME_PALETTES.isEmpty())
+        assertTrue(ANIME_BACKGROUNDS.any { it.key == "none" })
+        assertTrue(ANIME_STICKERS.isEmpty())
     }
 
     @Test

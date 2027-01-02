@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -121,8 +122,6 @@ import com.qingmiao.jxau.ui.components.PureWallpaperOverlay
 import com.qingmiao.jxau.ui.components.WallpaperPanelState
 import com.qingmiao.jxau.ui.components.WallpaperQuickPanelOverlay
 import com.qingmiao.jxau.ui.components.LocalWallpaperPanel
-import com.qingmiao.jxau.data.ANIME_BACKGROUNDS
-import com.qingmiao.jxau.data.ANIME_BG_SERIES
 import com.qingmiao.jxau.data.animeDockStickerKeys
 import com.qingmiao.jxau.data.animeDefaultMascotForSeries
 import com.qingmiao.jxau.data.animeStickerOf
@@ -696,12 +695,17 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         favoriteRooms = ui.persisted.favoriteRooms,
                         onQuery = { day, s, e, w, b -> vm.queryEmptyClassrooms(day, s, e, w, b) },
                         onQueryMultiDay = { off, n, s, e, w, b -> vm.queryMultiDayClassrooms(off, n, s, e, w, b) },
+                        onQueryByDate = { iso, s, e, adj, w, b -> vm.queryClassroomsByDate(iso, s, e, adj, w, b) },
+                        onQueryMultiDayFromDate = { iso, n, s, e, w, b -> vm.queryMultiDayClassrooms(0, n, s, e, w, b, startDateIso = iso) },
+                        periodTimes = ui.persisted.settings.periodTimes,
+                        appSettings = ui.persisted.settings,
+                        initialDate = classroomParams["date"]?.takeIf { it.isNotBlank() },
                         onToggleFavoriteBuilding = vm::toggleFavoriteBuilding,
                         onToggleFavoriteRoom = vm::toggleFavoriteRoom,
                         onDismiss = { classroomVisible = false },
                         initialDay = classroomParams["day"]?.toIntOrNull(),
-                        initialStart = classroomParams["start"]?.toIntOrNull(),
-                        initialEnd = classroomParams["end"]?.toIntOrNull(),
+                        initialStart = (classroomParams["start"] ?: classroomParams["s"])?.toIntOrNull(),
+                        initialEnd = (classroomParams["end"] ?: classroomParams["e"])?.toIntOrNull(),
                         initialWeek = classroomParams["week"]?.toIntOrNull(),
                         initialBuilding = classroomParams["building"]?.takeIf { it.isNotBlank() },
                         initialRoom = classroomParams["room"]?.takeIf { it.isNotBlank() },
@@ -961,6 +965,7 @@ fun QingmiaoApp(vm: AppViewModel, route: String? = null, onRouteConsumed: () -> 
                         onOpenSportsNotice = { openRouteKey("sports_notice") },
                         onOpenCreditAudit = { openRouteKey("credit_audit") },
                         onOpenTimetableProfiles = { timetableProfilesVisible = true },
+                        onOpenRouteKey = { routeKey -> openRouteKey(routeKey) },
                     )
                 }
             }
@@ -1081,6 +1086,7 @@ private fun MainScaffold(
     onOpenCreditAudit: () -> Unit = onOpenServices,
     onOpenTimetableProfiles: () -> Unit = {},
     onOpenAnimeTheme: () -> Unit = {},
+    onOpenRouteKey: (String) -> Unit = {},
 ) {
     val appContext = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1142,6 +1148,8 @@ private fun MainScaffold(
                     onOpenSportsNotice = onOpenSportsNotice,
                     onOpenCreditAudit = onOpenCreditAudit,
                     onOpenAnimeTheme = onOpenAnimeTheme,
+                    onOpenRouteKey = onOpenRouteKey,
+                    onUpdateSettings = vm::updateSettings,
                 )
                 MainTab.TIMETABLE -> TimetableScreen(
                     state = state,
@@ -1327,8 +1335,9 @@ private fun DockBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = if (animeNav) androidx.compose.foundation.layout.Arrangement.Center else androidx.compose.foundation.layout.Arrangement.Top,
                     ) {
+                        val showLabel = !animeNav || anime.dockShowLabels
                         if (animeNav) {
-                            val stickerKey = animeDockStickerKeys(anime).getOrElse(index) { "dango" }
+                            val stickerKey = animeDockStickerKeys(anime).getOrElse(index) { "" }
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
@@ -1336,14 +1345,18 @@ private fun DockBar(
                                     .background(if (selected) QmD.accent().copy(alpha = 0.20f) else QmD.accentBg()),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                RimuruSticker(
-                                    key = stickerKey,
-                                    modifier = Modifier.size(32.dp),
-                                    circular = true,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    alignment = Alignment.TopCenter,
-                                    contentDescription = null,
-                                )
+                                if (stickerKey.isNotBlank()) {
+                                    RimuruSticker(
+                                        key = stickerKey,
+                                        modifier = Modifier.size(32.dp),
+                                        circular = true,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        alignment = Alignment.TopCenter,
+                                        contentDescription = null,
+                                    )
+                                } else {
+                                    Icon(entry.icon, contentDescription = entry.label, tint = QmD.accent(), modifier = Modifier.size(20.dp))
+                                }
                             }
                         } else {
                             Icon(
@@ -1353,15 +1366,17 @@ private fun DockBar(
                                 modifier = Modifier.size(19.dp),
                             )
                         }
-                        Spacer(Modifier.height(if (animeNav) 3.dp else 2.dp))
-                        Text(
-                            entry.label,
-                            color = if (selected) {
-                                if (animeNav) QmD.accent() else Color(if (LocalQmDark.current) 0xFF0F1E31 else 0xFFFFFFFF)
-                            } else QmD.sub(),
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        if (showLabel) {
+                            Spacer(Modifier.height(if (animeNav) 3.dp else 2.dp))
+                            Text(
+                                entry.label,
+                                color = if (selected) {
+                                    if (animeNav) QmD.accent() else Color(if (LocalQmDark.current) 0xFF0F1E31 else 0xFFFFFFFF)
+                                } else QmD.sub(),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                     if (selected) {
                         Box(
@@ -1385,14 +1400,19 @@ private fun DockBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (animeNav) {
-                        RimuruSticker(
-                            key = animeDockStickerKeys(anime).getOrElse(4) { "dango" },
-                            modifier = Modifier.size(38.dp),
-                            circular = true,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            alignment = Alignment.TopCenter,
-                            contentDescription = "二次元主题工坊",
-                        )
+                        val workshopSticker = animeDockStickerKeys(anime).getOrElse(4) { "" }
+                        if (workshopSticker.isNotBlank()) {
+                            RimuruSticker(
+                                key = workshopSticker,
+                                modifier = Modifier.size(38.dp),
+                                circular = true,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                contentDescription = "二次元主题工坊",
+                            )
+                        } else {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = "二次元主题工坊", tint = QmD.accent(), modifier = Modifier.size(19.dp))
+                        }
                     } else {
                         Icon(Icons.Rounded.Terminal, contentDescription = "打开服务广场", tint = QmD.accent(), modifier = Modifier.size(19.dp))
                     }

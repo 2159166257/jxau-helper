@@ -43,8 +43,8 @@ class ReleaseV233Test {
 
     @Test
     fun versionIs233() {
-        assertEquals("2.33.0", BuildConfig.VERSION_NAME)
-        assertEquals(43, BuildConfig.VERSION_CODE)
+        assertEquals("2.34.0", BuildConfig.VERSION_NAME)
+        assertEquals(44, BuildConfig.VERSION_CODE)
     }
 
     // ---------- 宿舍 AA 分摊 ----------

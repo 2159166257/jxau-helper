@@ -109,7 +109,6 @@ import com.qingmiao.jxau.data.PersistedState
 import com.qingmiao.jxau.data.StudentProfile
 import com.qingmiao.jxau.data.UpdateUiState
 import com.qingmiao.jxau.data.animePaletteOf
-import com.qingmiao.jxau.data.ANIME_STICKERS
 import com.qingmiao.jxau.data.animeCharacterKey
 import com.qingmiao.jxau.data.animeCharacterLabel
 import com.qingmiao.jxau.data.animeDefaultMascotForSeries
@@ -391,7 +390,7 @@ fun MineScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 if (animeCfg.enabled) "当前：${palette.label} · 点我进入主题工坊微调"
-                                else "萌王 / 初音 / 芙宁娜 / 蕾姆 / 千夏 · 10 套配色 + ${ANIME_STICKERS.size} 款贴纸与看板娘",
+                                else "纯在线主题包商店 · 灵能百分百 / 凹凸世界 / 萌王 / 初音等海量主题包与大师 DIY",
                                 color = QmD.sub(),
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,
