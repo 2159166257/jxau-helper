@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="only light" />
+<title>江农helper · 江农学子的校园生活与二次元主题助手 | v2.34.0 官方下载</title>
+<meta name="description" content="江农helper 官方下载站：江西农业大学同学自研的免费校园助手。课表、成绩、空教室按具体日期与时段直查、校园卡/电费/快递，47 项可自选首页功能栏，19 套在线二次元主题包与 DIY 配色工坊。Android 8.0+ 免费下载。" />
+<meta name="keywords" content="江农helper,江西农业大学,江农,校园助手,课表,空教室,江农app下载,二次元主题" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="江农helper · 你的江农校园生活与二次元主题助手" />
+<meta property="og:description" content="课表、空教室、成绩、校园卡与 19 套在线二次元主题包。免费、无开屏广告、数据存本机。" />
+<meta property="og:image" content="https://2159166257.github.io/jxau-helper/assets/img/og.jpg" />
+<meta property="og:url" content="https://2159166257.github.io/jxau-helper/" />
+<link rel="canonical" href="https://2159166257.github.io/jxau-helper/" />
+<link rel="icon" type="image/png" href="assets/img/icon-192.png" />
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png" />
+<style>
+:root{
+  --ink:#121829; --sub:#5b6478; --muted:#8790a4;
+  --bg:#f6f7fb; --card:#ffffff; --line:#e7eaf3;
+  --brand:#5b4bf5; --brand2:#818cf8; --pink:#ec4899; --green:#10b981;
+  --radius:20px; --shadow:0 12px 34px rgba(24,32,68,.08);
+  --apk-url:https://github.com/2159166257/jxau-helper/releases/download/v2.34.0/jiangnong-helper-v2.34.0.apk;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img{max-width:100%;display:block}
+.wrap{max-width:1160px;margin:0 auto;padding:0 22px}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:12px;top:12px;z-index:99;background:#fff;padding:8px 14px;border-radius:10px}
+
+/* 顶部导航 */
+.topbar{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.86);backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid rgba(231,234,243,.9)}
+.topbar-in{display:flex;align-items:center;gap:18px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.2px;text-decoration:none;white-space:nowrap}
+.brand img{width:32px;height:32px;border-radius:8px}
+.brand small{font-weight:600;font-size:11px;color:var(--muted);letter-spacing:.4px}
+.navlinks{display:flex;gap:22px;margin-left:auto;font-size:14px;color:var(--sub);font-weight:500;overflow-x:auto;scrollbar-width:none}
+.navlinks::-webkit-scrollbar{display:none}
+.navlinks a{text-decoration:none;white-space:nowrap;padding:4px 0}
+.navlinks a:hover{color:var(--brand)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-weight:700;font-size:15px;padding:13px 22px;border-radius:14px;border:1px solid transparent;cursor:pointer;transition:transform .15s ease,box-shadow .2s ease,background .2s ease;white-space:nowrap;line-height:1.2;font-family:inherit}
+.btn:active{transform:scale(.98)}
+.btn-primary{background:linear-gradient(135deg,#6d5dfc,#4f46e5);color:#fff;box-shadow:0 10px 26px rgba(91,75,245,.32)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(91,75,245,.4)}
+.btn-ghost{background:rgba(255,255,255,.09);color:#fff;border-color:rgba(255,255,255,.2)}
+.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.btn-line{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:13.5px}
+.btn-line:hover{border-color:var(--brand);color:var(--brand)}
+.btn-sm{padding:8px 15px;font-size:13px;border-radius:10px}
+.btn-lg{padding:16px 28px;font-size:16.5px;border-radius:16px}
+.topbar .btn{margin-left:4px}
+
+/* Hero */
+.hero{position:relative;overflow:hidden;color:#fff;background:radial-gradient(1100px 560px at 86% -10%,rgba(129,140,248,.42),transparent 62%),radial-gradient(800px 520px at 10% 110%,rgba(236,72,153,.30),transparent 60%),linear-gradient(155deg,#0c1122,#1d1846 60%,#3b1d5e);padding:58px 0 64px}
+.hero::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:46px 46px;pointer-events:none;mask-image:linear-gradient(to bottom,black 40%,transparent)}
+.hero-grid{position:relative;z-index:2;display:grid;grid-template-columns:1.12fr .88fr;gap:44px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;background:rgba(129,140,248,.16);border:1px solid rgba(129,140,248,.4);color:#dfe3ff;font-size:12.5px;font-weight:600;padding:6px 13px;border-radius:999px}
+.dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.18)}
+h1.hero-title{font-size:clamp(34px,4.4vw,56px);line-height:1.16;margin:20px 0 18px;letter-spacing:-.5px;font-weight:850}
+h1 .grad{background:linear-gradient(92deg,#a5b4fc,#f0abfc 55%,#93c5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+br.mb-only{display:none}
+.hero-sub{font-size:17px;color:#cbd2ea;max-width:580px;margin:0 0 28px;line-height:1.8}
+.hero-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.hero-meta{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:20px;color:#aeb8dc;font-size:12.8px}
+.hero-meta span{display:inline-flex;align-items:center;gap:6px}
+.hero-meta i{font-style:normal;color:#6ee7b7}
+.mirror-note{margin-top:16px;font-size:12.5px;color:#9aa5cf}
+.mirror-note a{color:#c7d2fe;text-decoration:underline;text-underline-offset:3px}
+
+.phones-hero{position:relative;height:540px;display:flex;justify-content:center;align-items:center}
+.phone{background:#0b0f1c;border-radius:34px;padding:8px;box-shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.12);overflow:hidden;flex-shrink:0}
+.phone .scr{border-radius:27px;overflow:hidden;background:#fff;aspect-ratio:640/1314}
+.phone img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.p-main{width:256px;transform:translateX(34px) rotate(3deg);z-index:2;position:relative}
+.p-back{width:236px;transform:translateX(-22px) rotate(-7deg) translateY(14px);z-index:1;opacity:.96}
+
+/* 数据条 */
+.stats{margin:-26px auto 0;position:relative;z-index:5}
+.stats-in{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.stat{padding:20px 22px;border-right:1px solid var(--line)}
+.stat:last-child{border-right:none}
+.stat b{display:block;font-size:26px;font-weight:850;color:var(--brand);line-height:1.2}
+.stat span{font-size:13px;color:var(--sub)}
+
+/* 区块通用 */
+section{padding:74px 0 10px}
+.sec-head{max-width:760px;margin-bottom:32px}
+.eyebrow{display:inline-block;font-size:12.5px;font-weight:800;letter-spacing:1.6px;color:var(--brand);background:#edeaff;padding:5px 12px;border-radius:999px;margin-bottom:12px}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.28;margin:0 0 10px;letter-spacing:-.4px}
+.sec-desc{color:var(--sub);font-size:16px;margin:0}
+
+/* 功能网格 */
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:26px;box-shadow:0 4px 18px rgba(24,32,68,.03)}
+.span-3{grid-column:span 3}
+.span-2{grid-column:span 2}
+.f-icon{width:44px;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:14px;background:linear-gradient(135deg,#eef2ff,#fce7f3)}
+.card h3{margin:0 0 8px;font-size:19px;letter-spacing:-.2px}
+.card p{margin:0;color:var(--sub);font-size:14.5px}
+.tags{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.tag{font-size:12px;color:#4c51bf;background:#f0f1ff;border:1px solid #e0e4ff;padding:3px 10px;border-radius:999px}
+.mini-list{margin:12px 0 0;padding:0;list-style:none;color:var(--sub);font-size:14px;display:grid;gap:6px}
+.mini-list li:before{content:"✓";color:var(--green);font-weight:800;margin-right:8px}
+
+/* 截图展示 */
+.shots-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.shot-card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px 18px 20px;text-align:center;transition:transform .2s ease,box-shadow .2s ease;margin:0}
+.shot-card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.shot-card .phone{border-radius:28px;padding:7px;background:#11162a;box-shadow:0 12px 28px rgba(17,22,42,.18);width:100%;max-width:248px;margin:0 auto}
+.shot-card .phone .scr{border-radius:22px}
+.shot-card h3{font-size:16.5px;margin:16px 0 4px}
+.shot-card p{font-size:13px;color:var(--sub);margin:0}
+
+/* 主题包橱窗 */
+.theme-bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.chip{border:1px solid var(--line);background:#fff;color:var(--sub);font-size:13px;font-weight:600;padding:7px 15px;border-radius:999px;cursor:pointer;font-family:inherit}
+.chip.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+.packs{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.pack-card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;transition:transform .18s ease,box-shadow .2s ease}
+.pack-card:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+.pack-cover{position:relative;aspect-ratio:1/1;background:linear-gradient(135deg,#eef2ff,#fce7f3);cursor:zoom-in;overflow:hidden}
+.pack-cover img{width:100%;height:100%;object-fit:cover}
+.pack-badges{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+.pack-badge{font-size:11px;font-weight:700;background:rgba(11,15,25,.68);color:#fff;padding:3px 9px;border-radius:999px;backdrop-filter:blur(6px)}
+.pack-body{padding:14px 15px 16px}
+.pack-body h3{font-size:15.5px;margin:0 0 4px;line-height:1.35}
+.pack-body .sub{font-size:12.5px;color:var(--sub);margin:0 0 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.9em}
+.pack-meta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:9px}
+.theme-hint{margin:18px 0 0;font-size:13.5px;color:var(--sub);background:#fff;border:1px dashed var(--line);border-radius:14px;padding:13px 16px}
+
+/* 下载区 */
+.download-sec{margin-top:74px}
+#download{padding-top:0}
+.dl-card{display:grid;grid-template-columns:1.25fr .85fr;gap:0;background:linear-gradient(150deg,#10162b,#1f1b48);border-radius:28px;overflow:hidden;color:#fff;box-shadow:0 24px 60px rgba(23,25,68,.24)}
+.dl-left{padding:38px}
+.dl-left h2{color:#fff;font-size:30px;margin-bottom:8px}
+.dl-left p{color:#c3cbec;font-size:15px;margin:0 0 22px}
+.dl-buttons{display:flex;flex-wrap:wrap;gap:10px}
+.dl-alt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.mirror-btn{display:block;text-decoration:none;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:11px 14px;font-size:12.5px;color:#c9d2f4;line-height:1.5}
+.mirror-btn b{display:block;font-size:13.5px;color:#fff;margin-bottom:2px}
+.mirror-btn:hover{background:rgba(255,255,255,.13)}
+.dl-small{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;font-size:12.5px}
+.dl-small a{color:#c7d2fe;text-decoration:underline;text-underline-offset:3px}
+.dl-small button{background:none;border:none;color:#c7d2fe;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:12.5px;padding:0;font-family:inherit}
+.dl-right{background:rgba(255,255,255,.05);padding:34px 32px;display:flex;flex-direction:column;gap:16px;border-left:1px solid rgba(255,255,255,.07)}
+.qr-row{display:flex;align-items:center;gap:16px}
+.qr-box{background:#fff;padding:9px;border-radius:16px;flex-shrink:0}
+.qr-box img{width:112px;height:112px}
+.qr-txt b{display:block;font-size:16px;margin-bottom:4px}
+.qr-txt span{font-size:12.5px;color:#b9c2e6}
+.sha-label{font-size:12px;color:#9fa9d2;margin:0 0 2px}
+.sha-box{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#cbd5f5;word-break:break-all;line-height:1.55}
+.copy-line{display:flex;gap:8px;align-items:center;margin-top:8px}
+.link-btn{background:none;border:none;color:#a5b4fc;font-size:12.5px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:3px;font-family:inherit}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.steps li{display:flex;gap:12px;align-items:flex-start;font-size:13.5px;color:#d7ddf6}
+.steps i{font-style:normal;width:22px;height:22px;border-radius:50%;background:rgba(129,140,248,.25);color:#c7d2fe;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0;margin-top:2px}
+
+/* 指南卡片 */
+.guide-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
+.guide-grid .card{padding:22px}
+.guide-grid h3{font-size:16.5px}
+.guide-grid p{font-size:13.5px}
+
+/* FAQ */
+.faq{max-width:880px}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:11px}
+summary{cursor:pointer;font-weight:700;font-size:15.5px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"＋";color:var(--brand);font-weight:400;font-size:18px}
+details[open] summary:after{content:"－"}
+details p{margin:10px 0 0;color:var(--sub);font-size:14.5px}
+details code,.card code{background:#eef0f8;padding:1px 6px;border-radius:5px;font-size:12.5px}
+
+/* 页脚 */
+footer{margin-top:76px;background:#0e1324;color:#9aa5c6;padding:36px 0 46px;font-size:13px}
+.foot-in{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;align-items:flex-start}
+.foot-brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:800;font-size:16px}
+.foot-brand img{width:30px;height:30px;border-radius:8px}
+.foot-links{display:flex;flex-wrap:wrap;gap:18px}
+.foot-links a{color:#d5dcfa;text-decoration:none}
+.foot-links a:hover{text-decoration:underline}
+.foot-note{margin-top:16px;font-size:12px;color:#737d9c;max-width:880px;line-height:1.7}
+
+/* 图片放大 */
+.lightbox{position:fixed;inset:0;background:rgba(8,11,24,.86);z-index:99;display:none;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+.lightbox.show{display:flex}
+.lightbox img{max-height:92vh;max-width:92vw;width:auto;border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.lb-close{position:fixed;top:18px;right:24px;color:#fff;font-size:28px;background:none;border:none;cursor:pointer}
+
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#11162a;color:#fff;padding:10px 20px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .25s ease;z-index:120}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:980px){
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:36px}
+  .hero-grid > *{min-width:0}
+  .phones-hero{height:430px;width:100%}
+  .p-main{width:206px;transform:translateX(14px) rotate(2.5deg)}
+  .p-back{width:188px;transform:translateX(-10px) rotate(-6deg) translateY(10px)}
+  .bento{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .span-3{grid-column:span 2}
+  .span-2{grid-column:span 1}
+  .shots-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+  .packs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dl-card{grid-template-columns:minmax(0,1fr)}
+  .dl-right{border-left:none;border-top:1px solid rgba(255,255,255,.07)}
+  .stats-in{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat:nth-child(2){border-right:none}
+  .stat:nth-child(1),.stat:nth-child(2){border-bottom:1px solid var(--line)}
+  .guide-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:680px){
+  .topbar-in{height:auto;flex-wrap:wrap;padding:10px 0;gap:10px}
+  .navlinks{order:3;width:100%;margin-left:0;padding-bottom:4px;gap:18px}
+  .topbar .btn{margin-left:auto}
+  .hero{padding:38px 0 56px}
+  br.mb-only{display:block}
+  .phones-hero{height:372px}
+  .p-main{width:178px;transform:translateX(6px) rotate(3deg)}
+  .p-back{width:164px;transform:translateX(-6px) rotate(-7deg) translateY(8px)}
+  .shots-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .shot-card{padding:12px}
+  .shot-card h3{font-size:14px;margin-top:12px}
+  .shot-card p{font-size:12px}
+  .packs{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .pack-body{padding:11px 12px 12px}
+  .pack-body h3{font-size:13.5px}
+  .pack-meta{font-size:10.5px}
+  .bento{grid-template-columns:minmax(0,1fr)}
+  .span-3,.span-2{grid-column:auto}
+  .dl-left,.dl-right{padding:26px 20px}
+  .dl-alt{grid-template-columns:minmax(0,1fr)}
+  .btn-lg{width:100%;padding:15px 18px}
+  section{padding-top:56px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="#top">
+      <img src="assets/img/icon-192.png" alt="江农helper 图标" />
+      <span>江农helper <small>JXAU</small></span>
+    </a>
+    <nav class="navlinks" aria-label="页面导航">
+      <a href="#features">功能亮点</a>
+      <a href="#screenshots">真实截图</a>
+      <a href="#themes">主题包商店</a>
+      <a href="#download">下载安装</a>
+      <a href="#faq">常见问题</a>
+      <a href="./import.html">课表导入</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" data-apk-href href="https://github.com/2159166257/jxau-helper/releases/download/v2.34.0/jiangnong-helper-v2.34.0.apk">下载 APK</a>
+  </div>
+</header>
+
+<main id="main">
+<!-- HERO -->
+<div class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="pill"><span class="dot"></span> <span data-ver-text>v2.34.0</span> 全新发布 · 纯在线主题包商店</span>
+      <h1 class="hero-title">把江农装进口袋，<br/><span class="grad">把喜欢的角色<br class="mb-only" />留在桌面。</span></h1>
+      <p class="hero-sub">江农同学自研的免费校园助手：课表、成绩、考试、校园卡、电费、快递一手掌握；首页功能栏想放哪几个随你；还有灵能百分百、凹凸世界、萌王、初音等 <strong style="color:#fff">19 套在线二次元主题包</strong> 与自由 DIY 配色工坊。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" data-apk-href href="https://github.com/2159166257/jxau-helper/releases/download/v2.34.0/jiangnong-helper-v2.34.0.apk">⬇ 立即下载 <span data-ver-text>v2.34.0</span> APK</a>
+        <a class="btn btn-ghost btn-lg" href="#themes">先看看主题包 →</a>
+        <a class="btn btn-ghost" href="https://github.com/2159166257/jxau-helper" target="_blank" rel="noopener">GitHub 开源仓库 ↗</a>
+      </div>
+      <div class="hero-meta">
+        <span><i>✓</i> <span data-size-text>约 4.1 MB</span> 轻量安装包</span>
+        <span><i>✓</i> 支持 Android 8.0 及以上</span>
+        <span><i>✓</i> 无开屏广告 · 数据存本机</span>
+        <span><i>✓</i> 同一签名，可覆盖升级</span>
+      </div>
+      <p class="mirror-note">下载慢或打不开 GitHub？试试 <a href="#download">下方备用下载通道</a>，或扫码把本页发到手机。</p>
+    </div>
+    <div class="phones-hero" aria-label="应用真实界面截图">
+      <div class="phone p-back"><div class="scr"><img src="assets/img/workshop.jpg" alt="二次元主题工坊与 DIY 配色界面" loading="lazy" data-zoom /></div></div>
+      <div class="phone p-main"><div class="scr"><img src="assets/img/home.jpg" alt="江农helper v2.34.0 首页一目功能栏界面" data-zoom /></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="wrap stats">
+  <div class="stats-in">
+    <div class="stat"><b>47 项</b><span>首页可自选快捷功能（最多 25 个）</span></div>
+    <div class="stat"><b>19 套</b><span>在线主题包：灵能 / 凹凸 / 经典 / Galgame</span></div>
+    <div class="stat"><b>DIY</b><span>双主色调色 · 壁纸取色 · 配方分享</span></div>
+    <div class="stat"><b>0 广告</b><span>无开屏广告，包体精简不臃肿</span></div>
+  </div>
+</div>
+
+<!-- FEATURES -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">WHAT'S NEW · v2.34.0</span>
+      <h2>学习、生活、审美，这一次都给你安排明白</h2>
+      <p class="sec-desc">不是功能堆砌：首页只放你常用的功能，空教室直接按日期和时段查，喜欢什么角色就自己调色、换壁纸、摆看板娘。</p>
+    </div>
+    <div class="bento">
+      <div class="card span-3">
+        <div class="f-icon">🧭</div>
+        <h3>首页「一目功能栏」· 常用功能自选</h3>
+        <p>首页顶部直接常驻你点得最多的入口，点「自选编辑」就能增删、调顺序、切列数，改完实时生效。</p>
+        <ul class="mini-list">
+          <li>内置 <strong>47 项真实功能</strong>：课程考试、学习教务、校园生活、宿舍缴费、工具个性五大类</li>
+          <li>最多自选 25 个；只留 2 个最常用的也完全没问题</li>
+          <li>支持 <strong>4 列 / 5 列</strong> 切换与「紧凑模式」，一屏装下更多功能</li>
+          <li>支持恢复默认、清空重选；配置随备份一起保存</li>
+        </ul>
+      </div>
+      <div class="card span-3">
+        <div class="f-icon">🏫</div>
+        <h3>空教室查询重做 · 直接查某天某时段</h3>
+        <p>默认就是「按具体日期」：点日历选年月日，挑时段胶囊或自定义节次，一键查出那天那节哪些教室空着。</p>
+        <ul class="mini-list">
+          <li>「今天 / 明天 / 后天 / 下周一」快捷日期 + 日历任选日期</li>
+          <li>时段胶囊（第1-2节 … 第11-12节）+ 按「几点到几点」选 + 起止节次微调</li>
+          <li>校历周次与节假日调休自动换算（周六补周三课自动按周三查）</li>
+          <li>另有「按星期」与「多天连看」模式；UI 重做，文字不再截断</li>
+        </ul>
+      </div>
+      <div class="card span-2">
+        <div class="f-icon">🎨</div>
+        <h3>二次元配色 DIY 工坊</h3>
+        <p>任选主色和辅色两个颜色，立刻生成整套浅色/深色主题配色（含渐变背景与 12 个语义色位），最多保存 30 套自制配色。</p>
+        <div class="tags"><span class="tag">双主色调色</span><span class="tag">实时预览</span><span class="tag">一键保存应用</span></div>
+      </div>
+      <div class="card span-2">
+        <div class="f-icon">🖼️</div>
+        <h3>壁纸智能取色</h3>
+        <p>从相册挑一张喜欢的图，自动提取画面主色并生成 3 套协调配色候选，点一下就能套用整张壁纸的气质。</p>
+        <div class="tags"><span class="tag">3 套候选</span><span class="tag">自动协调</span></div>
+      </div>
+      <div class="card span-2">
+        <div class="f-icon">🧸</div>
+        <h3>大师进阶 &amp; 配方分享</h3>
+        <p>看板娘位置/大小/镜像/旋转/气泡台词、卡片圆角描边、遮罩色调、6 种粒子、Dock 纯图标随心调；整套主题可存配方，复制 <code>JXAU1:</code> 分享码发给朋友一键导入。</p>
+        <div class="tags"><span class="tag">配方收藏 20 套</span><span class="tag">分享码互导</span></div>
+      </div>
+      <div class="card span-3">
+        <div class="f-icon">📚</div>
+        <h3>教务与课程，日常都要用</h3>
+        <p>课表周次视图、考试安排与倒计时、成绩与学分绩点、教务通知、调停课提醒、课表二维码分享与网页一键导入。统一身份认证与教务登录分开管理，登录态失效时会提示重新登录。</p>
+        <div class="tags">
+          <span class="tag">我的课表</span><span class="tag">此刻上课</span><span class="tag">考试日历</span><span class="tag">成绩查询</span><span class="tag">学分审核</span><span class="tag">教务通知</span><span class="tag">学习通</span><span class="tag">课表分享</span>
+        </div>
+      </div>
+      <div class="card span-3">
+        <div class="f-icon">🛒</div>
+        <h3>校园生活与宿舍缴费</h3>
+        <p>校园卡余额流水与校园码、宿舍电费/空调/照明电费、快递物流跟踪、U净洗衣、图书馆借阅与馆藏检索、宿舍 AA 分摊记账、体测与校园跑，全部收进服务大厅（45 个模块）。</p>
+        <div class="tags">
+          <span class="tag">校园卡</span><span class="tag">宿舍电费</span><span class="tag">快递查询</span><span class="tag">U净洗衣</span><span class="tag">图书馆</span><span class="tag">AA 记账</span><span class="tag">放假倒计时</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCREENSHOTS -->
+<section id="screenshots">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">REAL SCREENSHOTS</span>
+      <h2>真机实拍，所见即所得</h2>
+      <p class="sec-desc">以下截图均来自 v2.34.0 版本真实运行界面（模拟器实拍，界面使用了在线主题包「灵感满溢 · 常磐华乃」）。点击任意图片可放大查看。</p>
+    </div>
+    <div class="shots-grid">
+      <figure class="shot-card">
+        <div class="phone"><div class="scr"><img src="assets/img/home.jpg" alt="首页一目功能栏截图" loading="lazy" data-zoom /></div></div>
+        <h3>首页 · 一目功能栏</h3>
+        <p>常用功能平铺顶部，点一下直达，不再层层翻页</p>
+      </figure>
+      <figure class="shot-card">
+        <div class="phone"><div class="scr"><img src="assets/img/quick_edit.jpg" alt="一目功能栏自选编辑弹窗截图" loading="lazy" data-zoom /></div></div>
+        <h3>自选编辑器</h3>
+        <p>4/5 列、紧凑模式、前移后移排序、随时增删</p>
+      </figure>
+      <figure class="shot-card">
+        <div class="phone"><div class="scr"><img src="assets/img/classroom.jpg" alt="空教室按日期时段选择弹窗截图" loading="lazy" data-zoom /></div></div>
+        <h3>空教室 · 选日期与时段</h3>
+        <p>某年某月某日 + 具体节次 / 几点到几点，一键查</p>
+      </figure>
+      <figure class="shot-card">
+        <div class="phone"><div class="scr"><img src="assets/img/workshop.jpg" alt="二次元主题工坊与 DIY 配色工坊截图" loading="lazy" data-zoom /></div></div>
+        <h3>二次元工坊 · DIY 配色</h3>
+        <p>在线调色板选主色与辅色，多套配色随心切换</p>
+      </figure>
+      <figure class="shot-card">
+        <div class="phone"><div class="scr"><img src="assets/img/workshop_master.jpg" alt="大师自定义与配方分享截图" loading="lazy" data-zoom /></div></div>
+        <h3>进阶自定义与配方</h3>
+        <p>看板娘/粒子/卡片质感全可调，配方可复制分享</p>
+      </figure>
+      <figure class="shot-card">
+        <div class="phone"><div class="scr"><img src="assets/img/pack_center.jpg" alt="主题包商店 19 套可用截图" loading="lazy" data-zoom /></div></div>
+        <h3>主题包商店 · 纯在线下载</h3>
+        <p>19 套主题自由安装，下载自动校验 SHA-256</p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- THEMES -->
+<section id="themes">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">ONLINE THEME PACKS</span>
+      <h2>19 套在线主题包，角色与配色都在这里</h2>
+      <p class="sec-desc">应用不再内置任何角色主题，全部改为在线下载：壁纸 + 看板娘贴纸 + 专属配色成套安装。点击图片可放大查看预览图。</p>
+    </div>
+    <div class="theme-bar" id="themeBar" role="tablist" aria-label="主题包分类"></div>
+    <div class="packs" id="packs"></div>
+    <p class="theme-hint">📦 主题包不在网页下载：打开江农helper →「二次元主题工坊」→「主题包商店」即可一键安装，安装后自动校验 SHA-256，更新与卸载也在 App 内完成。当前共 19 套：灵能百分百 3 套、凹凸世界 4 套、经典迁移 5 套、Galgame 7 套。</p>
+  </div>
+</section>
+
+<!-- DOWNLOAD -->
+<section class="download-sec">
+  <div class="wrap" id="download">
+    <div class="dl-card">
+      <div class="dl-left">
+        <span class="pill" style="margin-bottom:14px"><span class="dot"></span> 官方发布页 · <span data-ver-text>v2.34.0</span></span>
+        <h2>下载江农helper</h2>
+        <p>APK 由 GitHub Actions 自动构建并签名发布（正式发布证书），与旧版本同签名，可直接覆盖安装，原有数据与配置会保留。</p>
+        <div class="dl-buttons">
+          <a class="btn btn-primary btn-lg" data-apk-href href="https://github.com/2159166257/jxau-helper/releases/download/v2.34.0/jiangnong-helper-v2.34.0.apk">⬇ 下载 APK（<span data-size-text>约 4.1 MB</span>）</a>
+          <button class="btn btn-ghost" type="button" id="copyUrlBtn">复制下载链接</button>
+        </div>
+        <div class="dl-alt">
+          <a class="mirror-btn" id="mirrorGh" href="https://github.com/2159166257/jxau-helper/releases/download/v2.34.0/jiangnong-helper-v2.34.0.apk" target="_blank" rel="noopener">
+            <b>通道 1 · GitHub 官方直链</b>
+            稳定、推荐；部分网络可能较慢或打不开
+          </a>
+          <a class="mirror-btn" id="mirrorFast" href="https://ghfast.top/https://github.com/2159166257/jxau-helper/releases/download/v2.34.0/jiangnong-helper-v2.34.0.apk" target="_blank" rel="noopener">
+            <b>通道 2 · 第三方公益加速</b>
+            打不开 GitHub 时可试；请务必核对下方 SHA-256
+          </a>
+        </div>
+        <div class="dl-small">
+          <a href="https://github.com/2159166257/jxau-helper/releases" target="_blank" rel="noopener">全部版本与更新日志 ↗</a>
+          <button type="button" id="copyShaBtn">复制 SHA-256</button>
+          <button type="button" id="shareBtn">分享本页给同学</button>
+        </div>
+      </div>
+      <div class="dl-right">
+        <div class="qr-row">
+          <div class="qr-box"><img src="assets/img/qr.png" alt="本页二维码：扫码在手机打开" /></div>
+          <div class="qr-txt">
+            <b>扫码在手机打开本页</b>
+            <span>也可把二维码发给同学，一起用江农helper</span>
+          </div>
+        </div>
+        <div>
+          <p class="sha-label">APK SHA-256（下载后可核对，确保来源可信）</p>
+          <div class="sha-box" id="shaBox">8465970d299ac8162d193555b232bd7edbe67153ff92a94b28c230c8e603d928</div>
+        </div>
+        <ol class="steps">
+          <li><i>1</i><span>下载 APK 到手机（文件约 4.1 MB）。</span></li>
+          <li><i>2</i><span>点击安装；如系统提示「未知来源」，允许本次安装即可。</span></li>
+          <li><i>3</i><span>打开 App，按需登录教务/统一身份认证；首页「一目功能栏」可点「自选编辑」定制。</span></li>
+        </ol>
+        <p style="font-size:12px;color:#9fa9d2;margin:0">需要 Android 8.0 及以上系统；本应用完全免费，无开屏广告。若使用第三方加速通道下载，安装前请核对 SHA-256 与上方一致。</p>
+      </div>
+    </div>
+    <div class="guide-grid">
+      <div class="card">
+        <div class="f-icon">🎓</div>
+        <h3>新生 / 老生都能快速上手</h3>
+        <p>登录教务后可看课表、成绩、考试与空教室；不想登录也能用主题工坊、本地课表编辑、记账、提醒等离线功能。课表支持二维码分享与网页导入，详见 <a href="./import.html" style="color:var(--brand);font-weight:600">课表导入页</a>。</p>
+      </div>
+      <div class="card">
+        <div class="f-icon">🔐</div>
+        <h3>隐私：数据只存本机</h3>
+        <p>账号密码仅保存在本机（EncryptedSharedPreferences 加密），不经过任何第三方服务器；备份文件默认放在手机本地目录，需你自己确认是否导出分享。</p>
+      </div>
+      <div class="card">
+        <div class="f-icon">🎨</div>
+        <h3>装上主题包，立刻换新颜</h3>
+        <p>进入二次元主题工坊 → 主题包商店，挑选喜欢的角色一键安装；也可以在「DIY 配色工坊」用 18 种预设色或相册壁纸取色，生成自己的专属配色。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section id="faq">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">FAQ</span>
+      <h2>常见问题</h2>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary>和旧版本相比，安装时需要注意什么？</summary>
+        <p>直接下载覆盖安装即可（与旧版本使用同一签名，不会提示"应用未安装"）。v2.34.0 起移除了内置角色主题，旧版里用过的萌王/初音/芙宁娜/蕾姆/千夏主题会在「二次元工坊」顶部提示去主题包商店安装对应的经典迁移包，安装完成后旧配色与壁纸会自动恢复。</p>
+      </details>
+      <details>
+        <summary>主题包要额外付费吗？怎么下载？</summary>
+        <p>全部免费，共 19 套在线主题包（灵能百分百 3 套、凹凸世界 4 套、经典迁移 5 套、Galgame 7 套）。在 App 内「二次元主题工坊 → 主题包商店」一键下载安装即可；应用会从 GitHub Release 拉取并自动校验 SHA-256。</p>
+      </details>
+      <details>
+        <summary>不登录教务可以使用吗？</summary>
+        <p>可以。主题工坊、首页功能栏、本地课表编辑、记账、倒计时、提醒、服务广场中的多数工具都不需要登录；成绩、考试、空教室、校园卡等需要连接学校教务/一卡通数据的模块，需要先登录你自己的账号。应用本机直连学校接口查询，不做第三方中转。</p>
+      </details>
+      <details>
+        <summary>怎么通过课表二维码或网页导入课表？</summary>
+        <p>在「我的课表」里点课表分享生成二维码，或把同学发给你的分享链接/文本复制进导入页；也可以直接打开 <a href="./import.html" style="color:var(--brand);font-weight:600">课表导入网页</a> 粘贴内容生成导入码。</p>
+      </details>
+      <details>
+        <summary>下载下来的 APK 怎么校验？</summary>
+        <p>上方下载卡片里有完整的 SHA-256 值，复制后与下载得到的文件哈希比对（多数手机文件管理器长按文件可查看或计算 MD5/SHA-256）。若通过第三方加速通道下载，请务必比对一致后再安装。</p>
+      </details>
+      <details>
+        <summary>应用会不会收集我的个人信息？</summary>
+        <p>项目开源且完全免费。账号凭据只加密保存在本机，App 内没有第三方统计或广告 SDK；联网只发生在你主动使用教务/校园卡/主题包下载等功能时。</p>
+      </details>
+      <details>
+        <summary>这是学校官方应用吗？</summary>
+        <p>不是官方出品，而是江农同学自发开发的第三方工具，仅供学习交流与个人使用。主题包中的二次元插画素材版权归原作者所有；如权利人认为内容不妥，可通过 GitHub 仓库联系改正或下架。</p>
+      </details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-in">
+      <div>
+        <div class="foot-brand"><img src="assets/img/icon-192.png" alt="" /> 江农helper</div>
+        <div style="margin-top:8px;font-size:12.5px;color:#8792b6">江西农业大学同学自研的校园助手 · v2.34.0</div>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/2159166257/jxau-helper" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/2159166257/jxau-helper/releases" target="_blank" rel="noopener">发布页</a>
+        <a href="https://github.com/2159166257/jxau-helper/blob/main/README.md" target="_blank" rel="noopener">使用说明</a>
+        <a href="https://github.com/2159166257/jxau-helper/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>
+        <a href="https://github.com/2159166257/jxau-helper/blob/main/LICENSE" target="_blank" rel="noopener">开源许可</a>
+        <a href="./import.html">课表导入</a>
+      </div>
+    </div>
+    <p class="foot-note">© 2026 江农helper 贡献者。第三方非官方项目，仅供学习交流；教务、校园卡等数据接口归江西农业大学及相应服务提供方所有。APK 构建与签名均由 GitHub Actions 自动完成。页面内主题包预览图与角色插画素材版权归原作者所有，仅供主题展示与学习交流。</p>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-label="图片预览"><button class="lb-close" id="lbClose" aria-label="关闭">✕</button><img id="lbImg" src="" alt="" /></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var KK = 95;
+  var PACKS = [{"id": "rimuru", "name": "萌王利姆路 · 经典", "work": "关于我转生变成史莱姆这档事", "tagline": "蓝发史莱姆的魔国日常，一次性全部回来啦", "tags": ["萌王利姆路", "转生史莱姆", "经典迁移", "蓝色系", "史莱姆"], "bgCount": 19, "stickerCount": 33, "paletteCount": 5}, {"id": "miku", "name": "初音未来 · 经典", "work": "初音未来", "tagline": "世界第一的公主殿下，葱绿旋律经典回归", "tags": ["初音未来", "虚拟歌姬", "经典迁移", "葱绿色", "39"], "bgCount": 6, "stickerCount": 15, "paletteCount": 1}, {"id": "furina", "name": "芙宁娜 · 经典", "work": "原神", "tagline": "枫丹万众瞩目的大明星，聚光灯下的水之篇章", "tags": ["芙宁娜", "原神", "经典迁移", "水神", "蓝白色"], "bgCount": 6, "stickerCount": 15, "paletteCount": 1}, {"id": "rem", "name": "蕾姆 · 经典", "work": "Re:从零开始的异世界生活", "tagline": "如果真爱有颜色，那一定是雷姆蓝", "tags": ["蕾姆", "Re0", "经典迁移", "女仆", "蓝发"], "bgCount": 7, "stickerCount": 13, "paletteCount": 1}, {"id": "sunna", "name": "千夏 · 经典", "work": "绝区零", "tagline": "妄想天使的薄荷歌声，清清爽爽地唱给你听", "tags": ["千夏", "绝区零", "经典迁移", "偶像", "薄荷粉"], "bgCount": 6, "stickerCount": 10, "paletteCount": 2}, {"id": "mp100_mob", "name": "灵能百分百 · 影山茂夫", "work": "灵能百分百", "tagline": "深靛蓝与爆发红粉，温柔少年影山茂夫的日常", "tags": ["灵能百分百", "影山茂夫", "茂夫", "灵能", "靛蓝色", "MobPsycho100"], "bgCount": 10, "stickerCount": 12, "paletteCount": 2}, {"id": "mp100_reigen", "name": "灵能百分百 · 灵幻新隆与小酒窝", "work": "灵能百分百", "tagline": "西装灵幻、绿幽灵小酒窝，还有最棒的师徒同框", "tags": ["灵能百分百", "灵幻新隆", "小酒窝", "灵能", "师徒日常", "Reigen"], "bgCount": 8, "stickerCount": 14, "paletteCount": 2}, {"id": "mp100_ritsu", "name": "灵能百分百 · 影山律", "work": "灵能百分百", "tagline": "清爽蓝绿与暖橙点缀，冷静又温柔的律君", "tags": ["灵能百分百", "影山律", "律君", "灵能", "青蓝系", "Ritsu"], "bgCount": 10, "stickerCount": 12, "paletteCount": 2}, {"id": "aotu_king", "name": "凹凸世界 · 金", "work": "凹凸世界", "tagline": "矢量金与天蓝碰撞，永远元气满满的登格鲁少年", "tags": ["凹凸世界", "金", "凹凸金", "矢量金", "金发少年", "登格鲁星"], "bgCount": 10, "stickerCount": 14, "paletteCount": 2}, {"id": "aotu_grey", "name": "凹凸世界 · 格瑞", "work": "凹凸世界", "tagline": "冷紫与霜雪冰蓝，寡言少年的冷静锋芒", "tags": ["凹凸世界", "格瑞", "守望者", "霜雪", "冷色系", "Grey"], "bgCount": 9, "stickerCount": 12, "paletteCount": 2}, {"id": "aotu_ray", "name": "凹凸世界 · 雷狮", "work": "凹凸世界", "tagline": "绛紫衣袂与电光蓝交织，狂傲不羁的雷电之王", "tags": ["凹凸世界", "雷狮", "雷狮海盗团", "雷电", "绛紫色", "Ray"], "bgCount": 10, "stickerCount": 14, "paletteCount": 2}, {"id": "aotu_kaili", "name": "凹凸世界 · 凯莉", "work": "凹凸世界", "tagline": "玫粉与星紫交织，俏皮又神秘的魔女小姐", "tags": ["凹凸世界", "凯莉", "星月魔女", "凹凸凯莉", "粉色系", "Kaili"], "bgCount": 10, "stickerCount": 14, "paletteCount": 2}, {"id": "murasame", "name": "千恋·丛雨", "work": "千恋万花", "tagline": "翠玉与紫蝶，千年前少女的全新日常", "tags": ["千恋万花", "丛雨", "Galgame", "柚子社"], "bgCount": 12, "stickerCount": 20, "paletteCount": 4}, {"id": "nene", "name": "魔女的夜宴·宁宁", "work": "魔女的夜宴", "tagline": "星夜魔女与白毛团子，放学后图书馆的约定", "tags": ["魔女的夜宴", "绫地宁宁", "Galgame", "柚子社"], "bgCount": 12, "stickerCount": 20, "paletteCount": 4}, {"id": "yoshino", "name": "千恋·朝武芳乃", "work": "千恋万花", "tagline": "樱色巫女与温柔晨光，穗织小镇的清风", "tags": ["千恋万花", "朝武芳乃", "Galgame", "柚子社"], "bgCount": 12, "stickerCount": 20, "paletteCount": 4}, {"id": "mako", "name": "千恋·常陆茉子", "work": "千恋万花", "tagline": "向日葵与月下忍姬，元气又可靠的少女", "tags": ["千恋万花", "常陆茉子", "Galgame", "柚子社"], "bgCount": 10, "stickerCount": 20, "paletteCount": 4}, {"id": "asumi", "name": "灵感满溢·锦亚澄", "work": "灵感满溢的甜蜜创想", "tagline": "蓝绿发色的耳机少女，游戏与歌声的日常", "tags": ["灵感满溢的甜蜜创想", "锦亚澄", "Galgame", "窗社"], "bgCount": 9, "stickerCount": 18, "paletteCount": 4}, {"id": "hiyori", "name": "灵感满溢·和泉妃爱", "work": "灵感满溢的甜蜜创想", "tagline": "金发蓝丝带与小黄鸡，甜系偶像的日常", "tags": ["灵感满溢的甜蜜创想", "和泉妃爱", "Galgame", "窗社"], "bgCount": 12, "stickerCount": 19, "paletteCount": 4}, {"id": "kano", "name": "灵感满溢·常磐华乃", "work": "灵感满溢的甜蜜创想", "tagline": "粉发蓝眸与黑蝴蝶结，画笔与应援棒的甜心", "tags": ["灵感满溢的甜蜜创想", "常磐华乃", "Galgame", "窗社"], "bgCount": 10, "stickerCount": 15, "paletteCount": 4}];
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+    });
+  }
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2200);
+  }
+
+  /* ---------- 图片放大 ---------- */
+  var lb = $("lightbox"), lbImg = $("lbImg");
+  function openLb(src, alt){
+    lbImg.src = src;
+    lbImg.alt = alt || "";
+    lb.classList.add("show");
+  }
+  function closeLb(){ lb.classList.remove("show"); lbImg.src = ""; }
+  document.addEventListener("click", function(e){
+    var t = e.target;
+    if(t && t.matches && t.matches("[data-zoom]")){ openLb(t.src, t.alt); }
+  });
+  lb.addEventListener("click", function(e){ if(e.target === lb || e.target === $("lbClose")) closeLb(); });
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeLb(); });
+
+  /* ---------- 主题包橱窗 ---------- */
+  var CATS = [
+    { id: "all", label: "全部" },
+    { id: "mp100", label: "灵能百分百" },
+    { id: "aotu", label: "凹凸世界" },
+    { id: "classic", label: "经典迁移" },
+    { id: "galgame", label: "Galgame" }
+  ];
+  var CLASSIC = { rimuru: 1, miku: 1, furina: 1, rem: 1, sunna: 1 };
+  function catOf(p){
+    if(p.id.indexOf("mp100_") === 0) return "mp100";
+    if(p.id.indexOf("aotu_") === 0) return "aotu";
+    if(CLASSIC[p.id]) return "classic";
+    return "galgame";
+  }
+  var curCat = "all";
+  var bar = $("themeBar"), packsEl = $("packs");
+  function renderBar(){
+    var counts = { all: PACKS.length, mp100: 0, aotu: 0, classic: 0, galgame: 0 };
+    PACKS.forEach(function(p){ counts[catOf(p)]++; });
+    bar.innerHTML = CATS.map(function(c){
+      return '<button type="button" class="chip' + (curCat === c.id ? " active" : "") + '" data-cat="' + c.id + '">' + esc(c.label) + " " + counts[c.id] + "</button>";
+    }).join("");
+  }
+  function renderPacks(){
+    var list = PACKS.filter(function(p){ return curCat === "all" || catOf(p) === curCat; });
+    packsEl.innerHTML = list.map(function(p){
+      var img = "https://cdn.jsdelivr.net/gh/2159166257/jxau-helper@v2.34.0/theme-packs/previews/" + encodeURIComponent(p.id) + ".jpg";
+      var tags = (p.tags || []).slice(0, 2).map(function(t){ return '<span class="pack-badge">' + esc(t) + "</span>"; }).join("");
+      return '<article class="pack-card">' +
+        '<div class="pack-cover"><img src="' + img + '" alt="' + esc(p.name) + ' 主题包预览" loading="lazy" data-zoom />' +
+        '<div class="pack-badges">' + tags + "</div></div>" +
+        '<div class="pack-body"><h3>' + esc(p.name) + "</h3>" +
+        '<p class="sub">' + esc(p.tagline || p.work || "") + "</p>" +
+        '<div class="pack-meta"><span>配色 ' + p.paletteCount + " 套</span><span>壁纸 " + p.bgCount + " 张</span><span>贴纸 " + p.stickerCount + " 张</span></div></div>" +
+        "</article>";
+    }).join("");
+  }
+  bar.addEventListener("click", function(e){
+    var b = e.target.closest ? e.target.closest("[data-cat]") : null;
+    if(!b) return;
+    curCat = b.getAttribute("data-cat");
+    renderBar();
+    renderPacks();
+  });
+  renderBar();
+  renderPacks();
+
+  /* ---------- 下载信息动态同步（失败回退静态 v2.34.0） ---------- */
+  var DEFAULT_APK = "https://github.com/2159166257/jxau-helper/releases/download/v2.34.0/jiangnong-helper-v2.34.0.apk";
+  var DEFAULT_VER = "v2.34.0";
+  var DEFAULT_SIZE = "约 4.1 MB";
+  var DEFAULT_SHA = "8465970d299ac8162d193555b232bd7edbe67153ff92a94b28c230c8e603d928";
+  var curApk = DEFAULT_APK, curSha = DEFAULT_SHA;
+
+  function applyMirrors(){
+    var m1 = $("mirrorGh"), m2 = $("mirrorFast");
+    if(m1) m1.href = curApk;
+    if(m2) m2.href = "https://ghfast.top/" + curApk;
+  }
+  function fmtSize(n){
+    if(!n) return DEFAULT_SIZE;
+    return "约 " + (Math.round(n / 104857.6) / 10).toFixed(1) + " MB";
+  }
+  function applyRelease(rel){
+    if(!rel || !rel.tag_name || !rel.assets) return;
+    var apk = null, shaAsset = null;
+    rel.assets.forEach(function(a){
+      if(/\.apk$/i.test(a.name)) apk = a;
+      if(/\.apk\.sha256$/i.test(a.name)) shaAsset = a;
+    });
+    if(!apk) return;
+    curApk = apk.browser_download_url;
+    var ver = rel.tag_name.replace(/^v/, "");
+    var verText = "v" + ver;
+    var sizeText = fmtSize(apk.size);
+    document.querySelectorAll("[data-apk-href]").forEach(function(el){ el.href = curApk; });
+    document.querySelectorAll("[data-ver-text]").forEach(function(el){ el.textContent = verText; });
+    document.querySelectorAll("[data-size-text]").forEach(function(el){ el.textContent = sizeText; });
+    document.title = "江农helper · 江农学子的校园生活与二次元主题助手 | " + verText + " 官方下载";
+    applyMirrors();
+    if(ver !== DEFAULT_VER && shaAsset){
+      fetch(shaAsset.browser_download_url, { cache: "no-store" })
+        .then(function(r){ return r.ok ? r.text() : ""; })
+        .then(function(txt){
+          var m = String(txt).match(/[a-fA-F0-9]{64}/);
+          if(m){
+            curSha = m[0].toLowerCase();
+            $("shaBox").textContent = curSha;
+          }
+        }).catch(function(){});
+    }
+  }
+  applyMirrors();
+  if(window.fetch && window.AbortController){
+    var ctl = new AbortController();
+    var tid = setTimeout(function(){ ctl.abort(); }, 6000);
+    fetch("https://api.github.com/repos/2159166257/jxau-helper/releases/latest", {
+      headers: { "Accept": "application/vnd.github+json" },
+      signal: ctl.signal,
+      cache: "no-store"
+    }).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ clearTimeout(tid); applyRelease(j); })
+      .catch(function(){ clearTimeout(tid); });
+  }
+
+  /* ---------- 复制 / 分享 ---------- */
+  function copyText(txt, okMsg){
+    var done = function(){ toast(okMsg); };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done).catch(function(){ fallbackCopy(txt, done); });
+    } else { fallbackCopy(txt, done); }
+  }
+  function fallbackCopy(txt, done){
+    var ta = document.createElement("textarea");
+    ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }catch(e){ toast("复制失败，请手动长按复制"); }
+    document.body.removeChild(ta);
+  }
+  $("copyUrlBtn").addEventListener("click", function(){
+    copyText(curApk, "已复制 APK 下载链接");
+  });
+  $("copyShaBtn").addEventListener("click", function(){
+    copyText(curSha, "已复制 SHA-256 校验值");
+  });
+  $("shareBtn").addEventListener("click", function(){
+    var url = "https://2159166257.github.io/jxau-helper/";
+    if(navigator.share){
+      navigator.share({ title: "江农helper · 江农校园生活助手", text: "免费好用的江农校园助手，还有 19 套在线二次元主题包！", url: url }).catch(function(){});
+    } else {
+      copyText(url, "页面链接已复制，快发给同学吧");
+    }
+  });
+})();
+</script>
+</body>
+</html>
