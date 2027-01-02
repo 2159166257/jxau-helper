@@ -63,6 +63,7 @@ img{max-width:100%;display:block}
 h1.hero-title{font-size:clamp(34px,4.4vw,56px);line-height:1.16;margin:20px 0 18px;letter-spacing:-.5px;font-weight:850}
 h1 .grad{background:linear-gradient(92deg,#a5b4fc,#f0abfc 55%,#93c5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
 br.mb-only{display:none}
+@media (min-width:681px){h1.hero-title{font-size:clamp(34px,4vw,50px)}h1 .grad{white-space:nowrap}}
 .hero-sub{font-size:17px;color:#cbd2ea;max-width:580px;margin:0 0 28px;line-height:1.8}
 .hero-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .hero-meta{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:20px;color:#aeb8dc;font-size:12.8px}
@@ -655,7 +656,7 @@ footer{margin-top:76px;background:#0e1324;color:#9aa5c6;padding:36px 0 46px;font
   }
   function fmtSize(n){
     if(!n) return DEFAULT_SIZE;
-    return "约 " + (Math.round(n / 104857.6) / 10).toFixed(1) + " MB";
+    return "约 " + (Math.round(n / 100000) / 10).toFixed(1) + " MB";
   }
   function applyRelease(rel){
     if(!rel || !rel.tag_name || !rel.assets) return;
